@@ -22926,23 +22926,19 @@
         window.markBriefCategoriesRead = function (btnEl) {
             if (!window.articles) return;
 
+            const scope = (btnEl && btnEl.closest?.('.brief-container')) || document;
             const catNames = new Set();
-            if (window.currentArticle?.categories && Array.isArray(window.currentArticle.categories)) {
+            if (scope === document && window.currentArticle?.categories && Array.isArray(window.currentArticle.categories)) {
                 window.currentArticle.categories.forEach(c => {
                     const name = typeof c === 'string' ? c : c?.name;
                     if (name) catNames.add(name);
                 });
             }
-            document.querySelectorAll('#article-body .brief-cat-heading, .brief-container .brief-cat-heading').forEach(h => {
-                if (h.closest('[data-no-mark-read]')) return; // e.g. Today's cross-folder Top Stories
+            scope.querySelectorAll('.brief-cat-heading').forEach(h => {
+                if (h.closest('[data-no-mark-read]')) return;
                 const t = h.textContent.trim();
                 if (t) catNames.add(t);
             });
-
-            if (catNames.size === 0) {
-                if (typeof window.showToast === 'function') window.showToast('No category folders found in this brief.');
-                return;
-            }
 
             let totalMarked = 0;
             const processedCats = [];
@@ -22963,7 +22959,8 @@
                     if (!a.unread || a.isBrief) return;
                     const match = catSources.has(a.source) ||
                         (a.feedUrl && catUrls.has(a.feedUrl)) ||
-                        (typeof getCategoryForArticle === 'function' && getCategoryForArticle(a).trim().toLowerCase() === normCat);
+                        (typeof getCategoryForArticle === 'function' && getCategoryForArticle(a).trim().toLowerCase() === normCat) ||
+                        (a.source && a.source.trim().toLowerCase() === normCat);
                     if (match) {
                         a.unread = false;
                         if (a.link) window._readLinks.add(a.link);
@@ -22973,6 +22970,23 @@
                 });
                 processedCats.push(catName);
             });
+
+            // Also mark any remaining visible unread cards in the brief (e.g., cross-folder Top Stories).
+            const visibleCards = Array.from(scope.querySelectorAll('.brief-story-card[data-sa-id]:not(.brief-card-read)'));
+            if (visibleCards.length && typeof briefUnreadStories === 'function') {
+                briefUnreadStories(visibleCards).forEach(a => {
+                    if (!a.unread) return;
+                    a.unread = false;
+                    if (a.link) window._readLinks.add(a.link);
+                    if (typeof archiveReadArticle === 'function') archiveReadArticle(a);
+                    totalMarked++;
+                });
+            }
+
+            if (processedCats.length === 0 && totalMarked === 0) {
+                if (typeof window.showToast === 'function') window.showToast('No unread stories found in this view.');
+                return;
+            }
 
             saveReadState();
             window._pinnedArticleIds?.clear?.();
@@ -22984,8 +22998,8 @@
 
             if (typeof window.showToast === 'function') {
                 const msg = totalMarked > 0
-                    ? `Marked ${processedCats.length} folders as read (${totalMarked} articles)`
-                    : `All ${processedCats.length} category folders are already read`;
+                    ? `Marked ${totalMarked} ${totalMarked === 1 ? 'story' : 'stories'} read`
+                    : `All ${processedCats.length} sections are already read`;
                 window.showToast(msg);
             }
         };
@@ -23006,14 +23020,18 @@
 
             sections.forEach(sec => {
                 const heading = sec.querySelector('.brief-cat-heading');
-                const btn = sec.querySelector('.brief-cat-mark-read-btn');
-                if (!heading || !btn) return;
+                if (!heading) return;
                 const catName = heading.textContent.trim();
                 let unreadCount = forceAllRead ? 0 : (counts ? counts.get(catName.toLowerCase()) : 0);
                 if (unreadCount === undefined || unreadCount === null) {
                     const normSrc = catName.toLowerCase();
                     unreadCount = (window.articles || []).filter(a => a.unread && !a.isBrief && !window.isMuted(a) && (a.source || '').trim().toLowerCase() === normSrc).length;
                 }
+                if (!forceAllRead && !sec.hasAttribute('data-no-mark-read') && unreadCount > 0) {
+                    anyUnread = true;
+                }
+                const btn = sec.querySelector('.brief-cat-mark-read-btn');
+                if (!btn) return;
                 if (unreadCount === 0 || forceAllRead) {
                     btn.disabled = true;
                     btn.classList.add('is-read');
@@ -23021,7 +23039,6 @@
                     btn.setAttribute('aria-label', `All articles in '${catName}' are read`);
                     btn.innerHTML = '<svg><use href="#icon-check"/></svg>';
                 } else {
-                    anyUnread = true;
                     btn.disabled = false;
                     btn.classList.remove('is-read');
                     btn.title = `Mark '${catName}' folder as read`;
@@ -23029,6 +23046,11 @@
                     btn.innerHTML = '<svg><use href="#icon-check"/></svg>';
                 }
             });
+
+            // Visible unread cards (e.g. Top Stories or single-source sections) also keep the footer pill active.
+            if (!anyUnread && !forceAllRead) {
+                anyUnread = container.querySelectorAll('.brief-story-card[data-sa-id]:not(.brief-card-read)').length > 0;
+            }
 
             container.querySelectorAll('.brief-mark-all-btn').forEach(btn => {
                 if (!anyUnread || forceAllRead) {
@@ -24164,7 +24186,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 635;
+        window.APP_BUILD = 636;
 
         (async function initApp() {
             try {
