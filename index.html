@@ -7027,12 +7027,52 @@
             left: 50%;
             transform: translateX(-50%);
             z-index: 30;
+            padding: 0 !important;
+            gap: 0 !important;
+            overflow: hidden;
             box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
             -webkit-tap-highlight-color: transparent;
         }
 
         .today-new-pill.is-on {
             display: inline-flex;
+        }
+
+        .today-new-pill-action,
+        .today-new-pill-dismiss {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background: transparent;
+            border: none;
+            color: inherit;
+            font: inherit;
+            line-height: inherit;
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .today-new-pill-action {
+            padding: 6px 10px 6px 14px;
+        }
+
+        .today-new-pill-dismiss {
+            padding: 6px 11px 6px 9px;
+            border-left: 1px solid rgba(255, 255, 255, 0.24);
+            opacity: 0.85;
+            transition: opacity 0.15s ease, background 0.15s ease;
+        }
+
+        .today-new-pill-dismiss:hover,
+        .today-new-pill-dismiss:active {
+            opacity: 1;
+            background: rgba(0, 0, 0, 0.14);
+        }
+
+        .today-new-pill-dismiss svg {
+            width: 13px;
+            height: 13px;
+            display: block;
         }
 
         #timeline-pane>.today-new-pill {
@@ -19852,16 +19892,31 @@
         // only if you haven't started reading (on screen, at the top, no story open); otherwise a
         // "N new stories" pill appears and nothing moves until you tap it.
         window._todayNewCount = 0;
+        window._todayNewDismissedCount = 0;
         let _todayPill = null;
         function todayNewPill() {
             if (!_todayPill) {
-                _todayPill = document.createElement('button');
-                _todayPill.type = 'button';
+                _todayPill = document.createElement('div');
                 _todayPill.className = 'today-new-pill pill-btn pill-primary';
-                _todayPill.onclick = () => window.showNewTodayStories();
+                const action = document.createElement('button');
+                action.type = 'button';
+                action.className = 'today-new-pill-action';
+                action.onclick = () => window.showNewTodayStories();
+                const dismiss = document.createElement('button');
+                dismiss.type = 'button';
+                dismiss.className = 'today-new-pill-dismiss';
+                dismiss.title = 'Dismiss';
+                dismiss.setAttribute('aria-label', 'Dismiss new stories alert');
+                dismiss.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+                dismiss.onclick = (e) => { e.stopPropagation(); window.dismissNewTodayPill(); };
+                _todayPill.append(action, dismiss);
             }
             return _todayPill;
         }
+        window.dismissNewTodayPill = function () {
+            window._todayNewDismissedCount = Math.max(window._todayNewCount || 0, 1);
+            window.updateTodayStatus();
+        };
         // Where Today is on screen right now: 'column' (desktop), 'reader' (phone), or null.
         function todayOnScreen() {
             if (window._todayInColumn) {
@@ -19884,17 +19939,19 @@
             const where = todayOnScreen();
             const n = window._todayNewCount;
             const pill = todayNewPill();
-            const show = !!where && n > 0;
+            const show = !!where && n > 0 && n > (window._todayNewDismissedCount || 0);
             if (show) {
                 const host = document.getElementById(where === 'column' ? 'timeline-pane' : 'viewer-pane');
                 if (host && pill.parentElement !== host) host.appendChild(pill);
-                pill.textContent = `↑ ${n} new ${n === 1 ? 'story' : 'stories'}`;
+                const action = pill.querySelector('.today-new-pill-action');
+                if (action) action.textContent = `↑ ${n} new ${n === 1 ? 'story' : 'stories'}`;
             }
             pill.classList.toggle('is-on', show);
         };
 
         // Rebuild Today where it is on screen; toTop: jump up.
         function rebuildTodayInPlace(toTop) {
+            window._todayNewDismissedCount = 0;
             const where = todayOnScreen();
             if (where === 'column') {
                 window.renderTodayColumn();
@@ -19926,6 +19983,7 @@
             const fresh = window.buildTodayBrief();
             const n = cardsIn(fresh.body).filter(c => !shown.has(c.id) && !c.cov.some(x => shown.has(x))).length;
             if (!n) {
+                window._todayNewDismissedCount = 0;
                 if (window._todayNewCount > 0) {
                     window._todayNewCount = 0;
                     window.updateTodayStatus();
@@ -24186,7 +24244,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 637;
+        window.APP_BUILD = 638;
 
         (async function initApp() {
             try {
