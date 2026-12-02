@@ -1,6 +1,5 @@
-const CACHE_NAME = 'rss-reader-v638';
+const CACHE_NAME = 'rss-reader-v639';
 const APP_SHELL = [
-    './',
     './index.html',
     './manifest.webmanifest',
     './apple-touch-icon.png?v=578',
@@ -13,26 +12,27 @@ const APP_SHELL = [
 ];
 const APP_SHELL_SET = new Set(APP_SHELL);
 const EXTERNAL_ASSETS = [
-    'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
-    'https://cdn.jsdelivr.net/npm/dompurify@3.0.6/dist/purify.min.js',
-    'https://cdnjs.cloudflare.com/ajax/libs/Readability/0.5.0/Readability.min.js',
-    'https://unpkg.com/@phosphor-icons/web',
-    'https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap'
+    'https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js'
 ];
 const STATIC_CDN_HOSTS = new Set([
-    'cdn.jsdelivr.net',
     'cdnjs.cloudflare.com',
-    'unpkg.com',
     'fonts.googleapis.com',
     'fonts.gstatic.com'
 ]);
+
+function fetchWithTimeout(input, init, ms) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), ms);
+    return fetch(input, { ...(init || {}), signal: ctrl.signal })
+        .finally(() => clearTimeout(timer));
+}
 
 self.addEventListener('install', event => {
     event.waitUntil(
         caches.open(CACHE_NAME).then(cache => {
             return Promise.allSettled(
                 [...APP_SHELL, ...EXTERNAL_ASSETS].map(url =>
-                    fetch(url, APP_SHELL_SET.has(url) ? { cache: 'no-cache' } : undefined)
+                    fetchWithTimeout(url, APP_SHELL_SET.has(url) ? { cache: 'no-cache' } : undefined, 5000)
                         .then(res => { if (res && res.ok) return cache.put(url, res); })
                         .catch(() => { })
                 )
@@ -58,22 +58,23 @@ self.addEventListener('fetch', event => {
     const url = new URL(req.url);
 
     // Only cache same-origin app shell / static files and explicit static CDN hosts.
-    // All RSS feeds, proxies, Bluesky, Firebase, Supabase, and media go straight to network.
+    // All RSS feeds, proxies, Bluesky, Firebase, and media go straight to network.
     const isSameOrigin = url.origin === self.location.origin;
     const isStaticCdn = STATIC_CDN_HOSTS.has(url.hostname);
     if (!isSameOrigin && !isStaticCdn) return;
 
-    // Navigation / HTML: Network-first bypassing HTTP cache, with cached shell fallback
+    // Navigation / HTML: Network-first with a 4s timeout so a stalled connection falls back
+    // immediately to the cached shell instead of hanging on a blank screen.
     if (isSameOrigin && (req.mode === 'navigate' || (req.headers.get('accept') || '').includes('text/html'))) {
         event.respondWith(
-            fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }).then(res => {
+            fetchWithTimeout(req.url, { cache: 'no-cache', credentials: 'same-origin' }, 4000).then(res => {
                 if (res && res.ok && !res.redirected) {
                     const clone = res.clone();
-                    caches.open(CACHE_NAME).then(c => c.put(req, clone));
+                    caches.open(CACHE_NAME).then(c => c.put('./index.html', clone));
                 }
                 if (res && res.redirected) return Response.redirect(res.url, 302);
                 return res;
-            }).catch(() => caches.match(req).then(r => r || caches.match('./index.html') || caches.match('./')))
+            }).catch(() => caches.match('./index.html').then(r => r || caches.match(req) || fetch(req)))
         );
         return;
     }
