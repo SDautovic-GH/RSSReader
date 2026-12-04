@@ -7,7 +7,7 @@
 | Target File | `index.html` |
 | Measured On | Build 531 (commit `38741cd`) |
 | Date | 2026-12-04 |
-| Status | Updated & Preferred in Builds 642–646 (Neutral `#141414` + `#1f1f1f` opaque divider) |
+| Status | Updated & Preferred in Build 653 (Neutral `#0a0a0a` + `#191919` opaque divider) |
 
 ---
 
@@ -67,15 +67,16 @@ Contrast is WCAG 2 relative luminance. The headlines are already semibold (600) 
 
 ---
 
-## 4. Preferred Neutral Dark Palette (Builds 642–646 — Current Standard)
+## 4. Preferred Neutral Dark Palette (Build 653 — Current Standard)
 
-While `#16191f` softened the original `#0d1117` contrast, its cool blue-slate cast (`rgb(22, 25, 31)`) read as washed-out gray next to iPhone's pure OLED `#000000`. Builds 642–646 established the **preferred neutral dark design system** for Today:
+`#16191f` (cool blue-slate) and `#141414` (mid-charcoal) both looked chalky next to iPhone's `#000000` and Edge's `#000000` browser chrome. Build 653 established the **preferred neutral near-black design system** for Today:
 
 | Surface / Element | Preferred Color | Notes |
 | :--- | :--- | :--- |
-| **Desktop Dark Canvas (Unified)** | **`#141414`** (`rgb(20, 20, 20)`) | Pure neutral charcoal (zero blue tint) across `body`, `#app-container`, `#sidebar-pane`, `#timeline-pane`, `#viewer-pane`, `--surface-sheet`, `.brief-jump-bar`, and desktop header (no separate header tint). |
-| **Desktop Header Divider** | **`#1f1f1f`** (opaque) | Applied uniformly to `#app-container::before`, `#sidebar-header::before`, `#sidebar-header`, `#timeline-header`, and `#viewer-header` (opaque prevents alpha-stacking seams under the collapsed logo). |
-| **Desktop Pane Border** | **`#262626`** | Neutral vertical divider on `#timeline-pane`. |
-| **Article Byline Rule** | **`#2a2a2a`** | Neutral rule separating story metadata from body copy. |
+| **Desktop Dark Canvas (Unified)** | **`#0a0a0a`** (`rgb(10, 10, 10)`) | Pure neutral near-black (zero blue tint) across `body`, `#app-container`, `#sidebar-pane`, `#timeline-pane`, `#viewer-pane`, `--surface-sheet`, `.brief-jump-bar`, and desktop header (no separate header tint). |
+| **Desktop Header Divider** | **`#191919`** (opaque) | Applied uniformly to `#app-container::before`, `#sidebar-header::before`, `#sidebar-header`, `#timeline-header`, and `#viewer-header` (opaque prevents alpha-stacking seams). |
+| **Card Hover / Hairlines / Chapter Rule** | **`#131313`** / **`#161616`** / **`#1c1c1c`** | Subtle tonal elevation ladder on `#0a0a0a`. |
+| **Repost / Quote Cards (`.brief-social-parent`)** | **`rgba(255,255,255,0.055)`** + `1px` border | Intentionally lifted lighter than `#0a0a0a` / `#131313` hover so embedded quotes and reposts stand out clearly. |
+| **Desktop Pane Border / Byline Rule** | **`#1f1f1f`** / **`#2a2a2a`** | Neutral dividers. |
 | **Mobile Dark Canvas (iPhone)** | **`#000000`** | Pure OLED black to blend seamlessly with the iPhone display and status bar. |
-| **Accent / Story Links** | **`#4d7cc7`** / **`#5d8cd7`** | Buttons & active rail keep `#4d7cc7`; dark-mode story link text uses `#5d8cd7` (`5.40:1` on `#141414`). |
+| **Accent / Story Links** | **`#4d7cc7`** / **`#5d8cd7`** | Buttons & active rail keep `#4d7cc7`; dark-mode story link text uses `#5d8cd7`. |
