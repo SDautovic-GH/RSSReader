@@ -47,8 +47,37 @@ function absolutizeUrls(root, baseUrl) {
     }
 }
 
+const NAMED_ENTITIES = {
+    amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
+    lsquo: '\u2018', rsquo: '\u2019', ldquo: '\u201C', rdquo: '\u201D',
+    ndash: '\u2013', mdash: '\u2014', hellip: '\u2026',
+};
+
+function decodeHtmlEntities(str) {
+    let out = String(str || '');
+    if (!out.includes('&')) return out;
+    for (let i = 0; i < 2; i++) {
+        const next = out.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (m, code) => {
+            if (code[0] === '#') {
+                const cp = (code[1] === 'x' || code[1] === 'X')
+                    ? parseInt(code.slice(2), 16)
+                    : parseInt(code.slice(1), 10);
+                if (Number.isFinite(cp) && cp > 0 && cp <= 0x10FFFF) {
+                    return cp === 160 ? ' ' : String.fromCodePoint(cp);
+                }
+                return m;
+            }
+            const named = NAMED_ENTITIES[code.toLowerCase()];
+            return named !== undefined ? named : m;
+        });
+        if (next === out) break;
+        out = next;
+    }
+    return out;
+}
+
 function stripTags(html) {
-    return String(html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    return decodeHtmlEntities(String(html || '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
 }
 
 function storyIdFromLink(link) {
