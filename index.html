@@ -16685,18 +16685,47 @@
             applyReadState(article);
             syncStoryCopies(article.id, article.unread);
         }
+        // Synchronous crash-proof buffer of recent read links so an immediate reload/close never loses marks.
+        const RECENT_READ_KEY = 'newsreader_recent_read';
+        const RECENT_READ_CAP = 300;
+        window._pendingCloudReadLinks = window._pendingCloudReadLinks || new Set();
+        function syncRecentReadStorage(link, isRead) {
+            if (!link) return;
+            try {
+                const raw = localStorage.getItem(RECENT_READ_KEY);
+                let arr = raw ? JSON.parse(raw) : [];
+                if (!Array.isArray(arr)) arr = [];
+                if (isRead) {
+                    const idx = arr.indexOf(link);
+                    if (idx !== -1) arr.splice(idx, 1);
+                    arr.push(link);
+                    if (arr.length > RECENT_READ_CAP) arr = arr.slice(-RECENT_READ_CAP);
+                } else {
+                    arr = arr.filter(l => l !== link);
+                }
+                localStorage.setItem(RECENT_READ_KEY, JSON.stringify(arr));
+            } catch (e) { }
+        }
         // Writes article.unread through to the read-link set, the keep-unread set and the read archive,
         // apart from toggleUnread so copies get the same.
         function applyReadState(article) {
             if (!article.unread) {
                 window._readLinks.add(article.link);
                 window._unreadToggledLinks.delete(article.link);
+                if (article.link) {
+                    window._pendingCloudReadLinks.add(article.link);
+                    syncRecentReadStorage(article.link, true);
+                }
                 archiveReadArticle(article);
             } else {
                 window._readLinks.delete(article.link);
                 // Explicit keep-unread: exclude from the union-save AND remove the
                 // archive record so the boot self-heal can't resurrect it as read.
                 window._unreadToggledLinks.add(article.link);
+                if (article.link) {
+                    window._pendingCloudReadLinks.delete(article.link);
+                    syncRecentReadStorage(article.link, false);
+                }
                 try { window.appDB?.delete('readArchive', article.link); } catch (e) { }
                 window.deleteCloudHistoryItem?.(article.link);
             }
@@ -19661,12 +19690,15 @@
         window.closeStoryToTodayColumn = function () {
             window.withViewTransition(() => {
                 const cur = window.currentArticle;
+                const returnState = window._returnToBriefState;
                 const id = cur && !cur.isBrief ? cur.id : null;
+                const cardId = returnState?.sourceCardId || id;
                 // Where the next card lands: reading beside the list, where the open story's card is now (nothing moves);
                 // full page, where the card you opened sat (the column was out of sight).
                 const col = document.getElementById('today-column');
-                const openCard = id && col ? col.querySelector(`.brief-story-card[data-sa-id="${CSS.escape(id)}"]`) : null;
-                let landTop = window._returnToBriefState?.cardTop ?? null;
+                const openCard = cardId && col ? col.querySelector(`.brief-story-card[data-sa-id="${CSS.escape(cardId)}"]`) : null;
+                let landTop = returnState?.cardTop ?? null;
+                const savedScrollTop = typeof returnState?.scrollTop === 'number' ? returnState.scrollTop : null;
                 if (document.body.classList.contains('story-beside') && openCard && openCard.getClientRects().length) {
                     landTop = openCard.getBoundingClientRect().top - col.getBoundingClientRect().top;
                 }
@@ -19685,13 +19717,28 @@
                 window.clearReaderPane();
                 window.syncBriefCards(null, { now: true });   // Back: your tap
                 window.balanceTodayDeck();
-                if (!id) return;
-                // The story just read has left the brief: land on the next unread.
-                const card = window.briefLandingCard(Array.from(document.querySelectorAll('#today-column .brief-story-card[data-sa-id]'))
-                    .find(c => c.getAttribute('data-sa-id') === id));
+                if (!col) return;
+                // Restoring display:flex after display:none resets scrollTop to 0 in Chromium/Edge; seed the prior
+                // scroll offset first, then align to the landing card synchronously and again after layout settles.
+                if (savedScrollTop != null && savedScrollTop > 0) col.scrollTop = savedScrollTop;
+                const card = cardId
+                    ? window.briefLandingCard(Array.from(col.querySelectorAll('.brief-story-card[data-sa-id]'))
+                        .find(c => c.getAttribute('data-sa-id') === cardId))
+                    : null;
+                const alignScroll = () => {
+                    if (card && card.isConnected && card.getClientRects().length) {
+                        if (landTop != null) {
+                            col.scrollTop = Math.max(0, col.scrollTop + card.getBoundingClientRect().top - col.getBoundingClientRect().top - landTop);
+                        } else {
+                            card.scrollIntoView({ behavior: 'auto', block: 'center' });
+                        }
+                    } else if (savedScrollTop != null) {
+                        col.scrollTop = savedScrollTop;
+                    }
+                };
+                alignScroll();
+                requestAnimationFrame(alignScroll);
                 if (card) {
-                    if (landTop != null) col.scrollTop += card.getBoundingClientRect().top - col.getBoundingClientRect().top - landTop;
-                    else card.scrollIntoView({ behavior: 'smooth', block: 'center' });
                     if (document.body.classList.contains('kbd-nav')) setCardCursor(card, false);
                     card.classList.add('brief-card-return-pulse');
                     setTimeout(() => card.classList.remove('brief-card-return-pulse'), 2500);
@@ -21122,9 +21169,13 @@
             if (art) {
                 const hostId = (!art.isBrief && (leadCardId || (typeof window.findClusterLeadId === 'function' ? window.findClusterLeadId(articleId) : articleId))) || articleId;
                 let tappedTop = null;   // desktop: the card's height in the column, so Back lands the next one there
+                let savedColScrollTop = null;
                 if (!isMobile()) {
                     const beside = window._todayInColumn && !art.isBrief && document.body.classList.contains('story-beside');
                     const col = document.getElementById('today-column');
+                    if (col && window._todayInColumn && !document.body.classList.contains('desktop-today-story')) {
+                        savedColScrollTop = col.scrollTop;
+                    }
                     const cardSel = `.brief-story-card[data-sa-id="${CSS.escape(hostId)}"]`;
                     const tapped = window._todayInColumn && !document.body.classList.contains('desktop-today-story') ? col?.querySelector(cardSel) : null;
                     if (tapped && tapped.getClientRects().length) tappedTop = tapped.getBoundingClientRect().top - col.getBoundingClientRect().top;
@@ -21160,7 +21211,7 @@
                         sourceCardId: hostId,
                         storyIds: colIds.length ? colIds : [hostId],
                         storyIndex: colIdx >= 0 ? colIdx : 0,
-                        scrollTop: col ? col.scrollTop : 0,
+                        scrollTop: savedColScrollTop != null ? savedColScrollTop : (col ? col.scrollTop : 0),
                         cardTop: tappedTop,
                         inColumn: true
                     };
@@ -23021,8 +23072,7 @@
                         (a.source && a.source.trim().toLowerCase() === normCat);
                     if (match) {
                         a.unread = false;
-                        if (a.link) window._readLinks.add(a.link);
-                        if (typeof archiveReadArticle === 'function') archiveReadArticle(a);
+                        applyReadState(a);
                         totalMarked++;
                     }
                 });
@@ -23035,8 +23085,7 @@
                 briefUnreadStories(visibleCards).forEach(a => {
                     if (!a.unread) return;
                     a.unread = false;
-                    if (a.link) window._readLinks.add(a.link);
-                    if (typeof archiveReadArticle === 'function') archiveReadArticle(a);
+                    applyReadState(a);
                     totalMarked++;
                 });
             }
@@ -23458,29 +23507,45 @@
         // --- READ STATE PERSISTENCE ---
         const LOCAL_READ_CAP = 50000;   // links kept in IndexedDB, newest-read first
         let _saveReadStateTimer = null;
+        async function persistLocalReadStateNow() {
+            try {
+                // Union-based: reads are only ever ADDED to the durable store; the one removal path is an explicit
+                // keep-unread toggle (_unreadToggledLinks). Deriving read-ness from a.unread flags erased history
+                // whenever flags lagged (e.g. cloud marks mid-refresh). window._readLinks is the source of truth,
+                // never the flags.
+                const existing = await getStoredReadLinks();
+                const merged = new Set([...existing, ...window._readLinks]);
+                for (const l of window._unreadToggledLinks) {
+                    if (!window._readLinks.has(l)) merged.delete(l); // re-read since toggle wins
+                }
+                // Trim by real read time, newest kept, not by Set order: the boot self-heal adds archive keys in
+                // URL order, so slice(-N) dropped recent marks at random. Cap 50,000 (a few MB).
+                let readAtMap = new Map();
+                try { readAtMap = await window.appDB.getReadAtMap(); } catch (e) { }
+                const final = window.orderLinksByRecency(merged, readAtMap).slice(0, LOCAL_READ_CAP);
+                await window.appDB.put('metadata', final, 'readLinks');
+            } catch (e) { console.warn('Read state save error:', e.message); }
+        }
         async function saveReadState() {
             if (typeof window.saveReadStateCloud === 'function') window.saveReadStateCloud();
             clearTimeout(_saveReadStateTimer);
-            _saveReadStateTimer = setTimeout(async () => {
-                try {
-                    // Union-based: reads are only ever ADDED to the durable store; the one removal path is an explicit
-                    // keep-unread toggle (_unreadToggledLinks). Deriving read-ness from a.unread flags erased history
-                    // whenever flags lagged (e.g. cloud marks mid-refresh). window._readLinks is the source of truth,
-                    // never the flags.
-                    const existing = await getStoredReadLinks();
-                    const merged = new Set([...existing, ...window._readLinks]);
-                    for (const l of window._unreadToggledLinks) {
-                        if (!window._readLinks.has(l)) merged.delete(l); // re-read since toggle wins
-                    }
-                    // Trim by real read time, newest kept, not by Set order: the boot self-heal adds archive keys in
-                    // URL order, so slice(-N) dropped recent marks at random. Cap 50,000 (a few MB).
-                    let readAtMap = new Map();
-                    try { readAtMap = await window.appDB.getReadAtMap(); } catch (e) { }
-                    const final = window.orderLinksByRecency(merged, readAtMap).slice(0, LOCAL_READ_CAP);
-                    await window.appDB.put('metadata', final, 'readLinks');
-                } catch (e) { console.warn('Read state save error:', e.message); }
-            }, 500);
+            _saveReadStateTimer = setTimeout(() => {
+                _saveReadStateTimer = null;
+                persistLocalReadStateNow();
+            }, 250);
         }
+        window.flushReadState = function () {
+            if (_saveReadStateTimer) {
+                clearTimeout(_saveReadStateTimer);
+                _saveReadStateTimer = null;
+                persistLocalReadStateNow();
+            }
+            if (typeof window.saveReadStateCloud === 'function') window.saveReadStateCloud(true);
+        };
+        window.addEventListener('pagehide', () => window.flushReadState?.());
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden') window.flushReadState?.();
+        });
 
         async function getStoredReadLinks() {
             try {
@@ -23496,7 +23561,13 @@
                         }
                     }
                 }
-                return Array.isArray(stored) ? stored : [];
+                const list = Array.isArray(stored) ? stored : [];
+                // Merge synchronous recent-read buffer so reloads right after marking read never drop marks.
+                try {
+                    const recent = JSON.parse(localStorage.getItem(RECENT_READ_KEY) || '[]');
+                    if (Array.isArray(recent) && recent.length) return [...new Set([...list, ...recent])];
+                } catch (e) { }
+                return list;
             } catch (e) { return []; }
         }
 
@@ -24244,7 +24315,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 640;
+        window.APP_BUILD = 641;
 
         (async function initApp() {
             try {
@@ -24952,20 +25023,39 @@
         function setupCloudSaveFunctions() {
             let _cloudReadStateTimer = null;
             let _seedWaitTries = 0;
-            window.saveReadStateCloud = () => {
+            window.saveReadStateCloud = (immediate = false) => {
                 if (!userId) return;
                 // Coalesce bursts (e.g. mark-all-read, fast scroll) into one Firestore write
                 clearTimeout(_cloudReadStateTimer);
                 const arm = (delay) => { _cloudReadStateTimer = setTimeout(attempt, delay); };
                 const attempt = async () => {
-                    // Until the first snapshot seeds the known-hash set, the delta would be the whole history. Wait
-                    // briefly; after ~2 min write anyway (arrayUnion only adds, so it is merely wasteful).
+                    _cloudReadStateTimer = null;
+                    const stateRef = doc(db, 'artifacts', APP_ID, 'users', userId, 'state', 'readState');
+                    const sessionPendingLinks = Array.from(window._pendingCloudReadLinks || []);
+                    // Before the first snapshot seeds _cloudKnownReadHashes, upload only this session's explicit delta
+                    // so fresh marks sync immediately without waiting up to 2 minutes or uploading the full history.
                     if (!window._cloudReadStateSeeded && _seedWaitTries < 24) {
-                        _seedWaitTries++;
-                        arm(5000);
+                        if (sessionPendingLinks.length > 0) {
+                            const deltaHashes = sessionPendingLinks.map(window.hashLink).filter(h => !window._cloudKnownReadHashes.has(h));
+                            if (deltaHashes.length > 0) {
+                                try {
+                                    await updateDoc(stateRef, {
+                                        readHashes: arrayUnion(...deltaHashes),
+                                        updatedAt: new Date().toISOString()
+                                    });
+                                    deltaHashes.forEach(h => { window._cloudKnownReadHashes.add(h); window._readHashes.add(h); });
+                                    sessionPendingLinks.forEach(l => window._pendingCloudReadLinks.delete(l));
+                                } catch (e) {
+                                    console.warn('Cloud read delta save deferred:', e?.code || e?.message || e);
+                                }
+                            }
+                        }
+                        if (!immediate) {
+                            _seedWaitTries++;
+                            arm(5000);
+                        }
                         return;
                     }
-                    const stateRef = doc(db, 'artifacts', APP_ID, 'users', userId, 'state', 'readState');
                     try {
                         // Merge-write of hashes: upload only what the cloud lacks. arrayUnion only adds, so a device with
                         // stale state can't erase marks it didn't see. The budget limits uploads; nothing is removed here.
@@ -24978,6 +25068,7 @@
                         if (pending.length > 0) payload.readHashes = arrayUnion(...pending);
                         await updateDoc(stateRef, payload);
                         pending.forEach(h => { window._cloudKnownReadHashes.add(h); window._readHashes.add(h); });
+                        sessionPendingLinks.forEach(l => window._pendingCloudReadLinks.delete(l));
                     } catch (e) {
                         if (e && e.code === 'not-found') {
                             // First-ever readState doc for this account: create it whole.
@@ -24989,6 +25080,7 @@
                                     updatedAt: new Date().toISOString()
                                 });
                                 hashes.forEach(h => { window._cloudKnownReadHashes.add(h); window._readHashes.add(h); });
+                                sessionPendingLinks.forEach(l => window._pendingCloudReadLinks.delete(l));
                             } catch (e2) { console.warn('Cloud read state create failed:', e2); }
                         } else if (e && e.code === 'invalid-argument') {
                             // The doc is at or over 1MiB. Never repaired by deleting marks; this delta waits for the hash
@@ -24999,7 +25091,8 @@
                         }
                     }
                 };
-                arm(500);
+                if (immediate) attempt();
+                else arm(250);
             };
 
             window.saveUiPrefsCloud = async () => {
@@ -25080,6 +25173,7 @@
                 if (snap.empty || !window.appDB) return;
                 let maxTs = lastTs;
                 let merged = 0;
+                let readSynced = 0;
                 const writes = [];
                 for (const change of snap.docChanges()) {
                     if (change.type === 'removed') {
@@ -25090,6 +25184,11 @@
                     const r = change.doc.data();
                     if (!r || !r.link) continue;
                     if (r.readAt && r.readAt > maxTs) maxTs = r.readAt;
+                    if (!window._unreadToggledLinks?.has(r.link) && !window._readLinks?.has(r.link)) {
+                        window._readLinks?.add(r.link);
+                        syncRecentReadStorage?.(r.link, true);
+                        readSynced++;
+                    }
                     writes.push((async () => {
                         let existing = null;
                         try { existing = await window.appDB.get('readArchive', r.link); } catch {}
@@ -25113,6 +25212,16 @@
                 if (maxTs > lastTs) {
                     lastTs = maxTs;
                     try { localStorage.setItem(key, String(maxTs)); } catch {}
+                }
+                if (readSynced > 0) {
+                    if (window._refreshInFlight) {
+                        window._readStateDirty = true;
+                    } else {
+                        (window.articles || []).forEach(a => { if (a.unread && window.isLinkRead(a.link)) a.unread = false; });
+                        window.renderTimeline?.(true);
+                        window.renderFeeds?.();
+                        window.syncBriefCards?.();
+                    }
                 }
                 if (merged > 0 && window.currentSmartFeed === 'recently-read' && typeof window.setSmartFeed === 'function') {
                     window.setSmartFeed('recently-read');
