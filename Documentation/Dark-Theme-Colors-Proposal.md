@@ -6,8 +6,8 @@
 | Document | Proposal: dark-theme background and link colors |
 | Target File | `index.html` |
 | Measured On | Build 531 (commit `38741cd`) |
-| Date | 2026-11-23 |
-| Status | Applied in Build 622–623 |
+| Date | 2026-12-04 |
+| Status | Updated & Preferred in Builds 642–646 (Neutral `#141414` + `#1f1f1f` opaque divider) |
 
 ---
 
@@ -64,3 +64,18 @@ Contrast is WCAG 2 relative luminance. The headlines are already semibold (600) 
 - Look for anything else painted `#0d1117` to blend with the pane (sticky headers, masks, the new-stories pill's backing) and move it with the pane, or it shows as a dark strip on `#16191f`.
 - Record the change in `Today-PRD-v3.0.md` once applied.
 - The desktop app (`ScriptLibrary\APPS\RSSReader`) takes the change on its next `Sync-WebUI.py` run; nothing to do there.
+
+---
+
+## 4. Preferred Neutral Dark Palette (Builds 642–646 — Current Standard)
+
+While `#16191f` softened the original `#0d1117` contrast, its cool blue-slate cast (`rgb(22, 25, 31)`) read as washed-out gray next to iPhone's pure OLED `#000000`. Builds 642–646 established the **preferred neutral dark design system** for Today:
+
+| Surface / Element | Preferred Color | Notes |
+| :--- | :--- | :--- |
+| **Desktop Dark Canvas (Unified)** | **`#141414`** (`rgb(20, 20, 20)`) | Pure neutral charcoal (zero blue tint) across `body`, `#app-container`, `#sidebar-pane`, `#timeline-pane`, `#viewer-pane`, `--surface-sheet`, `.brief-jump-bar`, and desktop header (no separate header tint). |
+| **Desktop Header Divider** | **`#1f1f1f`** (opaque) | Applied uniformly to `#app-container::before`, `#sidebar-header::before`, `#sidebar-header`, `#timeline-header`, and `#viewer-header` (opaque prevents alpha-stacking seams under the collapsed logo). |
+| **Desktop Pane Border** | **`#262626`** | Neutral vertical divider on `#timeline-pane`. |
+| **Article Byline Rule** | **`#2a2a2a`** | Neutral rule separating story metadata from body copy. |
+| **Mobile Dark Canvas (iPhone)** | **`#000000`** | Pure OLED black to blend seamlessly with the iPhone display and status bar. |
+| **Accent / Story Links** | **`#4d7cc7`** / **`#5d8cd7`** | Buttons & active rail keep `#4d7cc7`; dark-mode story link text uses `#5d8cd7` (`5.40:1` on `#141414`). |

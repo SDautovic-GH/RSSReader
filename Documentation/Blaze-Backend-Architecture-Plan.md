@@ -198,7 +198,7 @@ Modeled at the **high end** of actual habits: **400 stories/day** (including soc
 - [ ] **Billing sanity check:** Confirm spend at https://console.firebase.google.com/project/rss-reader-fyi/usage/details stays at ~\$0.00/mo under 15-minute `pollFeeds` + `304` `ETag`/`If-Modified-Since` caching.
 - [ ] **Optional backups / PITR:** Decide whether to enable scheduled Firestore backups or Point-in-Time Recovery (~\$0.05–\$0.15/mo for `feeds`, `saved`, and `readLater`).
 - [ ] **Retire `allorigins.win` fallback:** Remove `allorigins.win` once `extractArticle` and `pollFeeds` prove stable over 2+ weeks.
-- [ ] **Update `Today-PRD-v3.0.md`:** Record the Blaze backend topology and unified `#16191f` dark theme when ready.
+- [ ] **Update `Today-PRD-v3.0.md`:** Record the Blaze backend topology and preferred unified neutral `#141414` dark theme when ready.
 
 ### Deployed Implementation Notes (Phases 0–3)
 - **Cloudflare Pages compatibility:** Functions live in `firebase-functions/` (not root `functions/`, which Cloudflare Pages compiles as Pages Functions and fails deploys).
