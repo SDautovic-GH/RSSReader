@@ -15087,8 +15087,10 @@
         // even after the rolling article cache rotates it out.
         function archiveReadArticle(article, opts = {}) {
             if (!article || !article.link || !window.appDB) return;
-            // Only keep full HTML body (capped at 50 KB) for stories actually opened; bulk-marked stories stay metadata-only.
-            const body = opts.opened ? (article.body || '').slice(0, 50000) : '';
+            const rawBody = article.body || '';
+            const isSocial = !!(article.bskyHandle || article.socialParent || /bsky\.app|bsky\.social/i.test(article.feedUrl || article.link || ''));
+            // Keep full body (capped at 50 KB) for opened stories, social/quoted posts (not re-extractable), or compact bodies (<= 8 KB).
+            const body = (opts.opened || isSocial || rawBody.length <= 8000) ? rawBody.slice(0, 50000) : '';
             const record = {
                 link: article.link,
                 title: article.title || '',
@@ -15097,6 +15099,11 @@
                 excerpt: article.excerpt || '',
                 body: body,
                 author: article.author || '',
+                image: article.image || '',
+                bskyHandle: article.bskyHandle || '',
+                bskyIsRepost: !!article.bskyIsRepost,
+                bskyOriginalAuthor: article.bskyOriginalAuthor || '',
+                socialParent: article.socialParent || null,
                 timestamp: article.timestamp || null,
                 readAt: Date.now(),
             };
@@ -17824,20 +17831,29 @@
                     : [];
                 window._historyHasMore = raw.length > limit;
                 const archived = window._historyHasMore ? raw.slice(0, limit) : raw;
-                window._recentlyReadArticles = archived.map(r => ({
-                    id: 'ra:' + r.link,
-                    link: r.link,
-                    title: r.title,
-                    source: r.source,
-                    feedUrl: r.feedUrl,
-                    excerpt: r.excerpt,
-                    body: r.body || '',
-                    author: r.author || '',
-                    timestamp: r.timestamp,
-                    readAt: r.readAt,
-                    unread: false,
-                    readLater: window._readLaterLinks ? window._readLaterLinks.has(r.link) : false,
-                }));
+                const liveByLink = new Map((window.articles || []).map(a => [a.link, a]));
+                window._recentlyReadArticles = archived.map(r => {
+                    const live = liveByLink.get(r.link);
+                    return {
+                        id: 'ra:' + r.link,
+                        link: r.link,
+                        title: r.title || live?.title || '',
+                        source: r.source || live?.source || '',
+                        feedUrl: r.feedUrl || live?.feedUrl || '',
+                        excerpt: r.excerpt || live?.excerpt || '',
+                        body: r.body || live?.body || '',
+                        author: r.author || live?.author || '',
+                        image: r.image || live?.image || '',
+                        bskyHandle: r.bskyHandle || live?.bskyHandle || '',
+                        bskyIsRepost: !!(r.bskyIsRepost || live?.bskyIsRepost),
+                        bskyOriginalAuthor: r.bskyOriginalAuthor || live?.bskyOriginalAuthor || '',
+                        socialParent: r.socialParent || live?.socialParent || null,
+                        timestamp: r.timestamp || live?.timestamp || null,
+                        readAt: r.readAt,
+                        unread: false,
+                        readLater: window._readLaterLinks ? window._readLaterLinks.has(r.link) : false,
+                    };
+                });
             } catch (e) {
                 console.warn('getRecentlyRead failed:', e);
                 window._recentlyReadArticles = [];
@@ -24501,7 +24517,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 668;
+        window.APP_BUILD = 669;
 
         (async function initApp() {
             try {
