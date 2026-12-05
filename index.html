@@ -15177,7 +15177,7 @@
 
             // Pictures: honor Large (16:9 below text), Small (top-right square), and None across all list views.
             const picMode = typeof window.getTodayPictures === 'function' ? window.getTodayPictures() : 'large';
-            const img = a.image && !/avatar/i.test(a.image) ? window.pictureUrl(a.image, picMode === 'small' ? 400 : 1200) : '';
+            const img = a.image && !/avatar|\/tracking\/|rss-pixel|\/pixel\.(png|gif|jpg|webp)|feedburner\.com\/~r\/|doubleclick\.net/i.test(a.image) ? window.pictureUrl(a.image, picMode === 'small' ? 400 : 1200) : '';
             const verdict = img ? window._briefImgVerdict?.get(img) : null;
             const isHero = !!img && verdict !== 'bad' && verdict !== 'thumb' && picMode === 'large';
             const thumbHtml = (img && verdict !== 'bad' && !isHero)
@@ -20806,7 +20806,7 @@
         // A story's picture: its own article.image, else one from its grouped copies. Never an avatar
         // (Bluesky, Mastodon and Gravatar avatars carry "avatar" in the URL).
         function briefStoryImage(st) {
-            const ok = u => typeof u === 'string' && /^https?:\/\//i.test(u) && !/avatar/i.test(u);
+            const ok = u => typeof u === 'string' && /^https?:\/\//i.test(u) && !/avatar|\/tracking\/|rss-pixel|\/pixel\.(png|gif|jpg|webp)|feedburner\.com\/~r\/|doubleclick\.net/i.test(u);
             if (ok(st.image)) return st.image;
             const alt = (st.coverage || []).find(a => a && ok(a.image));
             return alt ? alt.image : '';
@@ -20821,7 +20821,11 @@
             if (!url) return url;
             url = url.replace(/&#0*38;|&amp;/gi, '&');
             const dims = url.match(/\/dims3\/.*?\/resize\/(\d+)x\d+!\//);
-            if (dims) return +dims[1] > w ? url.replace(/\/resize\/\d+x\d+!\//, `/resize/${w}/quality/85/format/webp/`) : url;
+            if (dims) {
+                if (+dims[1] <= w) return url;
+                const hasQual = /\/quality\/\d+/i.test(url);
+                return url.replace(/\/resize\/\d+x\d+!\//, hasQual ? `/resize/${w}/` : `/resize/${w}/quality/85/format/webp/`);
+            }
             if (/substackcdn\.com\/image\/fetch\//i.test(url)) {
                 const sm = url.match(/\/w_(\d+)/);
                 if (sm && +sm[1] > w) return url.replace(/\/w_\d+/, `/w_${w}`);
@@ -20920,7 +20924,10 @@
             if (img.naturalWidth < 100 || img.naturalHeight < 60) {
                 window._briefImgVerdict.set(url, 'bad');
                 img.style.visibility = 'hidden';
-                if (box) briefImgChange(box, 'remove');
+                if (box) {
+                    if (img.naturalWidth <= 2 && img.naturalHeight <= 2) box.remove();
+                    else briefImgChange(box, 'remove');
+                }
                 return;
             }
             window._briefImgVerdict.set(url, img.naturalWidth < 600 ? 'thumb' : 'ok');
@@ -25149,7 +25156,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 692;
+        window.APP_BUILD = 693;
 
         (async function initApp() {
             try {
