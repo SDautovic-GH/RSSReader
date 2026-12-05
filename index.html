@@ -12616,7 +12616,7 @@
         window.placeBriefThumb = (box) => {
             const card = box.parentElement;
             if (!card) return;
-            const meta = card.querySelector(':scope > .brief-story-meta');
+            const meta = card.querySelector(':scope > .brief-story-meta, :scope > .list-card-meta');
             card.insertBefore(box, meta ? meta.nextSibling : card.firstChild);
         };
         window.applyTodayPictures = (v) => {
@@ -12625,20 +12625,26 @@
             document.body.classList.toggle('today-pictures-small', v === 'small');
             const sel = document.getElementById('pref-today-pictures');
             if (sel) sel.value = v;
-            // Cards on screen: a large picture becomes the thumbnail at the top (Small), and back under the
-            // text otherwise, unless it is too small for that (a known 'thumb').
-            document.querySelectorAll('.brief-story-card').forEach(card => {
+            // Cards on screen (Today + list views): a large picture becomes the thumbnail at the top (Small),
+            // and back under the text otherwise, unless it is too small for that (a known 'thumb').
+            document.querySelectorAll('.brief-story-card, .list-card-body').forEach(card => {
                 const box = card.querySelector(':scope > .brief-hero, :scope > .brief-thumb[data-hero]');
                 if (!box) return;
+                const isList = card.classList.contains('list-card-body');
                 if (v === 'small' && box.classList.contains('brief-hero')) {
                     box.classList.replace('brief-hero', 'brief-thumb');
+                    if (isList) { box.classList.remove('list-hero'); box.classList.add('list-thumb'); }
                     box.dataset.hero = '1';
                     window.placeBriefThumb(box);
                 } else if (v !== 'small' && box.dataset.hero) {
                     delete box.dataset.hero;
                     if (window._briefImgVerdict?.get(box.querySelector('img')?.getAttribute('src')) === 'thumb') return;
                     box.classList.replace('brief-thumb', 'brief-hero');
-                    card.insertBefore(box, card.querySelector(':scope > .brief-story-actions'));
+                    if (isList) { box.classList.remove('list-thumb'); box.classList.add('list-hero'); }
+                    const anchor = isList
+                        ? card.querySelector(':scope > .brief-social-parent, :scope > .card-thread-wrap')
+                        : card.querySelector(':scope > .brief-story-actions');
+                    card.insertBefore(box, anchor);
                 }
             });
         };
@@ -14907,10 +14913,15 @@
                 ? 'text-gray-900 dark:text-white leading-relaxed line-clamp-social dynamic-list-preview mb-1.5'
                 : 'text-gray-500 dark:text-gray-400 leading-relaxed line-clamp-custom dynamic-list-preview mb-1.5';
 
-            // A picture beside the headline and summary, as on Today's cards: never an avatar, and a failed
-            // or tiny one leaves no box. Pictures: None hides it.
-            const img = a.image && !/avatar/i.test(a.image) ? window.pictureUrl(a.image, 400) : '';
-            const thumbHtml = img ? `<div class="brief-thumb list-thumb"><img src="${esc(img)}" alt="" loading="lazy" decoding="async" onload="if (this.naturalWidth < 100 || this.naturalHeight < 60) this.parentNode.remove(); else window.smoothPicture(this)" onerror="this.parentNode.remove()"></div>` : '';
+            // Pictures: honor Large (16:9 below text), Small (top-right square), and None across all list views.
+            const picMode = typeof window.getTodayPictures === 'function' ? window.getTodayPictures() : 'large';
+            const img = a.image && !/avatar/i.test(a.image) ? window.pictureUrl(a.image, picMode === 'small' ? 400 : 1200) : '';
+            const verdict = img ? window._briefImgVerdict?.get(img) : null;
+            const isHero = !!img && verdict !== 'bad' && verdict !== 'thumb' && picMode === 'large';
+            const thumbHtml = (img && verdict !== 'bad' && !isHero)
+                ? `<div class="brief-thumb list-thumb"${verdict !== 'thumb' ? ' data-hero="1"' : ''}><img src="${esc(img)}" alt="" loading="lazy" decoding="async" onload="window.briefImgLoaded(this)" onerror="window.briefImgFailed(this)"></div>` : '';
+            const heroHtml = isHero
+                ? `<div class="brief-hero list-hero"><img src="${esc(img)}" alt="" loading="lazy" decoding="async" onload="window.briefImgLoaded(this)" onerror="window.briefImgFailed(this)"></div>` : '';
 
             let parentData = a.socialParent || null;
             if (parentData) {
@@ -14956,6 +14967,7 @@
                     </div>
                     ${thumbHtml}
                     ${isBsky ? `${titleHtml}<p class="${previewCls}">${a._socialLeadHtml || (a._socialLeadHtml = formatSocialLeadHtml(a.excerpt, true))}</p>` : `<div class="list-card-copy">${titleHtml}<p class="${previewCls}">${a._excerptHtml || (a._excerptHtml = linkify(esc(a.excerpt)))}</p></div>`}
+                    ${heroHtml}
                     ${parentCardHtml}
                     ${threadHtml}
                 </div>
@@ -20619,6 +20631,7 @@
             if (kind === 'remove') box.remove();
             else if (kind === 'thumb') {
                 box.classList.replace('brief-hero', 'brief-thumb');
+                if (box.classList.contains('list-hero')) { box.classList.remove('list-hero'); box.classList.add('list-thumb'); }
                 window.placeBriefThumb(box);
                 const img = box.querySelector('img');
                 if (img) window.smoothPicture(img);
@@ -21709,6 +21722,10 @@
                 localStorage.removeItem('newsreader_today_images');
             } catch (e) { }
             window.applyTodayPictures(mode);
+            if (document.getElementById('article-list')?.children.length) {
+                _lastTimelineKey = '';
+                renderTimeline(true);
+            }
             // The boxes changed size: redraw each picture for its new box.
             document.querySelectorAll('.brief-hero > img, .brief-thumb > img').forEach(img => {
                 if (img.complete && img.naturalWidth) window.smoothPicture(img);
@@ -24810,7 +24827,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 676;
+        window.APP_BUILD = 677;
 
         (async function initApp() {
             try {
