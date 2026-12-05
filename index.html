@@ -5010,6 +5010,123 @@
             color: #9198a1;
         }
 
+        .bsky-quote-author-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            text-decoration: none !important;
+            color: inherit !important;
+            min-width: 0;
+        }
+
+        .bsky-quote-author-link:hover .bsky-quote-name {
+            text-decoration: underline;
+        }
+
+        .bsky-quote-actions {
+            margin-left: auto;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+
+        .bsky-follow-btn {
+            display: inline-flex;
+            align-items: center;
+            padding: 2px 9px;
+            border-radius: 9999px;
+            font-size: 0.74em;
+            font-weight: 600;
+            line-height: 1.4;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            background: transparent;
+            color: var(--accent, #5d8cd7);
+            cursor: pointer;
+            transition: background 0.15s ease, border-color 0.15s ease;
+        }
+
+        .bsky-follow-btn:hover:not(:disabled) {
+            background: rgba(77, 124, 199, 0.14);
+            border-color: var(--accent, #4d7cc7);
+        }
+
+        .bsky-follow-btn.is-following {
+            color: #8b949e;
+            border-color: rgba(255, 255, 255, 0.08);
+            cursor: default;
+        }
+
+        .bsky-quote-ext-link {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 22px;
+            height: 22px;
+            border-radius: 9999px;
+            font-size: 0.82em;
+            color: #9198a1 !important;
+            text-decoration: none !important;
+            transition: background 0.15s ease, color 0.15s ease;
+        }
+
+        .bsky-quote-ext-link:hover {
+            background: rgba(255, 255, 255, 0.08);
+            color: #f0f6fc !important;
+        }
+
+        .bsky-repost-label {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+            font-size: 0.85em;
+            color: #9198a1;
+            margin: 0 0 10px 0;
+        }
+
+        .bsky-repost-label a {
+            color: #5d8cd7 !important;
+            text-decoration: none !important;
+            font-weight: 500;
+        }
+
+        .bsky-repost-label a:hover {
+            text-decoration: underline !important;
+        }
+
+        html:not(.dark) .bsky-follow-btn {
+            border-color: rgba(0, 0, 0, 0.14);
+            color: var(--accent, #3d6bb0);
+        }
+
+        html:not(.dark) .bsky-follow-btn:hover:not(:disabled) {
+            background: rgba(61, 107, 176, 0.1);
+            border-color: var(--accent, #3d6bb0);
+        }
+
+        html:not(.dark) .bsky-follow-btn.is-following {
+            color: #6b7280;
+            border-color: rgba(0, 0, 0, 0.08);
+        }
+
+        html:not(.dark) .bsky-quote-ext-link {
+            color: #6b7280 !important;
+        }
+
+        html:not(.dark) .bsky-quote-ext-link:hover {
+            background: rgba(0, 0, 0, 0.06);
+            color: #111827 !important;
+        }
+
+        html:not(.dark) .bsky-repost-label {
+            color: #6b7280;
+        }
+
+        html:not(.dark) .bsky-repost-label a {
+            color: #3d6bb0 !important;
+        }
+
         .bsky-quote-text {
             font-size: 0.88em;
             line-height: 1.55;
@@ -13878,9 +13995,18 @@
             const value = record.value || {};
             const embeds = record.embeds || [];
             const avatarHtml = author.avatar ? `<img src="${bskyEsc(author.avatar)}" class="bsky-quote-avatar" loading="lazy" alt="">` : '';
+            const handle = author.handle || '';
+            const displayName = author.displayName || handle;
+            const rkey = record.uri?.split('/').pop();
+            const profileUrl = handle ? `https://bsky.app/profile/${encodeURIComponent(handle)}` : '';
+            const postUrl = (handle && rkey) ? `https://bsky.app/profile/${encodeURIComponent(handle)}/post/${encodeURIComponent(rkey)}` : '';
+            const authorHtml = profileUrl
+                ? `<a class="bsky-quote-author-link" href="${bskyEsc(profileUrl)}" target="_blank" rel="noopener noreferrer"><span class="bsky-quote-name">${bskyEsc(displayName)}</span><span class="bsky-quote-handle">@${bskyEsc(handle)}</span></a>`
+                : `<span class="bsky-quote-name">${bskyEsc(displayName)}</span>${handle ? `<span class="bsky-quote-handle">@${bskyEsc(handle)}</span>` : ''}`;
+            const actionsHtml = handle ? `<span class="bsky-quote-actions"><button type="button" class="bsky-follow-btn" data-follow-bsky-handle="${bskyEsc(handle)}" data-follow-bsky-name="${bskyEsc(displayName)}">+ Follow</button>${postUrl ? `<a class="bsky-quote-ext-link" href="${bskyEsc(postUrl)}" target="_blank" rel="noopener noreferrer" title="Open original post on Bluesky" aria-label="Open original post on Bluesky">↗</a>` : ''}</span>` : '';
             const imgEmbed = embeds.find(e => e.$type === 'app.bsky.embed.images#view');
             const extEmbed = embeds.find(e => e.$type === 'app.bsky.embed.external#view');
-            return `<div class="bsky-quote-embed"><div class="bsky-quote-header">${avatarHtml}<span class="bsky-quote-name">${bskyEsc(author.displayName || author.handle)}</span><span class="bsky-quote-handle">@${bskyEsc(author.handle)}</span></div>${value.text ? `<div class="bsky-quote-text">${applyBskyFacets(value.text, value.facets)}</div>` : ''}${imgEmbed ? renderBskyImages(imgEmbed.images, true) : ''}${extEmbed ? renderBskyExternalCard(extEmbed.external) : ''}</div>`;
+            return `<div class="bsky-quote-embed"><div class="bsky-quote-header">${avatarHtml}${authorHtml}${actionsHtml}</div>${value.text ? `<div class="bsky-quote-text">${applyBskyFacets(value.text, value.facets)}</div>` : ''}${imgEmbed ? renderBskyImages(imgEmbed.images, true) : ''}${extEmbed ? renderBskyExternalCard(extEmbed.external) : ''}</div>`;
         }
 
         function renderBskyReplyParent(parent) {
@@ -13891,6 +14017,15 @@
             const record = parent.record || parent.value || {};
             const embeds = parent.embeds || (parent.embed ? [parent.embed] : []);
             const avatarHtml = author.avatar ? `<img src="${bskyEsc(author.avatar)}" class="bsky-quote-avatar" loading="lazy" alt="">` : '';
+            const handle = author.handle || '';
+            const displayName = author.displayName || handle;
+            const rkey = parent.uri?.split('/').pop();
+            const profileUrl = handle ? `https://bsky.app/profile/${encodeURIComponent(handle)}` : '';
+            const postUrl = (handle && rkey) ? `https://bsky.app/profile/${encodeURIComponent(handle)}/post/${encodeURIComponent(rkey)}` : '';
+            const authorHtml = profileUrl
+                ? `<a class="bsky-quote-author-link" href="${bskyEsc(profileUrl)}" target="_blank" rel="noopener noreferrer"><span class="bsky-quote-name">${bskyEsc(displayName)}</span><span class="bsky-quote-handle">@${bskyEsc(handle)}</span></a>`
+                : `<span class="bsky-quote-name">${bskyEsc(displayName)}</span>${handle ? `<span class="bsky-quote-handle">@${bskyEsc(handle)}</span>` : ''}`;
+            const actionsHtml = handle ? `<span class="bsky-quote-actions"><button type="button" class="bsky-follow-btn" data-follow-bsky-handle="${bskyEsc(handle)}" data-follow-bsky-name="${bskyEsc(displayName)}">+ Follow</button>${postUrl ? `<a class="bsky-quote-ext-link" href="${bskyEsc(postUrl)}" target="_blank" rel="noopener noreferrer" title="Open original post on Bluesky" aria-label="Open original post on Bluesky">↗</a>` : ''}</span>` : '';
             const imgEmbed = embeds.find(e => e.$type === 'app.bsky.embed.images#view');
             const extEmbed = embeds.find(e => e.$type === 'app.bsky.embed.external#view');
             return `
@@ -13901,8 +14036,8 @@
                     </div>
                     <div class="bsky-quote-header">
                         ${avatarHtml}
-                        <span class="bsky-quote-name">${bskyEsc(author.displayName || author.handle)}</span>
-                        <span class="bsky-quote-handle">@${bskyEsc(author.handle)}</span>
+                        ${authorHtml}
+                        ${actionsHtml}
                     </div>
                     ${record.text ? `<div class="bsky-quote-text">${applyBskyFacets(record.text, record.facets)}</div>` : ''}
                     ${imgEmbed ? renderBskyImages(imgEmbed.images, true) : ''}
@@ -13918,8 +14053,20 @@
             if (!record) return '';
             let html = '';
             if (reason?.$type === 'app.bsky.feed.defs#reasonRepost') {
-                const originalAuthor = post.author?.displayName || post.author?.handle || '';
-                html += `<p class="bsky-repost-label">↻ ${bskyEsc(originalAuthor)}</p>`;
+                const origHandle = post.author?.handle || '';
+                const origName = post.author?.displayName || origHandle || '';
+                const repHandle = reason.by?.handle || '';
+                const repName = reason.by?.displayName || repHandle || '';
+                const origHtml = origHandle
+                    ? `<a href="https://bsky.app/profile/${bskyEsc(origHandle)}" target="_blank" rel="noopener noreferrer">${bskyEsc(origName)}</a>`
+                    : bskyEsc(origName);
+                const repHtml = repHandle
+                    ? `<span class="bsky-repost-by"> · Reposted by <a href="https://bsky.app/profile/${bskyEsc(repHandle)}" target="_blank" rel="noopener noreferrer">${bskyEsc(repName)}</a></span>`
+                    : (repName ? `<span class="bsky-repost-by"> · Reposted by ${bskyEsc(repName)}</span>` : '');
+                const followBtn = origHandle
+                    ? `<button type="button" class="bsky-follow-btn" data-follow-bsky-handle="${bskyEsc(origHandle)}" data-follow-bsky-name="${bskyEsc(origName)}">+ Follow</button>`
+                    : '';
+                html += `<p class="bsky-repost-label"><span>↻ ${origHtml}</span>${repHtml}${followBtn}</p>`;
             }
             html += `<p>${applyBskyFacets(record.text || '', record.facets)}</p>`;
             if (embed?.$type === 'app.bsky.embed.images#view') {
@@ -14034,7 +14181,7 @@
                 const isRepost = reason?.$type === 'app.bsky.feed.defs#reasonRepost';
                 const titleText = text.trim() || (isRepost ? '[Repost]' : '[Post]');
                 const title = titleText.length > 120 ? titleText.substring(0, 119) + '…' : titleText;
-                const body = DOMPurify.sanitize(buildBlueskyPostHtml(feedItem), { ADD_ATTR: ['loading', 'target', 'rel', 'data-fullsize'] });
+                const body = DOMPurify.sanitize(buildBlueskyPostHtml(feedItem), { ADD_ATTR: ['loading', 'target', 'rel', 'data-fullsize', 'data-follow-bsky-handle', 'data-follow-bsky-name'] });
                 const image = (() => {
                     const emb = post.embed;
                     const imgs = emb?.$type === 'app.bsky.embed.images#view' ? emb.images :
@@ -15761,7 +15908,8 @@
                 }
             } else {
                 bodyEl.classList.remove('is-brief-body');
-                bodyEl.innerHTML = DOMPurify.sanitize(linkify(article.body), { ADD_TAGS: ['iframe', 'video', 'audio', 'source'], ADD_ATTR: ['loading', 'data-fullsize', 'srcset', 'sizes', 'src', 'allowfullscreen', 'frameborder', 'allow', 'controls', 'autoplay', 'muted', 'loop', 'playsinline', 'poster', 'type', 'preload'] });
+                bodyEl.innerHTML = DOMPurify.sanitize(linkify(article.body), { ADD_TAGS: ['iframe', 'video', 'audio', 'source'], ADD_ATTR: ['loading', 'target', 'rel', 'data-fullsize', 'data-follow-bsky-handle', 'data-follow-bsky-name', 'srcset', 'sizes', 'src', 'allowfullscreen', 'frameborder', 'allow', 'controls', 'autoplay', 'muted', 'loop', 'playsinline', 'poster', 'type', 'preload'] });
+                window.syncBskyFollowButtons?.(bodyEl, article);
                 stripPageChrome(bodyEl);
                 stripJsonBlobs(bodyEl);
                 stripImagePlaceholders(bodyEl);
@@ -17886,6 +18034,7 @@
             saveLocalFeeds();
             if (typeof window.saveFeeds === 'function') window.saveFeeds([f]);
             updateEmptyState();
+            window.syncBskyFollowButtons?.();
         };
 
         window.removeLocalFeed = async (feedId) => {
@@ -21145,7 +21294,8 @@
             const el = window._actionMenuEls?.[i];
             window._actionMenuEls = null;
             hideContextMenu();
-            el?.click();
+            if (typeof el === 'function') el();
+            else el?.click();
         };
 
         const _isOn = b => !!b && (b.classList.contains('is-on') || b.classList.contains('is-saved'));
@@ -21169,10 +21319,22 @@
             const isLater = (art?.link && window._readLaterLinks) ? window._readLaterLinks.has(art.link) : (art ? !!art.readLater : (laterBtn && laterBtn.classList.contains('is-on')));
             const onRow = b => !!b && !!b.closest('.brief-story-ctrls') && b.getClientRects().length > 0;
 
+            const followEntries = [];
+            if (art?.bskyIsRepost && art.bskyHandle && !window.isFollowingBskyHandle?.(art.bskyHandle)) {
+                const labelName = art.bskyOriginalAuthor || `@${art.bskyHandle}`;
+                followEntries.push([`Follow ${esc(labelName)}…`, () => window.followBskyAuthor(art.bskyHandle, art.bskyOriginalAuthor, art.feedUrl)]);
+            }
+            const pHandle = art?.socialParent?.authorHandle;
+            if (pHandle && pHandle !== art?.bskyHandle && !window.isFollowingBskyHandle?.(pHandle)) {
+                const pName = art.socialParent.authorName || `@${pHandle}`;
+                followEntries.push([`Follow ${esc(pName)}…`, () => window.followBskyAuthor(pHandle, art.socialParent.authorName, art.feedUrl)]);
+            }
+
             window.showActionMenu(from, [
                 readBtn && !onRow(readBtn) && [isRead ? 'Mark Unread' : 'Mark Read', readBtn],
                 laterBtn && !onRow(laterBtn) && [isLater ? 'Remove from Read Later' : 'Read Later', laterBtn],
                 save && [_isOn(save) ? 'Unsave' : 'Save', save],
+                ...followEntries,
                 share && ['Share…', share],
                 source && ['Open Original', source],
             ].filter(Boolean), x, y, pointer);
@@ -21848,12 +22010,63 @@
             const panel = document.getElementById(`settings-panel-${tab}`);
             if (panel) panel.scrollTop = 0;
         };
-        window.openAddFeedModal = () => {
+        window.isFollowingBskyHandle = (handle) => {
+            const norm = String(handle || '').trim().replace(/^@/, '').toLowerCase();
+            if (!norm) return false;
+            return (window.feeds || []).some(f => {
+                const actor = typeof extractBlueskyActor === 'function' ? extractBlueskyActor(f.url || '') : null;
+                return actor && actor.toLowerCase() === norm;
+            });
+        };
+
+        window.followBskyAuthor = (handle, displayName, sourceFeedUrl) => {
+            const norm = String(handle || '').trim().replace(/^@/, '');
+            if (!norm) return;
+            if (window.isFollowingBskyHandle(norm)) {
+                window.showToast?.(`Already following @${norm}`);
+                return;
+            }
+            const srcUrl = sourceFeedUrl || window.currentArticle?.feedUrl || '';
+            const srcFeed = (window.feeds || []).find(f => f.url === srcUrl)
+                || (window.feeds || []).find(f => typeof isBlueskyFeed === 'function' && isBlueskyFeed(f.url || ''));
+            window.openAddFeedModal({
+                url: `https://bsky.app/profile/${norm}/rss`,
+                title: (displayName || '').trim() || `@${norm}`,
+                category: srcFeed?.category || ''
+            });
+        };
+
+        window.syncBskyFollowButtons = (root, article) => {
+            const scope = root || document;
+            // Upgrade legacy cached repost label so existing stories immediately get author/reposter links + Follow.
+            if (article && article.bskyIsRepost && article.bskyHandle) {
+                const lbl = scope.querySelector?.('.bsky-repost-label');
+                if (lbl && !lbl.querySelector('a')) {
+                    const origHandle = String(article.bskyHandle).replace(/^@/, '');
+                    const origName = article.bskyOriginalAuthor || origHandle;
+                    const repActor = typeof extractBlueskyActor === 'function' ? extractBlueskyActor(article.feedUrl || '') : '';
+                    const repName = article.source || repActor || '';
+                    const repHtml = repActor
+                        ? `<span class="bsky-repost-by"> · Reposted by <a href="https://bsky.app/profile/${esc(repActor)}" target="_blank" rel="noopener noreferrer">${esc(repName)}</a></span>`
+                        : (repName ? `<span class="bsky-repost-by"> · Reposted by ${esc(repName)}</span>` : '');
+                    lbl.innerHTML = `<span>↻ <a href="https://bsky.app/profile/${esc(origHandle)}" target="_blank" rel="noopener noreferrer">${esc(origName)}</a></span>${repHtml}<button type="button" class="bsky-follow-btn" data-follow-bsky-handle="${esc(origHandle)}" data-follow-bsky-name="${esc(origName)}">+ Follow</button>`;
+                }
+            }
+            scope.querySelectorAll?.('.bsky-follow-btn[data-follow-bsky-handle]').forEach(btn => {
+                const h = btn.getAttribute('data-follow-bsky-handle');
+                const following = window.isFollowingBskyHandle(h);
+                btn.classList.toggle('is-following', following);
+                btn.disabled = following;
+                btn.textContent = following ? 'Following' : '+ Follow';
+            });
+        };
+
+        window.openAddFeedModal = (prefill) => {
             const cats = [...new Set(window.feeds.map(f => f.category || 'Uncategorized'))].sort();
             const sel = document.getElementById('manual-feed-category');
             sel.innerHTML = cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('') +
                 `<option value="__new__">+ New category...</option>`;
-            sel.value = cats[0] || 'Uncategorized';
+            sel.value = (prefill?.category && cats.includes(prefill.category)) ? prefill.category : (cats[0] || 'Uncategorized');
             document.getElementById('manual-feed-newcat-wrap').classList.add('hidden');
             sel.onchange = () => {
                 document.getElementById('manual-feed-newcat-wrap').classList.toggle('hidden', sel.value !== '__new__');
@@ -21861,6 +22074,8 @@
             const modal = document.getElementById('add-feed-modal');
             const urlInput = document.getElementById('manual-feed-url');
             const titleInput = document.getElementById('manual-feed-title');
+            if (urlInput) urlInput.value = prefill?.url || '';
+            if (titleInput) titleInput.value = prefill?.title || '';
             if (urlInput && !urlInput._shortcutAttached) {
                 urlInput._shortcutAttached = true;
                 urlInput.addEventListener('blur', async () => {
@@ -22396,6 +22611,17 @@
             });
 
             document.getElementById('article-body').addEventListener('click', (e) => {
+                const followBtn = e.target.closest('.bsky-follow-btn[data-follow-bsky-handle]');
+                if (followBtn) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    window.followBskyAuthor(
+                        followBtn.getAttribute('data-follow-bsky-handle'),
+                        followBtn.getAttribute('data-follow-bsky-name'),
+                        window.currentArticle?.feedUrl
+                    );
+                    return;
+                }
                 const img = e.target.closest('img');
                 if (!img) return;
                 if (img.closest('.brief-thumb, .brief-hero')) return;   // Today pictures open the story
@@ -22677,6 +22903,14 @@
             items += `<button onclick="hideContextMenu(); markAllRead({ olderThanDays: 3 })" class="${btnClass}">Older than 3 days</button>`;
             items += `<button onclick="hideContextMenu(); markAllRead({ olderThanDays: 7 })" class="${btnClass}">Older than 1 week</button>`;
             items += divider;
+            if (article?.bskyIsRepost && article.bskyHandle && !window.isFollowingBskyHandle?.(article.bskyHandle)) {
+                const fName = article.bskyOriginalAuthor || `@${article.bskyHandle}`;
+                items += `<button onclick="hideContextMenu(); window.followBskyAuthor('${escJs(article.bskyHandle)}', '${escJs(article.bskyOriginalAuthor || '')}', '${escJs(article.feedUrl || '')}')" class="${btnClass}">Follow ${esc(fName)}…</button>`;
+            }
+            if (article?.socialParent?.authorHandle && article.socialParent.authorHandle !== article?.bskyHandle && !window.isFollowingBskyHandle?.(article.socialParent.authorHandle)) {
+                const pName = article.socialParent.authorName || `@${article.socialParent.authorHandle}`;
+                items += `<button onclick="hideContextMenu(); window.followBskyAuthor('${escJs(article.socialParent.authorHandle)}', '${escJs(article.socialParent.authorName || '')}', '${escJs(article.feedUrl || '')}')" class="${btnClass}">Follow ${esc(pName)}…</button>`;
+            }
             items += `<button onclick="hideContextMenu(); window.briefStoryAct('share', '${sid}')" class="${btnClass}">Share…</button>`;
             if (article?.link) items += `<button onclick="hideContextMenu(); window.openArticleLink('${sid}')" class="${btnClass}">Open Original</button>`;
             const menu = document.getElementById('article-context-menu');
@@ -24576,7 +24810,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 675;
+        window.APP_BUILD = 676;
 
         (async function initApp() {
             try {
