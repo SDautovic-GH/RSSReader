@@ -12787,7 +12787,7 @@
                 });
             }
 
-            async getRecentlyRead(days) {
+            async getRecentlyRead(days, limit = 0) {
                 const cutoff = Date.now() - (days * 86400000);
                 const db = await this.open();
                 return new Promise((resolve, reject) => {
@@ -12797,8 +12797,13 @@
                     const out = [];
                     idx.openCursor(range, 'prev').onsuccess = (e) => {
                         const cur = e.target.result;
-                        if (cur) { out.push(cur.value); cur.continue(); }
-                        else resolve(out);
+                        if (cur && (!limit || out.length < limit)) {
+                            out.push(cur.value);
+                            if (limit && out.length >= limit) { resolve(out); return; }
+                            cur.continue();
+                        } else {
+                            resolve(out);
+                        }
                     };
                     tx.onerror = () => reject(tx.error);
                 });
@@ -15079,10 +15084,10 @@
         // Snapshot a freshly-read article into the readArchive store so the
         // "Recently Read" smart folder (and full-history search) can show it
         // even after the rolling article cache rotates it out.
-        function archiveReadArticle(article) {
+        function archiveReadArticle(article, opts = {}) {
             if (!article || !article.link || !window.appDB) return;
-            // Cap body at 50 KB so the archive can't blow up IndexedDB over time.
-            const body = (article.body || '').slice(0, 50000);
+            // Only keep full HTML body (capped at 50 KB) for stories actually opened; bulk-marked stories stay metadata-only.
+            const body = opts.opened ? (article.body || '').slice(0, 50000) : '';
             const record = {
                 link: article.link,
                 title: article.title || '',
@@ -15582,7 +15587,7 @@
             if (!article.isBrief) {
                 window.articles.forEach(a => { if (a.id === id || a.id === hostId) a.unread = false; });
                 window._readLinks.add(article.link);
-                archiveReadArticle(article);
+                archiveReadArticle(article, { opened: true });
                 if (hostId !== id) {
                     const hostArt = window.articles.find(a => a.id === hostId);
                     if (hostArt) {
@@ -17811,6 +17816,42 @@
             } catch (e) { }
             if (window.currentSmartFeed === 'recently-read') setSmartFeed('recently-read');
         };
+        window.loadHistoryPage = async (limit = 100) => {
+            try {
+                const raw = (window.appDB && typeof window.appDB.getRecentlyRead === 'function')
+                    ? await window.appDB.getRecentlyRead(getRecentlyReadDays(), limit + 1)
+                    : [];
+                window._historyHasMore = raw.length > limit;
+                const archived = window._historyHasMore ? raw.slice(0, limit) : raw;
+                window._recentlyReadArticles = archived.map(r => ({
+                    id: 'ra:' + r.link,
+                    link: r.link,
+                    title: r.title,
+                    source: r.source,
+                    feedUrl: r.feedUrl,
+                    excerpt: r.excerpt,
+                    body: r.body || '',
+                    author: r.author || '',
+                    timestamp: r.timestamp,
+                    readAt: r.readAt,
+                    unread: false,
+                    readLater: window._readLaterLinks ? window._readLaterLinks.has(r.link) : false,
+                }));
+            } catch (e) {
+                console.warn('getRecentlyRead failed:', e);
+                window._recentlyReadArticles = [];
+                window._historyHasMore = false;
+            }
+        };
+        window.loadMoreHistory = async () => {
+            window._historyLimit = (window._historyLimit || 100) + 100;
+            await window.loadHistoryPage(window._historyLimit);
+            if (!isMobile() && window._todayInColumn) {
+                window.renderPersonalHubColumn?.('recently-read');
+            } else {
+                renderTimeline(true);
+            }
+        };
         window.setSmartFeed = async (type) => {
             if (type === 'all' || type === 'today') {
                 return window.openToday();
@@ -17831,29 +17872,11 @@
                 }
             }
             if (type === 'recently-read') {
-                try {
-                    const archived = (window.appDB && typeof window.appDB.getRecentlyRead === 'function')
-                        ? await window.appDB.getRecentlyRead(getRecentlyReadDays())
-                        : [];
-                    // Re-shape archive records into article-shaped objects so
-                    // renderTimeline / selectArticle don't need special-casing.
-                    window._recentlyReadArticles = archived.map(r => ({
-                        id: 'ra:' + r.link,
-                        link: r.link,
-                        title: r.title,
-                        source: r.source,
-                        feedUrl: r.feedUrl,
-                        excerpt: r.excerpt,
-                        body: r.body || '',
-                        author: r.author || '',
-                        timestamp: r.timestamp,
-                        readAt: r.readAt,
-                        unread: false,
-                        readLater: window._readLaterLinks ? window._readLaterLinks.has(r.link) : false,
-                    }));
-                } catch (e) { console.warn('getRecentlyRead failed:', e); window._recentlyReadArticles = []; }
+                window._historyLimit = 100;
+                await window.loadHistoryPage(window._historyLimit);
             } else {
                 window._recentlyReadArticles = null;
+                window._historyHasMore = false;
             }
             if (type === 'saved') {
                 const items = (window.savedBucket && typeof window.savedBucket.list === 'function')
@@ -19173,6 +19196,10 @@
             }, sections, totalStories);
 
             let body = composed.body;
+            if (hubType === 'recently-read' && window._historyHasMore && totalStories > 0) {
+                const moreHtml = `<div class="brief-footer"><button type="button" onclick="window.loadMoreHistory()" class="pill-btn inline-flex">Show older stories</button></div>`;
+                body = body.replace(/<\/div>\s*$/, `${moreHtml}</div>`);
+            }
             if (totalStories === 0) {
                 body = `
                     <div class="brief-container" data-personal-hub="${hubType}">
@@ -24473,7 +24500,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 662;
+        window.APP_BUILD = 663;
 
         (async function initApp() {
             try {
