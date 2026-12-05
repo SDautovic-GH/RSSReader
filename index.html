@@ -21584,10 +21584,10 @@
             const isLater = (art?.link && window._readLaterLinks) ? window._readLaterLinks.has(art.link) : (art ? !!art.readLater : (laterBtn && laterBtn.classList.contains('is-on')));
             const onRow = b => !!b && !!b.closest('.brief-story-ctrls') && b.getClientRects().length > 0;
 
-            const followEntries = (window.getBskyFollowTargets?.(art) || []).map(t => [
-                `Follow ${esc(t.name)}…`,
-                () => window.followBskyAuthor(t.handle, t.name, art?.feedUrl)
-            ]);
+            const followEntries = (window.getBskyFollowTargets?.(art) || []).map(t => t.followedFeed
+                ? [`Unfollow ${esc(t.name)}…`, () => window.unfollowBskyAuthor(t.handle, t.name, art)]
+                : [`Follow ${esc(t.name)}…`, () => window.followBskyAuthor(t.handle, t.name, art?.feedUrl)]
+            );
 
             window.showActionMenu(from, [
                 readBtn && !onRow(readBtn) && [isRead ? 'Mark Unread' : 'Mark Read', readBtn],
@@ -21604,10 +21604,10 @@
             const b = id => { const e = document.getElementById(id); return e && !e.classList.contains('hidden') ? e : null; };
             const read = b('unread-action-btn');
             const art = window.currentArticle;
-            const followEntries = (window.getBskyFollowTargets?.(art) || []).map(t => [
-                `Follow ${esc(t.name)}…`,
-                () => window.followBskyAuthor(t.handle, t.name, art?.feedUrl)
-            ]);
+            const followEntries = (window.getBskyFollowTargets?.(art) || []).map(t => t.followedFeed
+                ? [`Unfollow ${esc(t.name)}…`, () => window.unfollowBskyAuthor(t.handle, t.name, art)]
+                : [`Follow ${esc(t.name)}…`, () => window.followBskyAuthor(t.handle, t.name, art?.feedUrl)]
+            );
             window.showActionMenu(from, [
                 read && [_isOn(read) ? 'Mark Read' : 'Mark Unread', read],
                 ...followEntries,
@@ -22287,13 +22287,24 @@
             const panel = document.getElementById(`settings-panel-${tab}`);
             if (panel) panel.scrollTop = 0;
         };
-        window.isFollowingBskyHandle = (handle) => {
+        window.findFollowedBskyFeed = (handle, displayName, art) => {
             const norm = String(handle || '').trim().replace(/^@/, '').toLowerCase();
-            if (!norm) return false;
-            return (window.feeds || []).some(f => {
-                const actor = typeof extractBlueskyActor === 'function' ? extractBlueskyActor(f.url || '') : null;
-                return actor && actor.toLowerCase() === norm;
-            });
+            const normName = String(displayName || '').trim().toLowerCase();
+            const postHandle = (art?.bskyHandle || (art?.link || '').match(/bsky\.app\/profile\/([^/?#]+)\/post\//i)?.[1] || '').replace(/^@/, '').toLowerCase();
+            return (window.feeds || []).find(f => {
+                if (!f || !f.url) return false;
+                if (typeof isBlueskyFeed === 'function' && !isBlueskyFeed(f.url)) return false;
+                const actor = typeof extractBlueskyActor === 'function' ? extractBlueskyActor(f.url) : null;
+                if (norm && actor && actor.toLowerCase() === norm) return true;
+                // Handles feeds stored by did:plc:... instead of handle
+                if (art && !art.bskyIsRepost && art.feedUrl && f.url === art.feedUrl && norm && norm === postHandle) return true;
+                if (normName && f.name && f.name.trim().toLowerCase() === normName) return true;
+                return false;
+            }) || null;
+        };
+
+        window.isFollowingBskyHandle = (handle, displayName, art) => {
+            return !!window.findFollowedBskyFeed(handle, displayName, art);
         };
 
         window.getBskyFollowTargets = (art) => {
@@ -22302,14 +22313,25 @@
             const seen = new Set();
             const add = (handle, name) => {
                 const norm = String(handle || '').trim().replace(/^@/, '');
-                if (!norm || seen.has(norm.toLowerCase()) || window.isFollowingBskyHandle?.(norm)) return;
+                if (!norm || seen.has(norm.toLowerCase())) return;
                 seen.add(norm.toLowerCase());
-                targets.push({ handle: norm, name: (name || '').trim() || `@${norm}` });
+                const cleanName = (name || '').trim() || `@${norm}`;
+                const followedFeed = window.findFollowedBskyFeed(norm, cleanName, art);
+                targets.push({ handle: norm, name: cleanName, followedFeed });
             };
             const postHandle = art.bskyHandle || (art.link || '').match(/bsky\.app\/profile\/([^/?#]+)\/post\//i)?.[1] || '';
             if (postHandle) add(postHandle, art.bskyOriginalAuthor || art.author);
             if (art.socialParent?.authorHandle) add(art.socialParent.authorHandle, art.socialParent.authorName);
             return targets;
+        };
+
+        window.unfollowBskyAuthor = async (handle, displayName, art) => {
+            const feed = window.findFollowedBskyFeed(handle, displayName, art);
+            if (!feed) return;
+            if (!confirm(`Unfollow ${feed.name}?`)) return;
+            await window.removeLocalFeed(feed.id);
+            window.syncBskyFollowButtons?.();
+            window.showToast?.(`Unfollowed ${feed.name}`);
         };
 
         window.followBskyAuthor = (handle, displayName, sourceFeedUrl) => {
@@ -22347,7 +22369,8 @@
             }
             scope.querySelectorAll?.('.bsky-follow-btn[data-follow-bsky-handle]').forEach(btn => {
                 const h = btn.getAttribute('data-follow-bsky-handle');
-                const following = window.isFollowingBskyHandle(h);
+                const n = btn.getAttribute('data-follow-bsky-name');
+                const following = window.isFollowingBskyHandle(h, n, article || window.currentArticle);
                 btn.classList.toggle('is-following', following);
                 btn.disabled = following;
                 btn.textContent = following ? 'Following' : '+ Follow';
@@ -23197,7 +23220,11 @@
             items += `<button onclick="hideContextMenu(); markAllRead({ olderThanDays: 7 })" class="${btnClass}">Older than 1 week</button>`;
             items += divider;
             (window.getBskyFollowTargets?.(article) || []).forEach(t => {
-                items += `<button onclick="hideContextMenu(); window.followBskyAuthor('${escJs(t.handle)}', '${escJs(t.name)}', '${escJs(article?.feedUrl || '')}')" class="${btnClass}">Follow ${esc(t.name)}…</button>`;
+                if (t.followedFeed) {
+                    items += `<button onclick="hideContextMenu(); window.unfollowBskyAuthor('${escJs(t.handle)}', '${escJs(t.name)}', findArticleAnywhere('${sid}'))" class="${btnClass}">Unfollow ${esc(t.name)}…</button>`;
+                } else {
+                    items += `<button onclick="hideContextMenu(); window.followBskyAuthor('${escJs(t.handle)}', '${escJs(t.name)}', '${escJs(article?.feedUrl || '')}')" class="${btnClass}">Follow ${esc(t.name)}…</button>`;
+                }
             });
             items += `<button onclick="hideContextMenu(); window.briefStoryAct('share', '${sid}')" class="${btnClass}">Share…</button>`;
             if (article?.link) items += `<button onclick="hideContextMenu(); window.openArticleLink('${sid}')" class="${btnClass}">Open Original</button>`;
@@ -25098,7 +25125,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 685;
+        window.APP_BUILD = 686;
 
         (async function initApp() {
             try {
