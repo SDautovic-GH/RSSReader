@@ -16929,6 +16929,43 @@
                 try { window.appDB?.delete('readArchive', article.link); } catch (e) { }
                 window.deleteCloudHistoryItem?.(article.link);
             }
+            // Mirror read/unread state into window.articles by link so synthetic History (ra:), Saved (sv:),
+            // and Read Later (rl:) items appear in Unread / Today when marked unread.
+            if (article.link && Array.isArray(window.articles)) {
+                let matched = false;
+                for (const a of window.articles) {
+                    if (a && a.link === article.link) {
+                        if (a !== article) a.unread = !!article.unread;
+                        matched = true;
+                    }
+                }
+                if (!matched && article.unread) {
+                    const ts = article._ts || (article.timestamp ? new Date(article.timestamp).getTime() : Date.now());
+                    const liveCopy = {
+                        id: String(article.id || '').replace(/^(?:ra|sv|rl):/, '') || ('unread:' + article.link),
+                        link: article.link,
+                        title: article.title || 'Untitled',
+                        source: article.source || 'Feed',
+                        feedUrl: article.feedUrl || '',
+                        category: article.category || '',
+                        author: article.author || '',
+                        excerpt: article.excerpt || '',
+                        body: article.body || '',
+                        image: article.image || '',
+                        bskyHandle: article.bskyHandle || '',
+                        bskyIsRepost: !!article.bskyIsRepost,
+                        bskyOriginalAuthor: article.bskyOriginalAuthor || '',
+                        socialParent: article.socialParent || null,
+                        timestamp: article.timestamp || new Date(ts).toISOString(),
+                        _ts: ts,
+                        unread: true,
+                        readLater: window._readLaterLinks ? window._readLaterLinks.has(article.link) : !!article.readLater,
+                        saved: window.savedBucket ? window.savedBucket.has(article.link) : !!article.saved,
+                    };
+                    window.articles.push(liveCopy);
+                    try { window.appDB?.put('articles', liveCopy); } catch (e) { }
+                }
+            }
         }
         // A story's copies go with it: marking a brief story read also marks the other outlets' copies
         // grouped under it (window._briefCopies), so none returns as new in the next Today. Marking it
@@ -22612,7 +22649,9 @@
 
         window.toggleUnreadManual = () => {
             if (!window.currentArticle) return;
-            toggleUnread(window.currentArticle); saveReadState(); refreshUI(); updateActionButton();
+            toggleUnread(window.currentArticle); saveReadState(); refreshUI(); updateBadges(); updateActionButton();
+            window.syncBriefCards?.(null, { now: true });
+            window.checkTodayForNewStories?.();
         };
         window.showArticleContextMenu = (e, id) => {
             e.preventDefault();
@@ -24549,7 +24588,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 673;
+        window.APP_BUILD = 674;
 
         (async function initApp() {
             try {
