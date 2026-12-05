@@ -14562,19 +14562,18 @@
 
             const isRecentlyRead = window.currentSmartFeed === 'recently-read';
             const isSaved = window.currentSmartFeed === 'saved';
-            // Read Later sources from the durable bucket when it's populated so
-            // items survive feed removal and rolling cache eviction. Falls back
-            // to the legacy in-memory filter while the bucket is still hydrating.
+            // Read Later sources live from the durable bucket when hydrated so items
+            // survive feed removal and rolling cache eviction without stale snapshots.
             const isReadLaterBucketed = window.currentSmartFeed === 'read-later'
-                && Array.isArray(window._readLaterArticles);
+                && !!(window.readLaterBucket && typeof window.readLaterBucket.list === 'function');
             const sortOrder = (isRecentlyRead || isSaved || isReadLaterBucketed)
                 ? 'desc'
                 : (document.getElementById('pref-sort-order')?.value || 'asc');
 
             let filtered = isRecentlyRead
                 ? (window._recentlyReadArticles || [])
-                : (isSaved ? (window._savedArticles || [])
-                    : (isReadLaterBucketed ? (window._readLaterArticles || []) : window.articles));
+                : (isSaved ? getSavedArticles()
+                    : (isReadLaterBucketed ? getReadLaterArticles() : window.articles));
 
             // window._readArchiveCache stays: the search palette uses it.
             if (!isRecentlyRead && !isSaved && !isReadLaterBucketed) {
@@ -15583,19 +15582,7 @@
         }
 
         window.selectArticle = function (id, leadCardId) {
-            // Bucket-backed views (Saved, Read Later) and the History view keep
-            // their own synthetic article lists with prefixed IDs (sv:, rl:, ra:)
-            // that aren't in window.articles. Search them all.
-            let article = window.articles.find(a => a.id === id);
-            if (!article && Array.isArray(window._recentlyReadArticles)) {
-                article = window._recentlyReadArticles.find(a => a.id === id);
-            }
-            if (!article && Array.isArray(window._savedArticles)) {
-                article = window._savedArticles.find(a => a.id === id);
-            }
-            if (!article && Array.isArray(window._readLaterArticles)) {
-                article = window._readLaterArticles.find(a => a.id === id);
-            }
+            let article = findArticleAnywhere(id);
             if (!article && window._todayBrief && window._todayBrief.id === id) {
                 article = window._todayBrief;
             }
@@ -16516,9 +16503,7 @@
                 const next = down ? Math.min(currentIndex + 1, tl.length - 1) : Math.max(currentIndex - 1, 0);
                 if (next !== currentIndex) selectArticle(tl[next].id);
             } else if (e.key === 'r' || e.key === 'R') {
-                if (window.currentArticle) {
-                    toggleUnread(window.currentArticle); saveReadState(); refreshUI();
-                }
+                if (window.currentArticle) window.toggleUnreadManual();
             } else if ((e.key === 's' || e.key === 'S') && window.currentArticle && !window.currentArticle.isBrief) {
                 handleSavedAction();
             } else if ((e.key === 'l' || e.key === 'L') && window.currentArticle && !window.currentArticle.isBrief) {
@@ -16997,17 +16982,81 @@
                 });
             }
         }
+        function getSavedArticles() {
+            const items = (window.savedBucket && typeof window.savedBucket.list === 'function')
+                ? window.savedBucket.list() : [];
+            const liveByLink = new Map((window.articles || []).map(a => [a.link, a]));
+            return items.map(r => {
+                const live = r.link ? liveByLink.get(r.link) : null;
+                return {
+                    id: 'sv:' + r.link,
+                    link: r.link,
+                    title: r.title,
+                    source: r.source,
+                    feedUrl: r.feedUrl,
+                    excerpt: r.excerpt,
+                    body: r.body || live?.body || '',
+                    author: r.author || live?.author || '',
+                    image: r.image || live?.image || '',
+                    timestamp: r.timestamp,
+                    addedAt: r.addedAt,
+                    unread: !window.isLinkRead(r.link),
+                    readLater: window._readLaterLinks ? window._readLaterLinks.has(r.link) : false,
+                    saved: true,
+                };
+            });
+        }
+        function getReadLaterArticles() {
+            const items = (window.readLaterBucket && typeof window.readLaterBucket.list === 'function')
+                ? window.readLaterBucket.list() : [];
+            const liveByLink = new Map((window.articles || []).map(a => [a.link, a]));
+            return items.map(r => {
+                const live = r.link ? liveByLink.get(r.link) : null;
+                return {
+                    id: 'rl:' + r.link,
+                    link: r.link,
+                    title: r.title,
+                    source: r.source,
+                    feedUrl: r.feedUrl,
+                    excerpt: r.excerpt,
+                    body: r.body || live?.body || '',
+                    author: r.author || live?.author || '',
+                    image: r.image || live?.image || '',
+                    timestamp: r.timestamp,
+                    addedAt: r.addedAt,
+                    unread: !window.isLinkRead(r.link),
+                    readLater: true,
+                    saved: window.savedBucket ? window.savedBucket.has(r.link) : false,
+                };
+            });
+        }
         function toggleReadLater(article) {
-            article.readLater = !article.readLater;
-            if (article.readLater) window._readLaterLinks.add(article.link);
-            else window._readLaterLinks.delete(article.link);
-            // Mirror the change into the durable cross-device bucket. Errors are
-            // swallowed inside the bucket; the local Set + localStorage path still
-            // provides offline-correct behavior even if the cloud write fails.
+            const cur = (article.link && window._readLaterLinks) ? window._readLaterLinks.has(article.link) : !!article.readLater;
+            const next = !cur;
+            article.readLater = next;
+            if (article.link) {
+                if (next) window._readLaterLinks.add(article.link);
+                else window._readLaterLinks.delete(article.link);
+                (window.articles || []).forEach(a => { if (a && a.link === article.link) a.readLater = next; });
+            }
             if (window.readLaterBucket) {
-                if (article.readLater) window.readLaterBucket.add(article);
+                if (next) window.readLaterBucket.add(article);
                 else window.readLaterBucket.remove(article.link);
             }
+        }
+        async function toggleSaved(article) {
+            if (!article || !article.link || !window.savedBucket) return null;
+            const wasSaved = window.savedBucket.has(article.link);
+            if (wasSaved) await window.savedBucket.remove(article.link);
+            else await window.savedBucket.add(article);
+            const isSaved = !wasSaved;
+            article.saved = isSaved;
+            (window.articles || []).forEach(a => { if (a && a.link === article.link) a.saved = isSaved; });
+            updateBadges();
+            updateActionButton();
+            window.updateBriefStorySaveButtons?.();
+            if (window.currentSmartFeed === 'saved') refreshUI();
+            return isSaved;
         }
 
         // --- MARK READ BULK ---
@@ -17964,50 +18013,6 @@
                 window._recentlyReadArticles = null;
                 window._historyHasMore = false;
             }
-            if (type === 'saved') {
-                const items = (window.savedBucket && typeof window.savedBucket.list === 'function')
-                    ? window.savedBucket.list()
-                    : [];
-                window._savedArticles = items.map(r => ({
-                    id: 'sv:' + r.link,
-                    link: r.link,
-                    title: r.title,
-                    source: r.source,
-                    feedUrl: r.feedUrl,
-                    excerpt: r.excerpt,
-                    body: r.body || '',
-                    author: r.author || '',
-                    timestamp: r.timestamp,
-                    addedAt: r.addedAt,
-                    unread: !window.isLinkRead(r.link),
-                    readLater: window._readLaterLinks ? window._readLaterLinks.has(r.link) : false,
-                    saved: true,
-                }));
-            } else {
-                window._savedArticles = null;
-            }
-            if (type === 'read-later') {
-                const items = (window.readLaterBucket && typeof window.readLaterBucket.list === 'function')
-                    ? window.readLaterBucket.list()
-                    : [];
-                window._readLaterArticles = items.map(r => ({
-                    id: 'rl:' + r.link,
-                    link: r.link,
-                    title: r.title,
-                    source: r.source,
-                    feedUrl: r.feedUrl,
-                    excerpt: r.excerpt,
-                    body: r.body || '',
-                    author: r.author || '',
-                    timestamp: r.timestamp,
-                    addedAt: r.addedAt,
-                    unread: !window.isLinkRead(r.link),
-                    readLater: true,
-                    saved: window.savedBucket ? window.savedBucket.has(r.link) : false,
-                }));
-            } else {
-                window._readLaterArticles = null;
-            }
             if (isPersonal && !isMobile()) {
                 window.showTodayColumn?.(true);
                 window.renderPersonalHubColumn?.(type);
@@ -18281,15 +18286,8 @@
         // --- NAVIGATE PREV/NEXT ---
         window._navSnapshot = [];
 
-        // An article the reader can open by id: the live list, or the read archive.
-        window.readerArticleById = function (id) {
-            return (window.articles || []).find(a => a.id === id)
-                || (Array.isArray(window._savedArticles) ? window._savedArticles.find(a => a.id === id) : null)
-                || (Array.isArray(window._readLaterArticles) ? window._readLaterArticles.find(a => a.id === id) : null)
-                || (Array.isArray(window._recentlyReadArticles) ? window._recentlyReadArticles.find(a => a.id === id) : null)
-                || (Array.isArray(window._readArchiveCache) ? window._readArchiveCache.find(a => a.id === id || a.link === id) : null)
-                || null;
-        };
+        // An article the reader can open by id: live list, buckets, or read archive.
+        window.readerArticleById = function (id) { return findArticleAnywhere(id); };
 
         window.navigateArticle = (direction) => {
             // 1. If currently reading an article opened from a Brief:
@@ -19195,13 +19193,13 @@
             let emptySubtext = '';
             let icon = '';
             if (hubType === 'read-later') {
-                pool = window._readLaterArticles || [];
+                pool = getReadLaterArticles();
                 title = 'Read Later';
                 emptyTitle = 'No articles saved for later';
                 emptySubtext = 'Add articles from any feed or Today using the bookmark button.';
                 icon = 'icon-bookmark';
             } else if (hubType === 'saved') {
-                pool = window._savedArticles || [];
+                pool = getSavedArticles();
                 title = 'Saved';
                 emptyTitle = 'No starred articles';
                 emptySubtext = 'Star articles from any story to keep them permanently.';
@@ -19333,8 +19331,8 @@
                 deskSavedSwitcher.classList.add('hidden');
             }
 
-            const pool = curType === 'read-later' ? (window._readLaterArticles || [])
-                : (curType === 'saved' ? (window._savedArticles || []) : (window._recentlyReadArticles || []));
+            const pool = curType === 'read-later' ? getReadLaterArticles()
+                : (curType === 'saved' ? getSavedArticles() : (window._recentlyReadArticles || []));
             const countEl = document.getElementById('timeline-count');
             if (countEl) {
                 if (curType === 'read-later') {
@@ -21082,10 +21080,7 @@
 
         // ===== BRIEF CARD ACTION ROW =====
         // Built by normalizeBriefDOM for every card, so Today in the column and in the reader get one row.
-        window.briefStoryArticle = function (id) {
-            const by = (list) => (Array.isArray(list) ? list : []).find(a => a.id === id || a.link === id);
-            return by(window.articles) || by(window._readArchiveCache) || by(window._savedArticles) || by(window._readLaterArticles) || null;
-        };
+        window.briefStoryArticle = function (id) { return findArticleAnywhere(id); };
 
         window.buildBriefStoryActions = function (card) {
             const saId = card.getAttribute('data-sa-id') || (card.id || '').replace(/^brief-card-/, '');
@@ -21170,8 +21165,8 @@
             const share = btn('.brief-act-share') || card.querySelector('.brief-act-share');
             const source = btn('.brief-source-link') || card.querySelector('.brief-source-link');
 
-            const isRead = art ? !art.unread : card.classList.contains('brief-card-read');
-            const isLater = art ? !!art.readLater : (laterBtn && laterBtn.classList.contains('is-on'));
+            const isRead = art?.link ? window.isLinkRead(art.link) : (art ? !art.unread : card.classList.contains('brief-card-read'));
+            const isLater = (art?.link && window._readLaterLinks) ? window._readLaterLinks.has(art.link) : (art ? !!art.readLater : (laterBtn && laterBtn.classList.contains('is-on')));
             const onRow = b => !!b && !!b.closest('.brief-story-ctrls') && b.getClientRects().length > 0;
 
             window.showActionMenu(from, [
@@ -21198,14 +21193,16 @@
             const byId = new Map((window.articles || []).map(a => [a.id, a]));
             (root || document).querySelectorAll('.brief-story-card[data-sa-id]').forEach(card => {
                 const id = card.getAttribute('data-sa-id');
-                const art = byId.get(id) || window.briefStoryArticle(id);
+                const art = byId.get(id) || findArticleAnywhere(id);
                 if (!art) return;
                 const bar = card.querySelector('.brief-story-actions');
-                const laterIcon = art.readLater ? 'icon-bookmark-filled' : 'icon-bookmark';
-                const laterLabel = art.readLater ? 'Remove from Read Later' : 'Read Later';
-                window.setActBtn(bar?.querySelector('.brief-act-read'), !!art.unread,
-                    art.unread ? 'icon-dot-filled' : 'icon-dot-hollow', art.unread ? 'Mark Read' : 'Mark Unread');
-                window.setActBtn(bar?.querySelector('.brief-act-later'), !!art.readLater, laterIcon, laterLabel);
+                const isUnread = art.link ? !window.isLinkRead(art.link) : !!art.unread;
+                const isLater = (art.link && window._readLaterLinks) ? window._readLaterLinks.has(art.link) : !!art.readLater;
+                const laterIcon = isLater ? 'icon-bookmark-filled' : 'icon-bookmark';
+                const laterLabel = isLater ? 'Remove from Read Later' : 'Read Later';
+                window.setActBtn(bar?.querySelector('.brief-act-read'), isUnread,
+                    isUnread ? 'icon-dot-filled' : 'icon-dot-hollow', isUnread ? 'Mark Read' : 'Mark Unread');
+                window.setActBtn(bar?.querySelector('.brief-act-later'), isLater, laterIcon, laterLabel);
             });
             window.updateBriefStorySaveButtons?.();
         };
@@ -21228,7 +21225,9 @@
             const next = card ? window.briefNextShown(card) : null;
             const nextBefore = next ? next.getBoundingClientRect().top : 0;
             if (kind === 'read') {
-                if (card) {
+                const isUnread = art.link ? !window.isLinkRead(art.link) : !!art.unread;
+                art.unread = isUnread;
+                if (card && isUnread) {
                     card.classList.add('brief-story-dismissing');
                     setTimeout(() => {
                         toggleUnread(art);
@@ -21244,6 +21243,11 @@
                 }
                 toggleUnread(art);
                 saveReadState();
+                if (card && art.unread) card.classList.remove('brief-card-read');
+                if (art.unread) {
+                    window.checkTodayForNewStories?.();
+                    window.showToast?.('Marked Unread');
+                }
             } else if (kind === 'later') {
                 toggleReadLater(art);
                 saveReadLaterState();
@@ -21258,19 +21262,30 @@
         };
 
         window.toggleStoryReadInline = function (id, btn) {
-            const art = (typeof window.briefStoryArticle === 'function' ? window.briefStoryArticle(id) : null)
-                || (window.articles || []).find(a => a.id === id);
+            const art = findArticleAnywhere(id);
             if (!art) return;
             const card = btn ? btn.closest('.brief-story-card') : document.getElementById('brief-card-' + id);
+            const isUnread = art.link ? !window.isLinkRead(art.link) : !!art.unread;
+            art.unread = isUnread;
+            // Marking unread on an already-read card (History, Saved, Read Later): no dismiss animation.
+            if (!isUnread) {
+                toggleUnread(art);
+                saveReadState();
+                card?.classList.remove('brief-card-read');
+                refreshUI();
+                window.syncBriefCards?.(null, { now: true });
+                window.checkTodayForNewStories?.();
+                updateActionButton();
+                window.showToast?.('Marked Unread');
+                return;
+            }
             // As the phone's swipe: the copies grouped under it too, with Undo, since a thumb or a mouse can slip.
             if (card && briefUnreadStories([card]).size) { window.markBriefCardRead(card); return; }
             if (card) {
                 card.classList.add('brief-story-dismissing');
                 setTimeout(() => {
-                    if (art.unread) {
-                        toggleUnread(art);
-                        saveReadState();
-                    }
+                    toggleUnread(art);
+                    saveReadState();
                     card.classList.add('brief-card-read');
                     card.classList.remove('brief-story-dismissing');
                     refreshUI();
@@ -21278,10 +21293,8 @@
                     updateActionButton();
                 }, 180);
             } else {
-                if (art.unread) {
-                    toggleUnread(art);
-                    saveReadState();
-                }
+                toggleUnread(art);
+                saveReadState();
                 refreshUI();
                 window.syncBriefCards?.(null, { now: true });
                 updateActionButton();
@@ -21289,8 +21302,7 @@
         };
 
         window.toggleStoryReadLaterInline = function (id, btn) {
-            const art = (typeof window.briefStoryArticle === 'function' ? window.briefStoryArticle(id) : null)
-                || (window.articles || []).find(a => a.id === id);
+            const art = findArticleAnywhere(id);
             if (!art) return;
             toggleReadLater(art);
             saveReadLaterState();
@@ -21301,16 +21313,7 @@
         };
 
         window.toggleBriefStorySaved = async function (articleId, btnEl) {
-            let art = (window.articles || []).find(a => a.id === articleId);
-            if (!art && Array.isArray(window._readArchiveCache)) {
-                art = window._readArchiveCache.find(a => a.id === articleId || a.link === articleId);
-            }
-            if (!art && Array.isArray(window._savedArticles)) {
-                art = window._savedArticles.find(a => a.id === articleId || a.link === articleId);
-            }
-            if (!art && Array.isArray(window._readLaterArticles)) {
-                art = window._readLaterArticles.find(a => a.id === articleId || a.link === articleId);
-            }
+            let art = findArticleAnywhere(articleId);
             if (!art && btnEl) {
                 const link = btnEl.getAttribute('data-save-link');
                 const card = btnEl.closest('.brief-story-card');
@@ -21328,18 +21331,13 @@
                     };
                 }
             }
-            if (!art || !art.link || !window.savedBucket) {
-                if (window.showToast) window.showToast("Cannot save: article details unavailable", true);
+            const isSaved = await toggleSaved(art);
+            if (isSaved === null) {
+                window.showToast?.("Cannot save: article details unavailable", true);
                 return;
             }
-            const wasSaved = window.savedBucket.has(art.link);
-            if (wasSaved) await window.savedBucket.remove(art.link);
-            else await window.savedBucket.add(art);
-
-            const isSaved = !wasSaved;
             if (btnEl) window.setActBtn(btnEl, isSaved, isSaved ? 'icon-star-filled' : 'icon-star', isSaved ? 'Unsave' : 'Save');
             window.showToast?.(isSaved ? "Saved" : "Unsaved");
-            if (window.updateBriefStorySaveButtons) window.updateBriefStorySaveButtons();
         };
 
         window.updateBriefStorySaveButtons = function () {
@@ -22428,20 +22426,15 @@
 
         window.handleSavedAction = async () => {
             const art = window.currentArticle;
-            if (!art || !art.link || !window.savedBucket) return;
-            const wasSaved = window.savedBucket.has(art.link);
-            if (wasSaved) await window.savedBucket.remove(art.link);
-            else await window.savedBucket.add(art);
-            if (window.currentSmartFeed === 'saved' && wasSaved) {
+            const isSaved = await toggleSaved(art);
+            if (isSaved === null) return;
+            if (window.currentSmartFeed === 'saved' && !isSaved) {
                 window.showToast("Unsaved");
                 document.getElementById('article-content').classList.add('hidden');
                 document.getElementById('empty-state').classList.remove('hidden');
                 window.currentArticle = null;
-                setSmartFeed('saved');
             } else {
-                window.showToast(wasSaved ? "Unsaved" : "Saved");
-                if (window.currentSmartFeed === 'saved') setSmartFeed('saved');
-                else updateActionButton();
+                window.showToast(isSaved ? "Saved" : "Unsaved");
             }
         };
 
@@ -22474,9 +22467,9 @@
             window.updateBriefStoryActionButtons?.();
             if (!hasArticle) return;
 
-            window.setActBtn(unreadBtn, !!art.unread, art.unread ? 'icon-dot-filled' : 'icon-dot-hollow', art.unread ? 'Mark Read' : 'Mark Unread');
-            // Read Later bucket copies don't always carry .readLater, so the view counts too.
-            const isLater = window.currentSmartFeed === 'read-later' || !!art.readLater;
+            const isUnread = (!art.isBrief && art.link) ? !window.isLinkRead(art.link) : !!art.unread;
+            window.setActBtn(unreadBtn, isUnread, isUnread ? 'icon-dot-filled' : 'icon-dot-hollow', isUnread ? 'Mark Read' : 'Mark Unread');
+            const isLater = (art.link && window._readLaterLinks) ? window._readLaterLinks.has(art.link) : !!art.readLater;
             window.setActBtn(laterBtn, isLater, isLater ? 'icon-bookmark-filled' : 'icon-bookmark', isLater ? 'Remove from Read Later' : 'Read Later');
             const isSaved = !!(window.savedBucket && art.link && window.savedBucket.has(art.link));
             window.setActBtn(savedBtn, isSaved, isSaved ? 'icon-star-filled' : 'icon-star', isSaved ? 'Unsave' : 'Save');
@@ -22656,17 +22649,14 @@
         window.showArticleContextMenu = (e, id) => {
             e.preventDefault();
             window.contextMenuArticleId = id;
-            // Look across all article sources — Saved (sv:), Read Later (rl:),
-            // History (ra:) live outside window.articles.
-            const article = (window.articles || []).find(a => a.id === id)
-                || (Array.isArray(window._savedArticles) && window._savedArticles.find(a => a.id === id))
-                || (Array.isArray(window._readLaterArticles) && window._readLaterArticles.find(a => a.id === id))
-                || (Array.isArray(window._recentlyReadArticles) && window._recentlyReadArticles.find(a => a.id === id));
+            const article = findArticleAnywhere(id);
             const idx = (window.currentTimeline || []).findIndex(a => a.id === id);
             const total = (window.currentTimeline || []).length;
             const btnClass = "w-full text-left px-4 py-2";
-            const readLabel = article?.unread ? 'Mark Read' : 'Mark Unread';
-            const laterLabel = article?.readLater ? 'Remove from Read Later' : 'Read Later';
+            const isUnread = article?.link ? !window.isLinkRead(article.link) : !!article?.unread;
+            const isLater = (article?.link && window._readLaterLinks) ? window._readLaterLinks.has(article.link) : !!article?.readLater;
+            const readLabel = isUnread ? 'Mark Read' : 'Mark Unread';
+            const laterLabel = isLater ? 'Remove from Read Later' : 'Read Later';
             const savedLabel = (window.savedBucket && article?.link && window.savedBucket.has(article.link)) ? 'Unsave' : 'Save';
             const sid = escJs(id);
             // A list card shows Mark Read on its source line; the menu leaves it out there.
@@ -22719,26 +22709,31 @@
             if (a?.link) window.open(a.link, '_blank', 'noopener,noreferrer');
         };
 
-        // Look across all article sources (window.articles + bucket-backed views).
+        // Look across all article sources (live articles, History, Search archive, live Saved/Read Later buckets).
         function findArticleAnywhere(id) {
-            return (window.articles || []).find(a => a.id === id)
-                || (Array.isArray(window._savedArticles) && window._savedArticles.find(a => a.id === id))
-                || (Array.isArray(window._readLaterArticles) && window._readLaterArticles.find(a => a.id === id))
-                || (Array.isArray(window._recentlyReadArticles) && window._recentlyReadArticles.find(a => a.id === id))
+            if (!id) return null;
+            const match = a => a && (a.id === id || a.link === id);
+            return (window.articles || []).find(match)
+                || (Array.isArray(window._recentlyReadArticles) && window._recentlyReadArticles.find(match))
+                || (Array.isArray(window._readArchiveCache) && window._readArchiveCache.find(match))
+                || (window.savedBucket ? getSavedArticles().find(match) : null)
+                || (window.readLaterBucket ? getReadLaterArticles().find(match) : null)
                 || null;
         }
 
         window.toggleArticleUnread = (id) => {
             const article = findArticleAnywhere(id);
             if (!article) return;
-            toggleUnread(article); saveReadState(); refreshUI(); hideContextMenu();
+            toggleUnread(article); saveReadState(); refreshUI(); updateActionButton(); hideContextMenu();
+            window.syncBriefCards?.(null, { now: true });
+            window.checkTodayForNewStories?.();
             maybeGoHomeIfTimelineEmpty();
         };
 
         window.toggleArticleReadLater = (id) => {
             const article = findArticleAnywhere(id);
             if (!article) return;
-            toggleReadLater(article); saveReadLaterState(); refreshUI();
+            toggleReadLater(article); saveReadLaterState(); refreshUI(); updateActionButton();
             window.showToast(article.readLater ? 'Added to Read Later' : 'Removed from Read Later');
             hideContextMenu();
             maybeGoHomeIfTimelineEmpty();
@@ -22746,17 +22741,10 @@
 
         window.toggleArticleSaved = async (id) => {
             const article = findArticleAnywhere(id);
-            if (!article || !article.link || !window.savedBucket) return;
-            const isSaved = window.savedBucket.has(article.link);
-            if (isSaved) await window.savedBucket.remove(article.link);
-            else await window.savedBucket.add(article);
-            window.showToast(isSaved ? 'Unsaved' : 'Saved');
+            const isSaved = await toggleSaved(article);
+            if (isSaved === null) return;
+            window.showToast(isSaved ? 'Saved' : 'Unsaved');
             hideContextMenu();
-            if (window.currentSmartFeed === 'saved') {
-                setSmartFeed('saved');
-            } else {
-                refreshUI();
-            }
         };
 
         // --- ARTICLE LIST TOUCH INTERACTIONS ---
@@ -24588,7 +24576,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 674;
+        window.APP_BUILD = 675;
 
         (async function initApp() {
             try {
