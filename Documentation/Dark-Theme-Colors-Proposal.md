@@ -76,7 +76,7 @@ Contrast is WCAG 2 relative luminance. The headlines are already semibold (600) 
 | **Desktop Dark Canvas (Unified)** | **`#0a0a0a`** (`rgb(10, 10, 10)`) | Pure neutral near-black (zero blue tint) across `body`, `#app-container`, `#sidebar-pane`, `#timeline-pane`, `#viewer-pane`, `--surface-sheet`, `.brief-jump-bar`, and desktop header (no separate header tint). |
 | **Desktop Header Divider** | **`#191919`** (opaque) | Applied uniformly to `#app-container::before`, `#sidebar-header::before`, `#sidebar-header`, `#timeline-header`, and `#viewer-header` (opaque prevents alpha-stacking seams). |
 | **Card Hover / Hairlines / Chapter Rule** | **`#131313`** / **`#161616`** / **`#1c1c1c`** | Subtle tonal elevation ladder on `#0a0a0a`. |
-| **Repost / Quote Cards (`.brief-social-parent`)** | **`rgba(255,255,255,0.055)`** + `1px` border | Intentionally lifted lighter than `#0a0a0a` / `#131313` hover so embedded quotes and reposts stand out clearly. |
+| **Repost / Quote Cards (`.brief-social-parent`)** | **`#0d0d0d`** + subtle border | 3 shades lighter than `#0a0a0a` with a quiet `rgba(255,255,255,0.045)` border and blue left accent. |
 | **Desktop Pane Border / Byline Rule** | **`#1f1f1f`** / **`#2a2a2a`** | Neutral dividers. |
 | **Mobile Dark Canvas (iPhone)** | **`#000000`** | Pure OLED black to blend seamlessly with the iPhone display and status bar. |
 | **Accent / Story Links** | **`#4d7cc7`** / **`#5d8cd7`** | Buttons & active rail keep `#4d7cc7`; dark-mode story link text uses `#5d8cd7`. |
