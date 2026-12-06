@@ -14618,12 +14618,17 @@
                 // \: escape is unreliable in XML-parsed documents and silently returns null for Substack.
                 const getHtml = (el, ...tags) => {
                     for (const tag of tags) {
-                        let node;
+                        let node = null;
                         if (tag.includes('\\:')) {
                             const qname = tag.replace(/\\:/g, ':');
-                            node = el.getElementsByTagName(qname)[0];
+                            node = el.getElementsByTagName(qname)[0] || null;
                         } else {
-                            node = el.querySelector(tag);
+                            // Match only unprefixed direct children so Atom <content> never matches RSS <media:content>.
+                            for (const ch of el.children) {
+                                if (!ch.prefix && ch.localName === tag) { node = ch; break; }
+                            }
+                            if (!node) node = el.querySelector(tag);
+                            if (node && node.prefix) node = null;
                         }
                         if (!node) continue;
 
@@ -14695,12 +14700,31 @@
                             .replace(/\bGMT\b/, '+0000').replace(/\bUTC\b/, '+0000');
                     })();
                     const image = (() => {
-                        const enc = item.querySelector('enclosure[type^="image"]');
-                        if (enc) return enc.getAttribute('url');
-                        const med = item.querySelector('media\\:thumbnail, media\\:content');
-                        if (med) return med.getAttribute('url');
-                        const imgMatch = rawBody.match(/<img[^>]+src=["']([^"']+)["']/i);
-                        return imgMatch ? decodeEntities(imgMatch[1]) : null;   // &#038; would cut the query
+                        const isBadImg = (u) => !u || !/^https?:\/\//i.test(u) || /avatar|\/tracking\/|rss-pixel|\/pixel\.(png|gif|jpg|webp)|feedburner\.com\/~r\/|doubleclick\.net/i.test(u);
+                        const pickFromNodes = (nodes) => {
+                            let best = '', bestW = -1;
+                            for (const n of nodes) {
+                                const type = (n.getAttribute('type') || '').toLowerCase();
+                                if (type && !type.startsWith('image/')) continue;
+                                const u = n.getAttribute('url');
+                                if (isBadImg(u)) continue;
+                                const w = parseInt(n.getAttribute('width') || '0', 10) || 0;
+                                if (!best || w > bestW) { best = u; bestW = w; }
+                            }
+                            return best;
+                        };
+                        // Use getElementsByTagName (not querySelector with \:) because XML DOMParser ignores escaped prefixes.
+                        const media = pickFromNodes(item.getElementsByTagName('media:content'))
+                            || pickFromNodes(item.getElementsByTagName('enclosure'))
+                            || pickFromNodes(item.getElementsByTagName('media:thumbnail'));
+                        if (media) return decodeEntities(media);
+                        const imgRe = /<img[^>]+src=["'](https?:\/\/[^"']+)["']/gi;
+                        let imgMatch;
+                        while ((imgMatch = imgRe.exec(rawBody)) !== null) {
+                            const u = decodeEntities(imgMatch[1]);
+                            if (!isBadImg(u)) return u;
+                        }
+                        return null;
                     })();
                     const art = {
                         id: _existingIds.get(link) || crypto.randomUUID(),
@@ -25156,7 +25180,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 697;
+        window.APP_BUILD = 698;
 
         (async function initApp() {
             try {
