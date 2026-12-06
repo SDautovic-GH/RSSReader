@@ -16718,18 +16718,23 @@
                 }
             });
             let prevNormTxt = '';
-            body.querySelectorAll('p, h1, h2, h3, h4, a').forEach(el => {
+            const firstProseP = Array.from(body.querySelectorAll('p')).find(p => (p.textContent || '').trim().length > 60);
+            body.querySelectorAll('p, h1, h2, h3, h4, div, span, a').forEach(el => {
                 if (!el.isConnected || el.querySelector('img, video, iframe, picture')) return;
                 const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
                 if (/^skip\s+to\s+(?:main\s+)?content$/i.test(txt)) {
                     el.remove();
                     return;
                 }
-                if (el.tagName !== 'A' && txt.length >= 20 && txt === prevNormTxt) {
+                if (/^by[:\s]*$/i.test(txt) && (!firstProseP || !!(el.compareDocumentPosition(firstProseP) & Node.DOCUMENT_POSITION_FOLLOWING))) {
                     el.remove();
                     return;
                 }
-                if (el.tagName !== 'A' && txt.length >= 20) prevNormTxt = txt;
+                if (/^(?:P|H[1-4])$/.test(el.tagName) && txt.length >= 20 && txt === prevNormTxt) {
+                    el.remove();
+                    return;
+                }
+                if (/^(?:P|H[1-4])$/.test(el.tagName) && txt.length >= 20) prevNormTxt = txt;
             });
 
             // 5. Clean up empty blocks and loose <br> spacer runs
@@ -25585,7 +25590,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 738;
+        window.APP_BUILD = 739;
 
         (async function initApp() {
             try {
