@@ -2833,14 +2833,28 @@
         /* Source sits on a single non-breaking line; metadata (date/time · read time) sits on a new line below it. */
         #article-meta {
             display: flex !important;
-            flex-wrap: wrap !important;
+            flex-wrap: nowrap !important;
             align-items: center !important;
-            column-gap: 6px !important;
-            row-gap: 2px !important;
+            gap: 10px !important;
+        }
+
+        .article-meta-text {
+            display: flex !important;
+            flex-direction: column !important;
+            min-width: 0 !important;
+            flex: 1 1 auto !important;
+            gap: 2px !important;
+        }
+
+        #article-favicon {
+            width: 30px !important;
+            height: 30px !important;
+            border-radius: 7px !important;
+            object-fit: contain !important;
+            flex-shrink: 0 !important;
         }
 
         #article-source-label {
-            flex: 1 1 auto;
             min-width: 0;
             white-space: nowrap !important;
             overflow: hidden !important;
@@ -2848,10 +2862,10 @@
         }
 
         .article-meta-time {
-            flex-basis: 100% !important;
-            width: 100% !important;
             font-weight: 400;
             white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
             font-size: 0.92em;
             opacity: 0.82;
         }
@@ -9434,27 +9448,20 @@
         /* Back to Brief Return navigation styles (visible ONLY when coming from Brief) */
         @keyframes briefPulseHighlight {
             0% {
-                box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0.7);
-                border-color: rgba(var(--accent-rgb), 0.9);
-                background-color: rgba(var(--accent-rgb), 0.16);
+                box-shadow: inset 0 -2px 0 rgba(var(--accent-rgb), 0.85), inset 0 0 0 999px rgba(var(--accent-rgb), 0.11);
             }
 
-            50% {
-                box-shadow: 0 0 0 6px rgba(var(--accent-rgb), 0.35);
-                border-color: rgba(var(--accent-rgb), 0.9);
-                background-color: rgba(var(--accent-rgb), 0.22);
+            35% {
+                box-shadow: inset 0 -2px 0 rgba(var(--accent-rgb), 0.65), inset 0 0 0 999px rgba(var(--accent-rgb), 0.08);
             }
 
             100% {
-                box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0);
-                border-color: inherit;
-                background-color: inherit;
+                box-shadow: inset 0 0 0 rgba(var(--accent-rgb), 0), inset 0 0 0 999px rgba(var(--accent-rgb), 0);
             }
         }
 
         .brief-card-return-pulse {
-            animation: briefPulseHighlight 2.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-            border-radius: 8px !important;
+            animation: briefPulseHighlight 1.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
         }
 
         .brief-save-btn.is-saved,
@@ -11209,15 +11216,29 @@
             padding: 8px 0 0;
         }
 
+        body.card-style-media .brief-story-card > .brief-social-parent,
+        body.card-style-media #article-list .list-card-body > .brief-social-parent {
+            border: none !important;
+            border-radius: 0 0 14px 14px !important;
+            background: linear-gradient(to top, #242424 0%, #151515 48%, transparent 94%) !important;
+        }
+
+        html:not(.dark) body.card-style-media .brief-story-card > .brief-social-parent,
+        html:not(.dark) body.card-style-media #article-list .list-card-body > .brief-social-parent {
+            border: none !important;
+            border-radius: 0 0 14px 14px !important;
+            background: linear-gradient(to top, #c4cad5 0%, #dfe3eb 48%, transparent 94%) !important;
+        }
+
         /* Bottom attribution bar: icon stays beside wrapped source/time text */
         body.card-style-media .brief-story-meta > div:first-child {
             flex: 1 1 auto;
-            gap: 8px;
+            gap: 10px;
             overflow: visible;
         }
 
         body.card-style-media .list-card-meta {
-            gap: 8px;
+            gap: 10px;
         }
 
         body.card-style-media .brief-story-meta .brief-meta-text,
@@ -11234,9 +11255,9 @@
         body.card-style-media .brief-story-meta > div:first-child > svg,
         body.card-style-media .list-card-meta > img,
         body.card-style-media .list-card-meta > svg {
-            width: 22px !important;
-            height: 22px !important;
-            border-radius: 6px !important;
+            width: 28px !important;
+            height: 28px !important;
+            border-radius: 7px !important;
             flex-shrink: 0;
             margin: 0 !important;
         }
@@ -11265,6 +11286,14 @@
 
             body.card-style-media #today-column .brief-story-card:not(.brief-card-read):hover {
                 background: linear-gradient(to top, #191919 0%, #111111 45%, transparent 95%);
+            }
+
+            body.card-style-media #today-column .brief-story-card > .brief-social-parent {
+                background: linear-gradient(to top, #1c1c1c 0%, #111111 48%, transparent 94%) !important;
+            }
+
+            body.card-style-media #today-column .brief-story-card:hover > .brief-social-parent {
+                background: linear-gradient(to top, #222222 0%, #151515 48%, transparent 94%) !important;
             }
 
             html:not(.dark) body.card-style-media #today-column .brief-story-card:not(.brief-card-read) {
@@ -11965,11 +11994,12 @@
                             <div id="article-header-card">
                                 <p id="article-meta" tabindex="0" role="button" onclick="filterByCurrentSource()"
                                     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();filterByCurrentSource();}"
-                                    class="flex items-center gap-1.5 text-[10px] font-bold mb-2 cursor-pointer hover:opacity-70 transition-opacity">
-                                    <img id="article-favicon" src="" class="rounded-sm hidden"
-                                        style="width:1em;height:1em;object-fit:contain;vertical-align:middle">
-                                    <span id="article-source-label"></span>
-                                    <span id="article-meta-time" class="article-meta-time"></span>
+                                    class="flex items-center gap-2.5 text-[10px] font-bold mb-2 cursor-pointer hover:opacity-70 transition-opacity">
+                                    <img id="article-favicon" src="" class="rounded-md hidden">
+                                    <span class="article-meta-text">
+                                        <span id="article-source-label"></span>
+                                        <span id="article-meta-time" class="article-meta-time"></span>
+                                    </span>
                                 </p>
                                 <div id="reader-cluster-outlets" class="reader-cluster-outlets hidden"></div>
                                 <h1 id="article-title" tabindex="0" role="link" onclick="openExternal()"
@@ -14464,7 +14494,7 @@
             const feedObj = window.feeds.find(f => f.url === feedUrl);
             if (feedObj && !feedObj.favicon) {
                 const cached = (() => { try { return localStorage.getItem('favicon_' + feedUrl); } catch (e) { return null; } })();
-                feedObj.favicon = cached || `https://www.google.com/s2/favicons?domain=bsky.app&sz=32`;
+                feedObj.favicon = cached || `https://www.google.com/s2/favicons?domain=bsky.app&sz=64`;
                 if (!cached) { try { localStorage.setItem('favicon_' + feedUrl, feedObj.favicon); } catch (e) { console.warn('Storage error:', e.message); } }
                 updateFaviconStyles();
             }
@@ -14642,7 +14672,7 @@
                         if (!domain) domain = new URL(feedUrl).hostname;
                         const parts = domain.split('.');
                         if (parts.length > 2) domain = parts.slice(-2).join('.');
-                        feedObj.favicon = `https://www.google.com/s2/favicons?domain=${domain}&sz=32`;
+                        feedObj.favicon = `https://www.google.com/s2/favicons?domain=${domain}&sz=64`;
                         try { localStorage.setItem('favicon_' + feedUrl, feedObj.favicon); } catch (e) { console.warn('Storage error:', e.message); }
                         preloadFavicon(feedObj.favicon);
                         updateFaviconStyles();
@@ -15164,7 +15194,7 @@
                 .filter(f => f && f.favicon)
                 .map(f => {
                     const slug = getFaviconSlug(f.name || f.title || 'feed');
-                    const fav = String(f.favicon).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                    const fav = String(f.favicon).replace(/sz=32\b/g, 'sz=64').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
                     return `.${slug}{background-image:url('${fav}');background-size:contain;background-repeat:no-repeat;background-position:center;}`;
                 }).join('');
             _faviconStyleEl.textContent = rules;
@@ -15193,7 +15223,7 @@
             const resolvedFeedUrl = feedUrl || feedObj?.url || '';
             let favUrl = feedObj?.favicon || '';
             if (!favUrl && resolvedFeedUrl && isBlueskyFeed(resolvedFeedUrl)) {
-                favUrl = 'https://www.google.com/s2/favicons?domain=bsky.app&sz=32';
+                favUrl = 'https://www.google.com/s2/favicons?domain=bsky.app&sz=64';
                 if (feedObj) feedObj.favicon = favUrl;
             }
             if (!favUrl && resolvedFeedUrl) {
@@ -15201,9 +15231,10 @@
                     let domain = new URL(resolvedFeedUrl).hostname;
                     const parts = domain.split('.');
                     if (parts.length > 2) domain = parts.slice(-2).join('.');
-                    if (domain) favUrl = `https://www.google.com/s2/favicons?domain=${domain}&sz=32`;
+                    if (domain) favUrl = `https://www.google.com/s2/favicons?domain=${domain}&sz=64`;
                 } catch (e) { }
             }
+            if (favUrl) favUrl = favUrl.replace(/sz=32\b/g, 'sz=64');
             if (!favUrl) return '';
             const slug = getFaviconSlug(sourceName || resolvedFeedUrl);
             const fav = escJs(favUrl);
@@ -16130,11 +16161,11 @@
                 if (!faviconUrl && article.link && !article.isBrief) {
                     try {
                         const domain = new URL(article.link).hostname;
-                        faviconUrl = `https://www.google.com/s2/favicons?domain=${domain}&sz=32`;
+                        faviconUrl = `https://www.google.com/s2/favicons?domain=${domain}&sz=64`;
                     } catch (e) { console.warn('Favicon URL parse failed', e.message); }
                 }
                 if (faviconUrl && !article.isBrief) {
-                    faviconEl.src = faviconUrl;
+                    faviconEl.src = faviconUrl.replace(/([?&])sz=32\b/, '$1sz=64');
                     faviconEl.classList.remove('hidden');
                     faviconEl.style.display = '';
                     faviconEl.classList.toggle('favicon-invert', faviconNeedsInvert(feedObj));
@@ -25232,7 +25263,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 717;
+        window.APP_BUILD = 718;
 
         (async function initApp() {
             try {
