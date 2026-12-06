@@ -16610,11 +16610,21 @@
                 }
             });
 
-            // 5. Clean up empty blocks left behind
+            // 5. Clean up empty blocks and loose <br> spacer runs left by CMS/blog feeds
             const blank = e => !(e.textContent || '').replace(/[\s\u00a0\u034f\u2007\u00ad\u200b-\u200d\ufeff]/g, '')
                 && !e.querySelector('img:not([data-broken]), video, iframe, svg, hr, audio, table');
             body.querySelectorAll('p, figure, li, div, section').forEach(e => {
                 if (e.parentElement && blank(e)) e.remove();
+            });
+            const isBlock = n => n && n.nodeType === 1 && /^(?:P|DIV|FIGURE|IMG|PICTURE|H[1-6]|BLOCKQUOTE|UL|OL|LI|HR|SECTION|ARTICLE|TABLE|PRE|VIDEO|IFRAME)$/.test(n.tagName);
+            const nextSig = n => { let x = n.nextSibling; while (x && x.nodeType === 3 && !x.textContent.trim()) x = x.nextSibling; return x; };
+            const prevSig = n => { let x = n.previousSibling; while (x && x.nodeType === 3 && !x.textContent.trim()) x = x.previousSibling; return x; };
+            Array.from(body.querySelectorAll('br')).forEach(br => {
+                if (!br.parentElement || br.closest('pre, code')) return;
+                const prev = prevSig(br), next = nextSig(br);
+                if (!prev || !next || prev.nodeName === 'BR' || isBlock(prev) || isBlock(next)) {
+                    br.remove();
+                }
             });
         }
 
@@ -17358,6 +17368,15 @@
                     el.style.removeProperty('color');
                     el.style.removeProperty('background');
                     el.style.removeProperty('background-color');
+                    // Strip publisher inline spacing so Reader controls rhythm uniformly across all feeds,
+                    // preserving aspect-ratio padding-bottom wrappers around responsive iframes/videos.
+                    const holdsEmbed = !!el.querySelector?.('iframe, video, embed, object');
+                    const isAspectBox = holdsEmbed && !!el.style.paddingBottom;
+                    if (!isAspectBox) {
+                        ['margin', 'margin-top', 'margin-bottom', 'margin-left', 'margin-right',
+                         'padding', 'padding-top', 'padding-bottom', 'padding-left', 'padding-right',
+                         'min-height'].forEach(prop => el.style.removeProperty(prop));
+                    }
                     // Content must flow: transforms and absolute / fixed positioning go. ESPN shifts the story up
                     // 43px to sit under its sticky scoreboard, and without its CSS text prints over the score.
                     el.style.removeProperty('transform');
@@ -25407,7 +25426,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 725;
+        window.APP_BUILD = 726;
 
         (async function initApp() {
             try {
