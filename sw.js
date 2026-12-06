@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rss-reader-v743';
+const CACHE_NAME = 'rss-reader-v744';
 const APP_SHELL = [
     './index.html',
     './manifest.webmanifest',
