@@ -2830,12 +2830,13 @@
             font-size: var(--article-meta-size) !important;
         }
 
-        /* Source sits on a single non-breaking line; metadata (date/time · read time) sits on a new line below it. */
+        /* Source sits on a single non-breaking line; metadata (date/time · read time) sits tightly below it. */
         #article-meta {
             display: flex !important;
             flex-wrap: nowrap !important;
             align-items: center !important;
-            gap: 10px !important;
+            gap: 0.65em !important;
+            line-height: 1.2 !important;
         }
 
         .article-meta-text {
@@ -2844,12 +2845,13 @@
             min-width: 0 !important;
             flex: 1 1 auto !important;
             gap: 2px !important;
+            line-height: 1.2 !important;
         }
 
         #article-favicon {
-            width: 30px !important;
-            height: 30px !important;
-            border-radius: 7px !important;
+            width: 2.1em !important;
+            height: 2.1em !important;
+            border-radius: 0.4em !important;
             object-fit: contain !important;
             flex-shrink: 0 !important;
         }
@@ -2859,6 +2861,7 @@
             white-space: nowrap !important;
             overflow: hidden !important;
             text-overflow: ellipsis !important;
+            line-height: 1.2 !important;
         }
 
         .article-meta-time {
@@ -2866,7 +2869,8 @@
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
-            font-size: 0.92em;
+            font-size: 0.9em;
+            line-height: 1.2 !important;
             opacity: 0.82;
         }
 
@@ -11257,9 +11261,9 @@
         body.card-style-media .list-card-meta > .source-favicon,
         body.card-style-media .list-card-meta > img,
         body.card-style-media .list-card-meta > svg {
-            width: 28px !important;
-            height: 28px !important;
-            border-radius: 7px !important;
+            width: 1.55em !important;
+            height: 1.55em !important;
+            border-radius: 0.35em !important;
             flex-shrink: 0;
             margin: 0 !important;
         }
@@ -17437,6 +17441,12 @@
                     syncRecentReadStorage(article.link, false);
                 }
                 try { window.appDB?.delete('readArchive', article.link); } catch (e) { }
+                if (Array.isArray(window._recentlyReadArticles)) {
+                    window._recentlyReadArticles = window._recentlyReadArticles.filter(a => a && a.link !== article.link);
+                }
+                if (Array.isArray(window._readArchiveCache)) {
+                    window._readArchiveCache = window._readArchiveCache.filter(a => a && a.link !== article.link);
+                }
                 window.deleteCloudHistoryItem?.(article.link);
             }
             // Mirror read/unread state into window.articles by link so synthetic History (ra:), Saved (sv:),
@@ -21233,7 +21243,7 @@
                                     </span>
                                 </div>
                                 <div class="brief-story-ctrls flex items-center gap-1 flex-shrink-0">
-                                    <button type="button" class="brief-item-act-btn brief-act-read-inline" onclick="event.stopPropagation(); window.toggleStoryReadInline('${saId}', this)" title="Mark Read" aria-label="Mark Read">
+                                    <button type="button" class="brief-item-act-btn brief-act-read-inline" onclick="event.stopPropagation(); window.toggleStoryReadInline('${saId}', this)" title="${(st.link ? window.isLinkRead(st.link) : !st.unread) ? 'Mark Unread' : 'Mark Read'}" aria-label="${(st.link ? window.isLinkRead(st.link) : !st.unread) ? 'Mark Unread' : 'Mark Read'}">
                                         <svg class="w-3.5 h-3.5"><use href="#icon-check"/></svg>
                                     </button>
                                     <button type="button" class="brief-more-btn" onclick="event.stopPropagation(); window.showBriefStoryMenu(this)" title="More options" aria-label="More actions">
@@ -21721,7 +21731,7 @@
             );
 
             window.showActionMenu(from, [
-                readBtn && !onRow(readBtn) && [isRead ? 'Mark Unread' : 'Mark Read', readBtn],
+                readBtn && (isRead || !onRow(readBtn)) && [isRead ? 'Mark Unread' : 'Mark Read', readBtn],
                 laterBtn && !onRow(laterBtn) && [isLater ? 'Remove from Read Later' : 'Read Later', laterBtn],
                 save && [_isOn(save) ? 'Unsave' : 'Save', save],
                 ...followEntries,
@@ -21831,6 +21841,7 @@
                 saveReadState();
                 card?.classList.remove('brief-card-read');
                 refreshUI();
+                if (window.currentSmartFeed === 'recently-read' && window._todayInColumn) window.renderPersonalHubColumn?.('recently-read');
                 window.syncBriefCards?.(null, { now: true });
                 window.checkTodayForNewStories?.();
                 updateActionButton();
@@ -23325,8 +23336,10 @@
         window.toggleUnreadManual = () => {
             if (!window.currentArticle) return;
             toggleUnread(window.currentArticle); saveReadState(); refreshUI(); updateBadges(); updateActionButton();
+            if (window.currentSmartFeed === 'recently-read' && window._todayInColumn) window.renderPersonalHubColumn?.('recently-read');
             window.syncBriefCards?.(null, { now: true });
             window.checkTodayForNewStories?.();
+            window.showToast?.(window.currentArticle.unread ? 'Marked Unread' : 'Marked Read');
         };
         window.showArticleContextMenu = (e, id) => {
             e.preventDefault();
@@ -23353,7 +23366,7 @@
             items += `<button onclick="toggleArticleReadLater('${sid}')" class="${btnClass}">${laterLabel}</button>`;
             items += `<button onclick="toggleArticleSaved('${sid}')" class="${btnClass}">${savedLabel}</button>`;
             items += divider;
-            if (!onCard) items += `<button onclick="toggleArticleUnread('${sid}')" class="${btnClass}">${readLabel}</button>`;
+            if (!onCard || !isUnread) items += `<button onclick="toggleArticleUnread('${sid}')" class="${btnClass}">${readLabel}</button>`;
             if (idx < total - 1) items += `<button onclick="markBelowRead()" class="${btnClass}">Mark Below Read</button>`;
             items += `<button onclick="hideContextMenu(); markAllRead({ olderThanDays: 1 })" class="${btnClass}">Older than 1 day</button>`;
             items += `<button onclick="hideContextMenu(); markAllRead({ olderThanDays: 3 })" class="${btnClass}">Older than 3 days</button>`;
@@ -23414,8 +23427,10 @@
             const article = findArticleAnywhere(id);
             if (!article) return;
             toggleUnread(article); saveReadState(); refreshUI(); updateActionButton(); hideContextMenu();
+            if (window.currentSmartFeed === 'recently-read' && window._todayInColumn) window.renderPersonalHubColumn?.('recently-read');
             window.syncBriefCards?.(null, { now: true });
             window.checkTodayForNewStories?.();
+            window.showToast?.(article.unread ? 'Marked Unread' : 'Marked Read');
             maybeGoHomeIfTimelineEmpty();
         };
 
@@ -25265,7 +25280,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 719;
+        window.APP_BUILD = 720;
 
         (async function initApp() {
             try {
