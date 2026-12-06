@@ -13271,9 +13271,21 @@
         window._briefStoriesPerCat = localStorage.getItem('newsreader_brief_stories_per_cat') === 'all'
             ? Infinity
             : Math.max(5, Math.min(50, parseInt(localStorage.getItem('newsreader_brief_stories_per_cat') || '10', 10)));
-        // Links the user EXPLICITLY toggled back to unread this session — the only
-        // legitimate removal path from the durable read store (see saveReadState).
+        // Links the user EXPLICITLY toggled back to unread — persisted in localStorage so an immediate
+        // reload or stale cloud snapshot can never resurrect them as read before arrayRemove completes.
+        const UNREAD_TOGGLED_KEY = 'newsreader_unread_toggled';
         window._unreadToggledLinks = new Set();
+        try {
+            const rawUt = JSON.parse(localStorage.getItem(UNREAD_TOGGLED_KEY) || '[]');
+            if (Array.isArray(rawUt)) rawUt.forEach(l => { if (typeof l === 'string' && l) window._unreadToggledLinks.add(l); });
+        } catch (e) { }
+        window.persistUnreadToggled = function () {
+            try {
+                const arr = Array.from(window._unreadToggledLinks).slice(-100);
+                localStorage.setItem(UNREAD_TOGGLED_KEY, JSON.stringify(arr));
+            } catch (e) { }
+        };
+        window._pendingCloudUnreadHashes = new Set();
         // ===== READ-STATE HASHING =====
         // The cloud read set stores 64-bit hashes of links, not URLs: raw URLs passed Firestore's
         // 1MB document limit (12,574 marks ~1.1MB; hashes ~240KB). Two 32-bit FNV-1a passes with
@@ -13294,12 +13306,15 @@
         // Cloud read marks are kept on the device, saved after each snapshot that brings new ones and
         // loaded before anything is counted, so another device's reads count from launch.
         let _persistHashesTimer = null;
-        window.persistReadHashes = function () {
+        window.persistReadHashes = function (immediate = false) {
             clearTimeout(_persistHashesTimer);
-            _persistHashesTimer = setTimeout(() => {
+            const write = () => {
+                _persistHashesTimer = null;
                 window.appDB?.put('metadata', Array.from(window._readHashes), 'readHashes')
                     .catch(e => console.warn('Read hashes save error:', e?.message));
-            }, 3000);
+            };
+            if (immediate) write();
+            else _persistHashesTimer = setTimeout(write, 3000);
         };
         // The one answer to "is this link read?": the local URL set, then the cloud hash set. A hash
         // hit puts the URL back into _readLinks, so a fresh install converges. Explicit keep-unread
@@ -16290,6 +16305,8 @@
                 });
                 if (article.link) {
                     window._unreadToggledLinks.delete(article.link);
+                    window.persistUnreadToggled?.();
+                    window._pendingCloudUnreadHashes?.delete(window.hashLink(article.link));
                     window._readLinks.add(article.link);
                 }
                 archiveReadArticle(article, { opened: true });
@@ -17686,17 +17703,25 @@
             if (!article.unread) {
                 window._readLinks.add(article.link);
                 window._unreadToggledLinks.delete(article.link);
+                window.persistUnreadToggled?.();
                 if (article.link) {
+                    window._pendingCloudUnreadHashes?.delete(window.hashLink(article.link));
                     window._pendingCloudReadLinks.add(article.link);
                     syncRecentReadStorage(article.link, true);
                 }
                 archiveReadArticle(article);
             } else {
                 window._readLinks.delete(article.link);
-                // Explicit keep-unread: exclude from the union-save AND remove the
-                // archive record so the boot self-heal can't resurrect it as read.
+                // Explicit keep-unread: persist locally, strip from local & cloud readHashes (via arrayRemove),
+                // and remove from readArchive so neither reload nor cloud sync can resurrect it as read.
                 window._unreadToggledLinks.add(article.link);
+                window.persistUnreadToggled?.();
                 if (article.link) {
+                    const h = window.hashLink(article.link);
+                    window._readHashes?.delete(h);
+                    window._cloudKnownReadHashes?.delete(h);
+                    window._pendingCloudUnreadHashes?.add(h);
+                    window.persistReadHashes?.(true);
                     window._pendingCloudReadLinks.delete(article.link);
                     syncRecentReadStorage(article.link, false);
                 }
@@ -25590,7 +25615,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 739;
+        window.APP_BUILD = 740;
 
         (async function initApp() {
             try {
@@ -25663,12 +25688,17 @@
                         // the previous full-record read deserialized every archived
                         // body at launch, a multi-MB allocation spike on every open.
                         const archivedLinks = await window.appDB.getAllKeys('readArchive');
-                        archivedLinks.forEach(l => window._readLinks.add(l));
+                        archivedLinks.forEach(l => {
+                            if (!window._unreadToggledLinks.has(l)) window._readLinks.add(l);
+                        });
                     } catch (e) { console.warn('readArchive self-heal skipped:', e?.message); }
                     // Cloud read marks saved on this device, applied before the article cache is restored and counted.
                     try {
                         const savedHashes = await window.appDB.get('metadata', 'readHashes');
-                        if (Array.isArray(savedHashes)) savedHashes.forEach(h => window._readHashes.add(h));
+                        const unreadBootHashes = new Set(Array.from(window._unreadToggledLinks).map(window.hashLink));
+                        if (Array.isArray(savedHashes)) savedHashes.forEach(h => {
+                            if (!unreadBootHashes.has(h)) window._readHashes.add(h);
+                        });
                     } catch (e) { console.warn('Saved read hashes skipped:', e?.message); }
                     console.log('App: Restoring article cache...');
                     await restoreArticleCache();
@@ -25787,7 +25817,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged, browserLocalPersistence, setPersistence } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, setDoc, getDoc, getDocs, query, where, orderBy, limit, onSnapshot, collection, deleteDoc, updateDoc, arrayUnion, runTransaction, deleteField, Timestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getFirestore, doc, setDoc, getDoc, getDocs, query, where, orderBy, limit, onSnapshot, collection, deleteDoc, updateDoc, arrayUnion, arrayRemove, runTransaction, deleteField, Timestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyBA4sMC6MGHYSCEd1ldTs2JPKVRAAbyYQk",
@@ -26154,14 +26184,23 @@
                 // PRIMARY FORMAT: hashes. They cannot be expanded back into URLs, and
                 // they don't need to be — window.isLinkRead() hashes each article's link
                 // and tests membership, rehydrating the URL locally on a hit.
+                const explicitUnreadHashes = new Set(window._pendingCloudUnreadHashes || []);
+                for (const l of (window._unreadToggledLinks || [])) explicitUnreadHashes.add(window.hashLink(l));
                 if (Array.isArray(data.readHashes) && data.readHashes.length) {
                     let added = 0;
+                    let needsCloudRemove = false;
                     for (const h of data.readHashes) {
+                        if (explicitUnreadHashes.has(h)) {
+                            window._pendingCloudUnreadHashes?.add(h);
+                            needsCloudRemove = true;
+                            continue;
+                        }
                         window._cloudKnownReadHashes.add(h);
                         if (!window._readHashes.has(h)) { window._readHashes.add(h); added++; }
                     }
                     window._cloudReadStateSeeded = true;
                     if (added > 0) { changed = true; window.persistReadHashes(); }
+                    if (needsCloudRemove) window.saveReadStateCloud?.();
                 }
                 // LEGACY FORMAT: full URLs. Still merged so a device running older cached
                 // code (or a doc not yet migrated) keeps working. Their hashes are folded
@@ -26306,6 +26345,26 @@
                 const attempt = async () => {
                     _cloudReadStateTimer = null;
                     const stateRef = doc(db, 'artifacts', APP_ID, 'users', userId, 'state', 'readState');
+                    // Process explicit Mark-Unread removals first (arrayRemove cannot share an updateDoc with arrayUnion).
+                    const toRemoveHashes = Array.from(window._pendingCloudUnreadHashes || []);
+                    if (toRemoveHashes.length > 0) {
+                        try {
+                            await updateDoc(stateRef, {
+                                readHashes: arrayRemove(...toRemoveHashes),
+                                updatedAt: new Date().toISOString()
+                            });
+                            toRemoveHashes.forEach(h => {
+                                window._pendingCloudUnreadHashes.delete(h);
+                                window._cloudKnownReadHashes.delete(h);
+                            });
+                        } catch (e) {
+                            if (e && e.code !== 'not-found') {
+                                console.warn('Cloud unread removal deferred:', e?.code || e?.message || e);
+                            } else {
+                                toRemoveHashes.forEach(h => window._pendingCloudUnreadHashes.delete(h));
+                            }
+                        }
+                    }
                     const sessionPendingLinks = Array.from(window._pendingCloudReadLinks || []);
                     // Before the first snapshot seeds _cloudKnownReadHashes, upload only this session's explicit delta
                     // so fresh marks sync immediately without waiting up to 2 minutes or uploading the full history.
