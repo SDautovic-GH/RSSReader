@@ -22518,17 +22518,26 @@
             if (!localFeed) return;
             const oldUrl = localFeed.url;
             const oldName = localFeed.name;
+            const oldDocId = localFeed.docId || oldUrl.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 100);
+            const newDocId = (url === oldUrl && localFeed.docId)
+                ? localFeed.docId
+                : url.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 100);
             localFeed.name = name;
             localFeed.url = url;
             localFeed.category = cat;
+            localFeed.docId = newDocId;
             const feed = window.feeds.find(f => f.url === oldUrl || f.id === localFeed.id);
-            if (feed) { feed.name = name; feed.url = url; feed.category = cat; }
+            if (feed) { feed.name = name; feed.url = url; feed.category = cat; feed.docId = newDocId; }
             window.articles.forEach(a => {
                 if (a.feedUrl === oldUrl) { a.feedUrl = url; a.source = name; }
                 else if (!a.feedUrl && a.source === oldName) { a.source = name; }
             });
             saveLocalFeeds();
             if (typeof window.saveFeeds === 'function') window.saveFeeds([localFeed]);
+            if (oldDocId && oldDocId !== newDocId && typeof window.removeFeedFromDatabase === 'function') {
+                window.removeFeedFromDatabase(oldDocId).catch(() => { });
+            }
+            renderLocalFeedList();
             renderFeeds();
             renderTimeline();
             closeEditFeedModal();
@@ -25180,7 +25189,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 698;
+        window.APP_BUILD = 699;
 
         (async function initApp() {
             try {
@@ -26248,7 +26257,8 @@
             const feedsRef = collection(db, 'artifacts', APP_ID, 'users', userId, 'feeds');
             try {
                 await Promise.all(newFeeds.map(f => {
-                    const id = f.url.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 100);
+                    const id = f.docId || f.url.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 100);
+                    f.docId = id;
                     return setDoc(doc(feedsRef, id), f);
                 }));
             } catch (err) {
