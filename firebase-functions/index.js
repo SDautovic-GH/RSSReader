@@ -113,10 +113,70 @@ const PRE_READABILITY_CHROME_SELECTORS = [
     '.post-info', '.entry-info',
 ].join(', ');
 
+// Convert lazy JS-only video placeholders (e.g. <div data-src="https://youtube.com/embed/..."> or Instagram Reels)
+// before Readability runs: YouTube/Vimeo become playable <iframe>s; social video embeds become clean 1-tap links.
+function upgradeLazyVideoEmbeds(document, baseUrl) {
+    const YT_RE = /(?:youtube\.com\/(?:embed\/|watch\?v=|shorts\/)|youtube-nocookie\.com\/embed\/|youtu\.be\/)([A-Za-z0-9_-]{11})/i;
+    const VIMEO_RE = /(?:player\.)?vimeo\.com\/(?:video\/)?(\d{6,})/i;
+    const SOCIAL_VIDEO_HOSTS = [
+        { re: /(?:^|\.)instagram\.com$/i, label: 'Instagram' },
+        { re: /(?:^|\.)tiktok\.com$/i, label: 'TikTok' },
+        { re: /(?:^|\.)(?:x|twitter)\.com$/i, label: 'X' },
+        { re: /(?:^|\.)(?:facebook|fb)\.com$/i, label: 'Facebook' },
+    ];
+    try {
+        document.querySelectorAll('[data-src], [data-embed-url]').forEach((el) => {
+            const tag = (el.tagName || '').toUpperCase();
+            if (tag === 'IMG' || tag === 'SOURCE' || tag === 'SCRIPT' || tag === 'LINK' || tag === 'IFRAME') return;
+            if ((el.textContent || '').trim().length > 160) return; // never replace prose containers
+            const raw = (el.getAttribute('data-src') || el.getAttribute('data-embed-url') || '').trim();
+            if (!raw || /^(?:javascript|data):/i.test(raw)) return;
+            let url;
+            try { url = new URL(raw, baseUrl); } catch { return; }
+            if (!/^https?:$/i.test(url.protocol)) return;
+
+            const href = url.href;
+            const yt = href.match(YT_RE);
+            if (yt) {
+                const iframe = document.createElement('iframe');
+                iframe.setAttribute('src', `https://www.youtube-nocookie.com/embed/${yt[1]}`);
+                iframe.setAttribute('frameborder', '0');
+                iframe.setAttribute('allowfullscreen', '');
+                iframe.setAttribute('loading', 'lazy');
+                el.replaceWith(iframe);
+                return;
+            }
+            const vm = href.match(VIMEO_RE);
+            if (vm) {
+                const iframe = document.createElement('iframe');
+                iframe.setAttribute('src', `https://player.vimeo.com/video/${vm[1]}`);
+                iframe.setAttribute('frameborder', '0');
+                iframe.setAttribute('allowfullscreen', '');
+                iframe.setAttribute('loading', 'lazy');
+                el.replaceWith(iframe);
+                return;
+            }
+            const social = SOCIAL_VIDEO_HOSTS.find((h) => h.re.test(url.hostname));
+            if (social) {
+                const cleanUrl = href.replace(/\/embed(?:\/captioned)?\/?$/i, '/');
+                const p = document.createElement('p');
+                const a = document.createElement('a');
+                a.setAttribute('href', cleanUrl);
+                a.setAttribute('target', '_blank');
+                a.setAttribute('rel', 'noopener noreferrer');
+                a.textContent = `▶ Watch video on ${social.label} →`;
+                p.appendChild(a);
+                el.replaceWith(p);
+            }
+        });
+    } catch {}
+}
+
 // Conservative pre-Readability cleanup while class/id attributes are still intact.
 // Safety guards ensure we never strip main article containers, long prose, or real photos.
-function preCleanDocument(document) {
+function preCleanDocument(document, baseUrl) {
     try {
+        upgradeLazyVideoEmbeds(document, baseUrl);
         document.querySelectorAll(PRE_READABILITY_CHROME_SELECTORS).forEach((el) => {
             const tag = (el.tagName || '').toUpperCase();
             if (tag === 'BODY' || tag === 'MAIN' || tag === 'ARTICLE' || el.getAttribute('role') === 'main') return;
@@ -180,7 +240,7 @@ async function extractArticleHtml(targetUrl, timeoutMs = 9000) {
     } catch {}
 
     absolutizeUrls(document, finalUrl);
-    preCleanDocument(document);
+    preCleanDocument(document, finalUrl);
 
     const reader = new Readability(document, { charThreshold: 120 });
     const parsed = reader.parse();
