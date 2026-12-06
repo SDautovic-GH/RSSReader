@@ -221,11 +221,34 @@ function parseFeedXml(xmlText, feed) {
             const body = textOf(it['content:encoded'] || it.description);
             const excerpt = stripTags(textOf(it.description) || body).slice(0, 320);
             let image = '';
-            const enc = it.enclosure?.['@_url'] || it['media:content']?.['@_url'] || it['media:thumbnail']?.['@_url'];
-            if (enc && isSafeHttpUrl(enc)) image = enc;
-            else {
-                const imgM = body.match(/<img[^>]+src=["'](https?:\/\/[^"']+)["']/i);
-                if (imgM) image = imgM[1];
+            const pickMediaUrl = (node) => {
+                const list = Array.isArray(node) ? node : (node ? [node] : []);
+                let best = '', bestW = -1;
+                for (const m of list) {
+                    const u = m?.['@_url'];
+                    if (!u || !isSafeHttpUrl(u) || OG_JUNK_RE.test(u) || /\/tracking\/|rss-pixel|\/pixel\.(png|gif|jpg|webp)/i.test(u)) continue;
+                    const type = String(m?.['@_type'] || '').toLowerCase();
+                    if (type && !type.startsWith('image/')) continue;
+                    const w = parseInt(m?.['@_width'] || '0', 10) || 0;
+                    if (!best || w > bestW) { best = u; bestW = w; }
+                }
+                return best;
+            };
+            image = pickMediaUrl(it['media:content'])
+                || pickMediaUrl(it['media:group']?.['media:content'])
+                || pickMediaUrl(it.enclosure)
+                || pickMediaUrl(it['media:thumbnail'])
+                || pickMediaUrl(it['media:group']?.['media:thumbnail']);
+            if (!image) {
+                const imgRe = /<img[^>]+src=["'](https?:\/\/[^"']+)["']/gi;
+                let imgM;
+                while ((imgM = imgRe.exec(body)) !== null) {
+                    const u = imgM[1];
+                    if (isSafeHttpUrl(u) && !OG_JUNK_RE.test(u) && !/\/tracking\/|rss-pixel|\/pixel\.(png|gif|jpg|webp)/i.test(u)) {
+                        image = u;
+                        break;
+                    }
+                }
             }
             items.push({
                 id: storyIdFromLink(link),
