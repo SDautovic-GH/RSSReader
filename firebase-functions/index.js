@@ -172,10 +172,92 @@ function upgradeLazyVideoEmbeds(document, baseUrl) {
     } catch {}
 }
 
+// Promote lazy-loaded <img data-src / data-lazy-src / data-original> into src before Readability runs,
+// so Readability doesn't discard valid photos that only had a blank/placeholder src.
+const LAZY_IMG_ATTRS = ['data-original', 'data-lazy-src', 'data-src', 'data-hi-res-src', 'data-echo', 'data-lazy', 'data-image'];
+function promoteLazyImages(document, baseUrl) {
+    const isPlaceholder = (s) => {
+        const v = (s || '').trim();
+        if (!v) return true;
+        if (/^data:/i.test(v)) return v.length < 512;
+        return /(?:blank|spacer|placeholder|transparent|pixel|1x1)\.(?:gif|png)(?:[?#]|$)/i.test(v);
+    };
+    try {
+        document.querySelectorAll('img').forEach((img) => {
+            if (!isPlaceholder(img.getAttribute('src'))) return;
+            for (const attr of LAZY_IMG_ATTRS) {
+                const raw = (img.getAttribute(attr) || '').trim();
+                if (!raw || isPlaceholder(raw)) continue;
+                try {
+                    const abs = new URL(raw, baseUrl).href;
+                    if (/^https?:\/\//i.test(abs)) {
+                        img.setAttribute('src', abs);
+                        return;
+                    }
+                } catch {}
+            }
+        });
+    } catch {}
+}
+
+// Recover client-side React inline image embeds (e.g. CNBC's .InlineImage-imageEmbed) where the HTML
+// only ships an empty placeholder + caption + numeric asset ID and expects JS to inject the <img>.
+function bridgeInlineImageEmbeds(document, rawHtml, ogImage) {
+    try {
+        let usedOgFallback = false;
+        document.querySelectorAll('.InlineImage-imageEmbed, [class*="InlineImage-imageEmbed"]').forEach((embed) => {
+            if (embed.querySelector('img')) return;
+            const m = (embed.getAttribute('id') || '').match(/(\d{6,})/);
+            const imgId = m ? m[1] : null;
+            const capEl = embed.querySelector('.InlineImage-imageEmbedCaption, [class*="imageEmbedCaption"]');
+            const credEl = embed.querySelector('.InlineImage-imageEmbedCredit, [class*="imageEmbedCredit"]');
+            const captionText = capEl ? (capEl.textContent || '').trim() : '';
+            const creditText = credEl ? (credEl.textContent || '').trim() : '';
+
+            let foundUrl = null;
+            if (imgId) {
+                if (ogImage && ogImage.includes(imgId)) {
+                    foundUrl = ogImage;
+                } else if (rawHtml) {
+                    const match = rawHtml.match(new RegExp('https?:\\\\?/\\\\?/[^"\'\\s<>]+' + imgId + '[^"\'\\s<>]*', 'i'));
+                    if (match) {
+                        foundUrl = match[0].replace(/\\u002F/gi, '/').replace(/\\\//g, '/').replace(/&amp;/gi, '&');
+                    }
+                }
+            }
+            if (!foundUrl && ogImage && !usedOgFallback) {
+                foundUrl = ogImage;
+                usedOgFallback = true;
+            }
+
+            if (foundUrl && /^https?:\/\//i.test(foundUrl)) {
+                const fig = document.createElement('figure');
+                const img = document.createElement('img');
+                img.setAttribute('src', foundUrl);
+                img.setAttribute('alt', captionText);
+                fig.appendChild(img);
+                if (captionText || creditText) {
+                    const figCap = document.createElement('figcaption');
+                    figCap.textContent = creditText && captionText
+                        ? `${captionText} ${creditText}`
+                        : (captionText || creditText);
+                    fig.appendChild(figCap);
+                }
+                embed.replaceWith(fig);
+            } else {
+                // Never leave an orphaned caption floating without its photo
+                embed.remove();
+            }
+        });
+    } catch {}
+}
+
 // Conservative pre-Readability cleanup while class/id attributes are still intact.
 // Safety guards ensure we never strip main article containers, long prose, or real photos.
-function preCleanDocument(document, baseUrl) {
+function preCleanDocument(document, baseUrl, rawHtml, ogImage) {
     try {
+        promoteLazyImages(document, baseUrl);
+        bridgeInlineImageEmbeds(document, rawHtml, ogImage);
         upgradeLazyVideoEmbeds(document, baseUrl);
         document.querySelectorAll(PRE_READABILITY_CHROME_SELECTORS).forEach((el) => {
             const tag = (el.tagName || '').toUpperCase();
@@ -240,7 +322,7 @@ async function extractArticleHtml(targetUrl, timeoutMs = 9000) {
     } catch {}
 
     absolutizeUrls(document, finalUrl);
-    preCleanDocument(document, finalUrl);
+    preCleanDocument(document, finalUrl, html, ogImage);
 
     const reader = new Readability(document, { charThreshold: 120 });
     const parsed = reader.parse();
