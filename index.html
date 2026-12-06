@@ -16525,6 +16525,28 @@
         // bars (their icons don't come through the bridge, so they are empty boxes), subscribe and upgrade widgets,
         // "Forwarded this email?", the hidden preview text and the footer. Then whatever is left with no text or
         // picture (spacer rows, pictures that never arrived, empty paragraphs) only adds space, so it goes too.
+        // Shared blank-block and loose <br> spacer cleaner for both web articles and newsletters.
+        function stripBlankAndSpacers(body) {
+            if (!body) return;
+            const blank = e => !(e.textContent || '').replace(/[\s\u00a0\u034f\u2007\u00ad\u200b-\u200d\ufeff]/g, '')
+                && !e.querySelector('img:not([data-broken]), video, iframe, svg, hr, audio, table');
+            body.querySelectorAll('p, figure, li, tr, table, div, section').forEach(e => {
+                if (e.isConnected && e.parentElement && blank(e)) e.remove();
+            });
+            const isBlock = n => n && n.nodeType === 1 && /^(?:P|DIV|FIGURE|IMG|PICTURE|H[1-6]|BLOCKQUOTE|UL|OL|LI|HR|SECTION|ARTICLE|TABLE|PRE|VIDEO|IFRAME)$/.test(n.tagName);
+            const nextSig = n => { let x = n.nextSibling; while (x && x.nodeType === 3 && !x.textContent.trim()) x = x.nextSibling; return x; };
+            const prevSig = n => { let x = n.previousSibling; while (x && x.nodeType === 3 && !x.textContent.trim()) x = x.previousSibling; return x; };
+            Array.from(body.querySelectorAll('br')).forEach(br => {
+                if (!br.parentElement || br.closest('pre, code')) return;
+                const prev = prevSig(br), next = nextSig(br);
+                if (!prev || !next || prev.nodeName === 'BR' || isBlock(prev) || isBlock(next)) {
+                    br.remove();
+                }
+            });
+        }
+
+        // Newsletter cleaner: drops email-only furniture (subscribe/upgrade widgets, "Forwarded this email?",
+        // hidden preview text, footer), then runs the shared blank-block & <br> spacer cleanup.
         function tidyEmail(body) {
             body.querySelectorAll('.preview, .email-ufi-2-top, .email-ufi-2-bottom, .subscribe-widget, .post-cta, .footer, .container-border')
                 .forEach(e => e.remove());
@@ -16535,23 +16557,21 @@
                 while (box.parentElement && box.parentElement !== body && box.parentElement.textContent.trim() === text) box = box.parentElement;
                 box.remove();
             }
-            const blank = e => !(e.textContent || '').replace(/[\s\u00a0\u034f\u2007\u00ad\u200b-\u200d\ufeff]/g, '')
-                && !e.querySelector('img, video, iframe, svg, hr');
-            body.querySelectorAll('p, figure, li, tr, table, div').forEach(e => { if (e.isConnected && blank(e)) e.remove(); });
+            stripBlankAndSpacers(body);
         }
 
-        // General cleaner for web articles (counterpart to tidyEmail for newsletters): purges publisher
-        // promotional furniture (Google Preferred Source/News follows, ad-slots, adhesion bars, newsletter
-        // signups, inline recirculation, social share bars), orphaned image wrappers and captions whose
-        // media cannot be displayed or failed to load, standalone photo agency credits with no image, and
-        // empty structural blocks left behind by stripped widgets.
-        const ARTICLE_PROMO_SELECTORS = [
-            '[class*="googlePreferredSource" i]', '[class*="GooglePreferredSource" i]',
-            '[class*="google-news" i]', '[class*="googleNews" i]', '[id*="google-news" i]',
-            '[data-module="GooglePreferredSource"]',
+        // Single unified cleanup selector list for ALL web articles (raw RSS, Firebase pollFeeds/extractArticle,
+        // and CORS fallback): strips ads, promos, newsletter CTAs, recirculation, share bars, scoreboards, and
+        // redundant in-body metadata strips. Never matches Gamestrip__ContentOffset (holds article text).
+        const ARTICLE_CLEANUP_SELECTORS = [
+            // Ads & placements
+            'ins.adsbygoogle', '[data-ad-client]', '[data-ad-slot]', '[class*="adsbygoogle" i]',
             '[class*="MobileAdhesion" i]', '[class*="adhesion" i]', '[data-module="mps-slot"]',
             '[class*="ad-slot" i]', '[class*="ad-container" i]', '[class*="advertisement" i]',
-            '[class*="sponsor-wrap" i]', '[id*="ad-slot" i]', '[id*="advertisement" i]',
+            '[class*="sponsor-wrap" i]', '[id*="ad-slot" i]', '[id*="advertisement" i]', '.ads', '.ad',
+            // Promos, app banners, subscribe & newsletter CTAs
+            '[class*="googlePreferredSource" i]', '[class*="google-news" i]', '[class*="googleNews" i]',
+            '[id*="google-news" i]', '[data-module="GooglePreferredSource"]',
             '[class*="app-promo" i]', '[class*="app-banner" i]', '[class*="smart-banner" i]',
             '[class*="newsletter-signup" i]', '[class*="email-signup" i]', '[class*="newsletter-promo" i]',
             '[class*="newsletter-box" i]', '[class*="newsletter-cta" i]', '[class*="newsletter-form" i]',
@@ -16561,12 +16581,20 @@
             '[class*="image-link-expand" i]', '[class*="email-ufi" i]',
             '.subscription-widget-wrap-editor', '.subscription-widget',
             '.button-wrapper', '.captioned-button-wrap', '.fake-input-wrapper',
+            // Recirculation, related links, breadcrumbs & comments
             '[class*="inline-recirc" i]', '[class*="article-recirc" i]', '[class*="related-content" i]',
-            '[class*="related-stories" i]', '[class*="trending-articles" i]', '[data-module*="Recirc" i]',
+            '[class*="related-stories" i]', '[class*="trending-articles" i]', '[class*="more-stories" i]',
+            '[class*="recommendation" i]', '[data-module*="Recirc" i]',
+            '[class*="breadcrumb" i]', '[class*="sticky-nav" i]', '.related', '.comments',
+            // Share bars & non-prose embed chrome (scoreboard strip, highlight-share)
             '.HighlightShare-hidden', '[class*="HighlightShare" i]', '[class*="social-share" i]',
             '[class*="share-tools" i]', '[class*="share-bar" i]', '[class*="share-buttons" i]',
             '[class*="article-sharing" i]', '[class*="article-share" i]', '[class*="shareBox" i]',
-            '.news_info', 'ul.info', '[class*="article-info" i]', '[class*="post-info" i]'
+            '.Share', '[class*="Share__"]', '[class*="Gamestrip__StickyContainer"]',
+            // Redundant in-body metadata bars (category chip, timestamp, comment count)
+            '.news_info', '.news_gallery', '.dcfp', 'ul.info',
+            '.post-meta', '.entry-meta', '.article-meta', '.story-meta',
+            '.post-info', '.entry-info', '[class*="post-info" i]'
         ].join(', ');
 
         const PHOTO_CREDIT_RE = /(?:^|\s)(?:photo|image|credit|source)\s*[:|•-]|(?:\|\s*(?:Getty Images|Bloomberg|Reuters|AFP|\bAP Photo\b|Shutterstock)|(?:Getty Images|Bloomberg|Reuters|AFP|\bAP Photo\b|Alamy)\s*[\/|•·]|\bvia\s+(?:Getty Images|Reuters|AFP|AP)\b)/i;
@@ -16574,7 +16602,7 @@
         function tidyArticle(body) {
             if (!body) return;
             // 1. Remove publisher promotional / ad / share / metadata-bar widgets (never remove real prose containers)
-            body.querySelectorAll(ARTICLE_PROMO_SELECTORS).forEach(el => {
+            body.querySelectorAll(ARTICLE_CLEANUP_SELECTORS + ', [class*="article-info" i]').forEach(el => {
                 if (el.querySelectorAll('p').length > 2 && (el.textContent || '').trim().length > 200) return;
                 el.remove();
             });
@@ -16611,22 +16639,8 @@
                 }
             });
 
-            // 5. Clean up empty blocks and loose <br> spacer runs left by CMS/blog feeds
-            const blank = e => !(e.textContent || '').replace(/[\s\u00a0\u034f\u2007\u00ad\u200b-\u200d\ufeff]/g, '')
-                && !e.querySelector('img:not([data-broken]), video, iframe, svg, hr, audio, table');
-            body.querySelectorAll('p, figure, li, div, section').forEach(e => {
-                if (e.parentElement && blank(e)) e.remove();
-            });
-            const isBlock = n => n && n.nodeType === 1 && /^(?:P|DIV|FIGURE|IMG|PICTURE|H[1-6]|BLOCKQUOTE|UL|OL|LI|HR|SECTION|ARTICLE|TABLE|PRE|VIDEO|IFRAME)$/.test(n.tagName);
-            const nextSig = n => { let x = n.nextSibling; while (x && x.nodeType === 3 && !x.textContent.trim()) x = x.nextSibling; return x; };
-            const prevSig = n => { let x = n.previousSibling; while (x && x.nodeType === 3 && !x.textContent.trim()) x = x.previousSibling; return x; };
-            Array.from(body.querySelectorAll('br')).forEach(br => {
-                if (!br.parentElement || br.closest('pre, code')) return;
-                const prev = prevSig(br), next = nextSig(br);
-                if (!prev || !next || prev.nodeName === 'BR' || isBlock(prev) || isBlock(next)) {
-                    br.remove();
-                }
-            });
+            // 5. Clean up empty blocks and loose <br> spacer runs
+            stripBlankAndSpacers(body);
         }
 
         // A story from the email newsletter bridge or a Substack feed: formatted as newsletter prose.
@@ -16798,31 +16812,15 @@
                         }
                     } catch (e) { /* a fallback image must never block extraction */ }
 
+                    // Strip full-page structural chrome + shared ARTICLE_CLEANUP_SELECTORS before picking the body container.
                     doc.querySelectorAll([
                         'script', 'style', 'nav', 'footer', 'header', 'aside', 'iframe',
                         '[class*="paywall"]', '[class*="subscribe"]', '[class*="newsletter"]',
                         '[class*="signup"]', '[class*="overlay"]', '[class*="modal"]',
-                        '[id*="paywall"]', '[id*="subscribe"]',
-                        '.ads', '.ad', '.sidebar', '.widget', '.related', '.comments',
+                        '[id*="paywall"]', '[id*="subscribe"]', '.sidebar', '.widget',
                         '[aria-hidden="true"]', '[role="complementary"]',
                         '[role="banner"]', '[role="navigation"]', '[role="dialog"]',
-                        '[class*="related"]', '[class*="recommendation"]', '[class*="more-stories"]',
-                        '[class*="sticky-nav"]', '[class*="breadcrumb"]',
-                        // Ad placements (AdSense + common ad-wrapper conventions)
-                        'ins.adsbygoogle', '[data-ad-client]', '[data-ad-slot]', '[class*="adsbygoogle"]',
-                        // Site-chrome meta blocks that duplicate the reader header (category chip, time, comment count),
-                        // only as standalone wrappers ("article-info" is excluded: it is often the body).
-                        '.news_info', '.news_gallery', '.dcfp',
-                        // Share widgets: ESPN's buttons print their hidden labels as one run of text without ESPN's CSS,
-                        // and can't work here. Matched on the stable BEM wrapper, not the hashed classes. Nothing here
-                        // may target Gamestrip__ContentOffset: it holds the article text.
-                        '.Share', '[class*="Share__"]',
-                        // ESPN's scoreboard strip: without ESPN's CSS every responsive variant shows at once (each name
-                        // three times). The score is in the headline anyway. WARNING: match only StickyContainer; the
-                        // sibling Gamestrip__ContentOffset holds the article itself.
-                        '[class*="Gamestrip__StickyContainer"]',
-                        '.post-meta', '.entry-meta', '.article-meta', '.story-meta',
-                        '.post-info', '.entry-info'
+                        ARTICLE_CLEANUP_SELECTORS
                     ].join(',')).forEach(el => el.remove());
 
                     const SELECTORS = [
@@ -25427,7 +25425,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 727;
+        window.APP_BUILD = 728;
 
         (async function initApp() {
             try {
