@@ -17663,6 +17663,7 @@
             }
             if (article.unread) {
                 // Ensure a newly-unread story (e.g. from History, Search, or Saved) appears immediately in Today.
+                window._todayKept = null;
                 if (window.todayOnScreen?.() === 'column') {
                     window.renderTodayColumn?.();
                 } else if (window._todayBrief) {
@@ -21612,12 +21613,25 @@
                     const selectedClusters = [];
                     const remainingClusters = [];
 
+                    // Stories explicitly marked Unread by the user always bypass perSourceCap and limitPerCat
+                    // so marking an item unread from History, Search, or Reader reliably surfaces it in Today.
+                    const isExplicitUnread = cl => !!(window._unreadToggledLinks && window._unreadToggledLinks.size
+                        && (cl.articles || [cl.leadArticle]).some(a => a && a.link && window._unreadToggledLinks.has(a.link)));
+                    const pinnedUnread = catClusters.filter(isExplicitUnread);
+                    const regularClusters = pinnedUnread.length ? catClusters.filter(cl => !isExplicitUnread(cl)) : catClusters;
+                    const remSlots = Math.max(0, limitPerCat - pinnedUnread.length);
+
                     if (opts.chronological) {
                         // No ranking: the folder's first stories in that order, as many as it shows. Oldest first reads
                         // like a queue; newest first shows the latest, and older ones wait.
-                        selectedClusters.push(...catClusters.slice(0, limitPerCat));
+                        selectedClusters.push(...pinnedUnread, ...regularClusters.slice(0, remSlots));
                     } else {
-                        for (const cl of catClusters) {
+                        for (const cl of pinnedUnread) {
+                            const src = cl.leadArticle.source || 'Unknown';
+                            sourceCounts.set(src, (sourceCounts.get(src) || 0) + 1);
+                            selectedClusters.push(cl);
+                        }
+                        for (const cl of regularClusters) {
                             const src = cl.leadArticle.source || 'Unknown';
                             const curCount = sourceCounts.get(src) || 0;
                             if (selectedClusters.length < limitPerCat && curCount < perSourceCap) {
@@ -21646,6 +21660,9 @@
                         const n = catClusters.every(cl => !cl.ranked) ? 0 : opts.leadByImportance;
                         selectedClusters.splice(0, selectedClusters.length,
                             ...ranked.slice(0, n), ...ranked.slice(n).sort((a, b) => opts.newestFirst ? shownAt(b) - shownAt(a) : shownAt(a) - shownAt(b)));
+                    }
+                    if (pinnedUnread.length) {
+                        selectedClusters.sort((a, b) => (isExplicitUnread(b) ? 1 : 0) - (isExplicitUnread(a) ? 1 : 0));
                     }
 
                     // Build final selected story objects with alsoReportedBy + expandable thread metadata
@@ -25487,7 +25504,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 732;
+        window.APP_BUILD = 733;
 
         (async function initApp() {
             try {
