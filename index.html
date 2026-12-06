@@ -16639,6 +16639,26 @@
                 }
             });
 
+            // 4b. Classless fallback for Readability-extracted HTML (Readability strips class names):
+            // drop short metadata <ul> bars (category / relative time / comment count) and Google-follow prompts.
+            const META_LI_SIGNAL = /^(?:\d{1,5}|(?:prije\s+)?\d+\s*(?:min|h|sat|dan|sec|s|m|hr|hrs|mins|hours?|days?)(?:\s+ago)?)$/i;
+            const PROMO_LINE_RE = /(?:(?:add|follow)\b.{0,60}\bgoogle(?:\s+(?:news|discover))?|dodajte\b.{0,60}\bgoogl)/i;
+            body.querySelectorAll('ul').forEach(ul => {
+                const lis = Array.from(ul.children).filter(c => c.tagName === 'LI');
+                if (lis.length < 2 || lis.length > 5) return;
+                const texts = lis.map(li => (li.textContent || '').trim());
+                if (texts.every(t => t.length > 0 && t.length <= 35) && texts.some(t => META_LI_SIGNAL.test(t))) {
+                    ul.remove();
+                }
+            });
+            body.querySelectorAll('p, div, a, span').forEach(el => {
+                if (!el.isConnected || el.children.length > 2) return;
+                const txt = (el.textContent || '').trim();
+                if (txt.length > 10 && txt.length <= 120 && PROMO_LINE_RE.test(txt)) {
+                    el.remove();
+                }
+            });
+
             // 5. Clean up empty blocks and loose <br> spacer runs
             stripBlankAndSpacers(body);
         }
@@ -25425,7 +25445,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 729;
+        window.APP_BUILD = 730;
 
         (async function initApp() {
             try {
