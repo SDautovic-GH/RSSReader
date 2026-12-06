@@ -6063,6 +6063,12 @@
                 gap: 7px !important;
             }
 
+            /* Phone: swipe handles single-card Mark Read, so card rows show Read Later + "..." cleanly */
+            .brief-story-ctrls .brief-act-read-inline,
+            .list-card-ctrls .brief-act-read-inline {
+                display: none !important;
+            }
+
             .brief-story-ctrls .brief-item-act-btn,
             .list-card-ctrls .brief-item-act-btn {
                 position: relative;
@@ -15429,6 +15435,7 @@
                             <span class="list-date-label flex-shrink-0">${storyTime(a.timestamp)}</span>
                         </span>
                         <span class="list-card-ctrls">
+                            <button type="button" class="brief-item-act-btn brief-act-later-inline${((a.link && window._readLaterLinks) ? window._readLaterLinks.has(a.link) : !!a.readLater) ? ' is-on' : ''}" onclick="event.stopPropagation(); window.listCardAct(this.closest('[data-id]'), 'later')" title="${((a.link && window._readLaterLinks) ? window._readLaterLinks.has(a.link) : !!a.readLater) ? 'Remove from Read Later' : 'Read Later'}" aria-label="${((a.link && window._readLaterLinks) ? window._readLaterLinks.has(a.link) : !!a.readLater) ? 'Remove from Read Later' : 'Read Later'}"><svg class="w-3.5 h-3.5" aria-hidden="true"><use href="#${((a.link && window._readLaterLinks) ? window._readLaterLinks.has(a.link) : !!a.readLater) ? 'icon-bookmark-filled' : 'icon-bookmark'}"/></svg></button>
                             <button type="button" class="brief-item-act-btn brief-act-read-inline" onclick="event.stopPropagation(); window.listCardAct(this.closest('[data-id]'), 'read')" title="${a.unread ? 'Mark Read' : 'Mark Unread'}" aria-label="${a.unread ? 'Mark Read' : 'Mark Unread'}"><svg class="w-3.5 h-3.5" aria-hidden="true"><use href="#icon-check"/></svg></button>
                             <button type="button" class="brief-more-btn" onclick="event.stopPropagation(); window.showListCardMenu(this, '${saId}')" title="More" aria-label="More actions"><svg aria-hidden="true"><use href="#icon-more"/></svg></button>
                         </span>
@@ -21342,6 +21349,9 @@
                                     </span>
                                 </div>
                                 <div class="brief-story-ctrls flex items-center gap-1 flex-shrink-0">
+                                    <button type="button" class="brief-item-act-btn brief-act-later-inline${((st.link && window._readLaterLinks) ? window._readLaterLinks.has(st.link) : !!st.readLater) ? ' is-on' : ''}" onclick="event.stopPropagation(); window.toggleStoryReadLaterInline('${saId}', this)" title="${((st.link && window._readLaterLinks) ? window._readLaterLinks.has(st.link) : !!st.readLater) ? 'Remove from Read Later' : 'Read Later'}" aria-label="${((st.link && window._readLaterLinks) ? window._readLaterLinks.has(st.link) : !!st.readLater) ? 'Remove from Read Later' : 'Read Later'}">
+                                        <svg class="w-3.5 h-3.5"><use href="#${((st.link && window._readLaterLinks) ? window._readLaterLinks.has(st.link) : !!st.readLater) ? 'icon-bookmark-filled' : 'icon-bookmark'}"/></svg>
+                                    </button>
                                     <button type="button" class="brief-item-act-btn brief-act-read-inline" onclick="event.stopPropagation(); window.toggleStoryReadInline('${saId}', this)" title="${(st.link ? window.isLinkRead(st.link) : !st.unread) ? 'Mark Unread' : 'Mark Read'}" aria-label="${(st.link ? window.isLinkRead(st.link) : !st.unread) ? 'Mark Unread' : 'Mark Read'}">
                                         <svg class="w-3.5 h-3.5"><use href="#icon-check"/></svg>
                                     </button>
@@ -21814,7 +21824,7 @@
             const art = (typeof window.briefStoryArticle === 'function' ? window.briefStoryArticle(saId) : null)
                 || (window.articles || []).find(a => a.id === saId);
             const readBtn = card.querySelector('.brief-act-read-inline') || card.querySelector('.brief-act-read');
-            const laterBtn = card.querySelector('.brief-act-later');
+            const laterBtn = card.querySelector('.brief-act-later-inline') || card.querySelector('.brief-act-later');
             const btn = sel => card.querySelector('.brief-story-actions ' + sel);
             const save = btn('.brief-save-btn') || card.querySelector('.brief-save-btn');
             const share = btn('.brief-act-share') || card.querySelector('.brief-act-share');
@@ -21870,6 +21880,14 @@
                 window.setActBtn(bar?.querySelector('.brief-act-read'), isUnread,
                     isUnread ? 'icon-dot-filled' : 'icon-dot-hollow', isUnread ? 'Mark Read' : 'Mark Unread');
                 window.setActBtn(bar?.querySelector('.brief-act-later'), isLater, laterIcon, laterLabel);
+                window.setActBtn(card.querySelector('.brief-act-later-inline'), isLater, laterIcon, laterLabel);
+            });
+            document.querySelectorAll('#article-list [data-id] .brief-act-later-inline').forEach(btn => {
+                const id = btn.closest('[data-id]')?.getAttribute('data-id');
+                const art = id && (byId.get(id) || findArticleAnywhere(id));
+                if (!art) return;
+                const isLater = (art.link && window._readLaterLinks) ? window._readLaterLinks.has(art.link) : !!art.readLater;
+                window.setActBtn(btn, isLater, isLater ? 'icon-bookmark-filled' : 'icon-bookmark', isLater ? 'Remove from Read Later' : 'Read Later');
             });
             window.updateBriefStorySaveButtons?.();
         };
@@ -21975,6 +21993,7 @@
             toggleReadLater(art);
             saveReadLaterState();
             refreshUI();
+            if (window.currentSmartFeed === 'read-later' && window._todayInColumn) window.renderPersonalHubColumn?.('read-later');
             window.showToast?.(art.readLater ? 'Added to Read Later' : 'Removed from Read Later');
             window.updateBriefStoryActionButtons?.();
             updateActionButton();
@@ -23453,19 +23472,21 @@
             const laterLabel = isLater ? 'Remove from Read Later' : 'Read Later';
             const savedLabel = (window.savedBucket && article?.link && window.savedBucket.has(article.link)) ? 'Unsave' : 'Save';
             const sid = escJs(id);
-            // A list card shows Mark Read on its source line; the menu leaves it out there.
+            // Only show Read Later / Mark Read in the menu when not already exposed on the card row
+            // (always show Mark Unread for already-read stories so History/Saved stay discoverable).
             const card = document.querySelector(`#article-list [data-id="${CSS.escape(id)}"]`);
-            const onCard = !!card?.querySelector('.list-card-ctrls .brief-act-read-inline')?.getClientRects().length;
+            const onCardRead = !!card?.querySelector('.list-card-ctrls .brief-act-read-inline')?.getClientRects().length;
+            const onCardLater = !!card?.querySelector('.list-card-ctrls .brief-act-later-inline')?.getClientRects().length;
             const divider = `<div class="my-1 border-t border-gray-200 dark:border-gray-700"></div>`;
             // Order follows real usage frequency: Mark Above Read (most used) sits
             // at the finger, then Read Later, then Save. Lower-frequency toggles
             // (Mark Read/Unread, Mark Below Read) drop below a divider.
             let items = '';
             if (idx > 0) items += `<button onclick="markAboveRead()" class="${btnClass}">Mark Above Read</button>`;
-            items += `<button onclick="toggleArticleReadLater('${sid}')" class="${btnClass}">${laterLabel}</button>`;
+            if (!onCardLater) items += `<button onclick="toggleArticleReadLater('${sid}')" class="${btnClass}">${laterLabel}</button>`;
             items += `<button onclick="toggleArticleSaved('${sid}')" class="${btnClass}">${savedLabel}</button>`;
             items += divider;
-            if (!onCard || !isUnread) items += `<button onclick="toggleArticleUnread('${sid}')" class="${btnClass}">${readLabel}</button>`;
+            if (!onCardRead || !isUnread) items += `<button onclick="toggleArticleUnread('${sid}')" class="${btnClass}">${readLabel}</button>`;
             if (idx < total - 1) items += `<button onclick="markBelowRead()" class="${btnClass}">Mark Below Read</button>`;
             items += `<button onclick="hideContextMenu(); markAllRead({ olderThanDays: 1 })" class="${btnClass}">Older than 1 day</button>`;
             items += `<button onclick="hideContextMenu(); markAllRead({ olderThanDays: 3 })" class="${btnClass}">Older than 3 days</button>`;
@@ -25379,7 +25400,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 721;
+        window.APP_BUILD = 722;
 
         (async function initApp() {
             try {
