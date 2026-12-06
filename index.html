@@ -16253,8 +16253,14 @@
 
             window.syncBriefCards?.();
             if (!article.isBrief) {
-                window.articles.forEach(a => { if (a.id === id || a.id === hostId) a.unread = false; });
-                window._readLinks.add(article.link);
+                article.unread = false;
+                window.articles.forEach(a => {
+                    if (a && (a.id === id || a.id === hostId || (article.link && a.link === article.link))) a.unread = false;
+                });
+                if (article.link) {
+                    window._unreadToggledLinks.delete(article.link);
+                    window._readLinks.add(article.link);
+                }
                 archiveReadArticle(article, { opened: true });
                 if (hostId !== id) {
                     const hostArt = window.articles.find(a => a.id === hostId);
@@ -17338,14 +17344,30 @@
         }
 
         // The feed's own lead image (media:content / thumbnail / enclosure -> article.image), which many
-        // feeds send instead of an <img> in the body. Only when the body has no media of its own. Done at
-        // display time, never cached into the body, so it re-evaluates after extraction.
+        // feeds send instead of an <img> in the body. Inserted whenever the body doesn't already include
+        // this photo or open with its own lead photo (never blocked by a <video> or a later body photo).
         function ensureLeadImage(bodyEl, article) {
             if (!bodyEl || !article) return;
             const src = article.image || '';
             if (!/^https?:\/\//i.test(src)) return;                       // no data:/javascript:
-            if (bodyEl.querySelector('img:not([data-broken]), video, picture, figure.lead-image, figure.article-inline-image')) return;  // body has its own media
             if (bodyEl.querySelector('figure.lead-image')) return;          // already inserted
+            const normImgKey = u => {
+                try {
+                    const p = new URL(u, location.href).pathname.split('/').pop() || '';
+                    return p.toLowerCase().replace(/[-_]\d+x\d+(?=\.)/, '');
+                } catch { return ''; }
+            };
+            const wantKey = normImgKey(src);
+            const imgs = Array.from(bodyEl.querySelectorAll('img:not([data-broken])'));
+            // Skip if the exact image (or same filename) is already in the article body
+            if (imgs.some(im => {
+                const s = im.getAttribute('src') || '';
+                return s === src || (wantKey && wantKey.length > 6 && normImgKey(s) === wantKey);
+            })) return;
+            // Skip if the article already leads with a photo before the first real paragraph
+            const firstProseP = Array.from(bodyEl.querySelectorAll('p')).find(p => (p.textContent || '').trim().length > 40);
+            const hasTopPhoto = imgs.some(im => !firstProseP || !!(im.compareDocumentPosition(firstProseP) & Node.DOCUMENT_POSITION_FOLLOWING));
+            if (hasTopPhoto) return;
             const fig = document.createElement('figure');
             fig.className = 'lead-image';
             const img = document.createElement('img');
@@ -17542,11 +17564,13 @@
         }
         function hideContextMenu() { document.getElementById('article-context-menu').classList.add('hidden'); }
         function toggleUnread(article) {
-            article.unread = !article.unread;
             if (article.isBrief) {
+                article.unread = !article.unread;
                 updateBadges();
                 return;
             }
+            const wasUnread = article.link ? !window.isLinkRead(article.link) : !!article.unread;
+            article.unread = !wasUnread;
             applyReadState(article);
             syncStoryCopies(article.id, article.unread);
         }
@@ -17635,6 +17659,14 @@
                     };
                     window.articles.push(liveCopy);
                     try { window.appDB?.put('articles', liveCopy); } catch (e) { }
+                }
+            }
+            if (article.unread) {
+                // Ensure a newly-unread story (e.g. from History, Search, or Saved) appears immediately in Today.
+                if (window.todayOnScreen?.() === 'column') {
+                    window.renderTodayColumn?.();
+                } else if (window._todayBrief) {
+                    window._todayBrief = window.buildTodayBrief();
                 }
             }
         }
@@ -25128,6 +25160,7 @@
                         feedUrl: r.feedUrl,
                         excerpt: r.excerpt,
                         body: r.body || '',
+                        image: r.image || '',
                         author: r.author || '',
                         timestamp: r.timestamp,
                         readAt: r.readAt,
@@ -25454,7 +25487,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 731;
+        window.APP_BUILD = 732;
 
         (async function initApp() {
             try {
