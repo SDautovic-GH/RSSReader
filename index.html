@@ -23579,13 +23579,18 @@
         // Look across all article sources (live articles, History, Search archive, live Saved/Read Later buckets).
         function findArticleAnywhere(id) {
             if (!id) return null;
-            const match = a => a && (a.id === id || a.link === id);
-            return (window.articles || []).find(match)
+            const bare = String(id).replace(/^(?:ra|sv|rl):/, '');
+            const match = a => a && (a.id === id || a.link === id || (bare && a.link === bare));
+            const found = (window.articles || []).find(match)
                 || (Array.isArray(window._recentlyReadArticles) && window._recentlyReadArticles.find(match))
-                || (Array.isArray(window._readArchiveCache) && window._readArchiveCache.find(match))
                 || (window.savedBucket ? getSavedArticles().find(match) : null)
-                || (window.readLaterBucket ? getReadLaterArticles().find(match) : null)
-                || null;
+                || (window.readLaterBucket ? getReadLaterArticles().find(match) : null);
+            if (found) return found;
+            const archived = Array.isArray(window._readArchiveCache) && window._readArchiveCache.find(match);
+            if (archived) {
+                return archived.id ? archived : { id: 'ra:' + archived.link, unread: false, ...archived };
+            }
+            return null;
         }
 
         window.toggleArticleUnread = (id) => {
@@ -25197,8 +25202,12 @@
             title.textContent = a.title || '(untitled)';
             btn.append(meta, title);
             btn.addEventListener('click', () => {
-                if (isMobile()) closeSearchSheet();
-                selectArticle(a.id);
+                closeSearchSheet();
+                if (window._todayInColumn && typeof window.openArticleInReader === 'function') {
+                    window.openArticleInReader(a.id);
+                } else {
+                    selectArticle(a.id);
+                }
             });
             return btn;
         }
@@ -25445,7 +25454,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 730;
+        window.APP_BUILD = 731;
 
         (async function initApp() {
             try {
