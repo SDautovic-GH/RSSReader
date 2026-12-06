@@ -84,6 +84,59 @@ function storyIdFromLink(link) {
     return crypto.createHash('sha256').update(String(link)).digest('hex').slice(0, 24);
 }
 
+const PRE_READABILITY_CHROME_SELECTORS = [
+    // Ads & placements
+    'ins.adsbygoogle', '[data-ad-client]', '[data-ad-slot]', '[class*="adsbygoogle" i]',
+    '[class*="MobileAdhesion" i]', '[class*="adhesion" i]', '[data-module="mps-slot"]',
+    '[class*="ad-slot" i]', '[class*="ad-container" i]', '[class*="advertisement" i]',
+    '[class*="sponsor-wrap" i]', '[id*="ad-slot" i]', '[id*="advertisement" i]',
+    // Promos, Google Preferred Source, subscribe & newsletter CTAs
+    '[class*="googlePreferredSource" i]', '[class*="google-news" i]', '[class*="googleNews" i]',
+    '[id*="google-news" i]', '[data-module="GooglePreferredSource"]',
+    '[class*="app-promo" i]', '[class*="app-banner" i]', '[class*="smart-banner" i]',
+    '[class*="newsletter-signup" i]', '[class*="email-signup" i]', '[class*="newsletter-promo" i]',
+    '[class*="newsletter-box" i]', '[class*="newsletter-cta" i]', '[class*="newsletter-form" i]',
+    '[class*="subscribe-box" i]', '[class*="subscribe-card" i]',
+    '[class*="subscription-widget" i]', '[class*="subscribe-widget" i]',
+    // Recirculation, related links, breadcrumbs & comments
+    '[class*="inline-recirc" i]', '[class*="article-recirc" i]', '[class*="related-content" i]',
+    '[class*="related-stories" i]', '[class*="trending-articles" i]', '[class*="more-stories" i]',
+    '[data-module*="Recirc" i]', '[class*="breadcrumb" i]', '.comments', '#comments',
+    // Share bars & non-prose scoreboards (never targets Gamestrip__ContentOffset)
+    '.HighlightShare-hidden', '[class*="HighlightShare" i]', '[class*="social-share" i]',
+    '[class*="share-tools" i]', '[class*="share-bar" i]', '[class*="share-buttons" i]',
+    '[class*="article-sharing" i]', '[class*="article-share" i]', '[class*="shareBox" i]',
+    '.Share', '[class*="Share__"]', '[class*="Gamestrip__StickyContainer"]',
+    // Redundant in-body metadata bars that duplicate Reader's header
+    '.news_info', '.news_gallery', '.dcfp', 'ul.info',
+    '.post-meta', '.entry-meta', '.article-meta', '.story-meta',
+    '.post-info', '.entry-info',
+].join(', ');
+
+// Conservative pre-Readability cleanup while class/id attributes are still intact.
+// Safety guards ensure we never strip main article containers, long prose, or real photos.
+function preCleanDocument(document) {
+    try {
+        document.querySelectorAll(PRE_READABILITY_CHROME_SELECTORS).forEach((el) => {
+            const tag = (el.tagName || '').toUpperCase();
+            if (tag === 'BODY' || tag === 'MAIN' || tag === 'ARTICLE' || el.getAttribute('role') === 'main') return;
+            const textLen = (el.textContent || '').trim().length;
+            const pCount = el.querySelectorAll('p').length;
+            // Never strip containers holding real article prose
+            if (textLen > 450 || (pCount > 2 && textLen > 200)) return;
+            el.remove();
+        });
+        // Strip empty aspect-ratio image placeholders with no real media inside
+        document.querySelectorAll('[style*="padding-bottom"]').forEach((el) => {
+            const style = el.getAttribute('style') || '';
+            const m = style.match(/padding-bottom\s*:\s*(\d+(?:\.\d+)?)\s*%/i);
+            if (!m || parseFloat(m[1]) < 10) return;
+            if (el.querySelector('img, video, iframe, picture source')) return;
+            el.remove();
+        });
+    } catch {}
+}
+
 async function extractArticleHtml(targetUrl, timeoutMs = 9000) {
     const t0 = Date.now();
     const upstream = await fetch(targetUrl, {
@@ -127,6 +180,7 @@ async function extractArticleHtml(targetUrl, timeoutMs = 9000) {
     } catch {}
 
     absolutizeUrls(document, finalUrl);
+    preCleanDocument(document);
 
     const reader = new Readability(document, { charThreshold: 120 });
     const parsed = reader.parse();
