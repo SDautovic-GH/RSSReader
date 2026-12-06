@@ -11462,7 +11462,7 @@
                 padding: 0 14px !important;
             }
 
-            body.card-style-media #article-body:not(.is-brief-body) img:not(.bsky-quote-avatar):not(.bsky-external-thumb) {
+            body.card-style-media #article-body:not(.is-brief-body) img:not(.bsky-quote-avatar):not(.bsky-external-thumb):not(.article-small-img) {
                 width: calc(100% + 28px) !important;
                 max-width: calc(100% + 28px) !important;
                 margin-left: -14px !important;
@@ -11470,6 +11470,14 @@
                 border-radius: 0 !important;
                 max-height: 520px;
                 object-fit: cover;
+            }
+
+            body.card-style-media #article-body:not(.is-brief-body) img.article-small-img {
+                width: auto !important;
+                max-width: min(100%, 160px) !important;
+                margin-left: 0 !important;
+                margin-right: 0 !important;
+                border-radius: 10px !important;
             }
 
             body.card-style-media #article-body:not(.is-brief-body) figure img,
@@ -16688,6 +16696,42 @@
                 }
             });
 
+            // 4c. Universal duplicate-image, skip-link, and consecutive-duplicate-subhead cleanup
+            // (handles sites like The Verge/Vox that emit separate mobile + desktop hero/subhead pairs).
+            const seenImgKeys = new Set();
+            const imgDedupKey = u => {
+                try {
+                    const p = new URL(u, location.href).pathname.split('/').pop() || '';
+                    return p.toLowerCase().replace(/[-_]\d+x\d+(?=\.)/, '');
+                } catch { return ''; }
+            };
+            body.querySelectorAll('img:not([data-broken])').forEach(img => {
+                const s = (img.getAttribute('src') || '').trim();
+                const key = imgDedupKey(s);
+                if (!key || key.length <= 6) return;
+                if (seenImgKeys.has(key)) {
+                    const wrap = img.closest('picture, figure');
+                    img.remove();
+                    if (wrap && !wrap.querySelector('img:not([data-broken]), video, iframe')) wrap.remove();
+                } else {
+                    seenImgKeys.add(key);
+                }
+            });
+            let prevNormTxt = '';
+            body.querySelectorAll('p, h1, h2, h3, h4, a').forEach(el => {
+                if (!el.isConnected || el.querySelector('img, video, iframe, picture')) return;
+                const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
+                if (/^skip\s+to\s+(?:main\s+)?content$/i.test(txt)) {
+                    el.remove();
+                    return;
+                }
+                if (el.tagName !== 'A' && txt.length >= 20 && txt === prevNormTxt) {
+                    el.remove();
+                    return;
+                }
+                if (el.tagName !== 'A' && txt.length >= 20) prevNormTxt = txt;
+            });
+
             // 5. Clean up empty blocks and loose <br> spacer runs
             stripBlankAndSpacers(body);
         }
@@ -17499,6 +17543,19 @@
                 // image, so the collapse() check below hid it and its wrappers for good (Chrome takes the onload
                 // path, hence images on desktop and none on the phone). It is the article being read anyway.
                 img.loading = 'eager';
+                // Mark small icons / author avatars so mobile full-bleed rules never stretch them edge-to-edge.
+                const declW = parseInt(img.getAttribute('width') || '0', 10);
+                const declH = parseInt(img.getAttribute('height') || '0', 10);
+                const imgHint = `${img.getAttribute('src') || ''} ${img.getAttribute('alt') || ''} ${img.className || ''}`;
+                if ((declW > 0 && declW <= 160) || (declH > 0 && declH <= 160)
+                    || /\b(?:avatar|headshot|author[-_]?photo|byline[-_]?img|profile[-_]?pic)\b/i.test(imgHint)) {
+                    img.classList.add('article-small-img');
+                }
+                const checkSmall = () => {
+                    if (img.naturalWidth > 0 && img.naturalWidth < 260) img.classList.add('article-small-img');
+                };
+                if (img.complete) checkSmall();
+                else img.addEventListener('load', checkSmall, { once: true });
 
                 const collapse = () => {
                     img.setAttribute('data-broken', '1');
@@ -25528,7 +25585,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 737;
+        window.APP_BUILD = 738;
 
         (async function initApp() {
             try {
