@@ -6874,6 +6874,19 @@
             cursor: pointer !important;
         }
 
+        /* Ultra-wide screenshots/tables/charts (>2.15:1) fit inside the 16:9 frame without cropping left/right */
+        .brief-hero.is-wide-img {
+            background: #000;
+        }
+
+        :root:not(.dark) .brief-hero.is-wide-img {
+            background: rgba(0, 0, 0, 0.04);
+        }
+
+        .brief-hero.is-wide-img img {
+            object-fit: contain !important;
+        }
+
         .dark .brief-thumb,
         .dark .brief-hero {
             box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
@@ -21273,6 +21286,10 @@
         window.smoothPicture = function (img) {
             if (typeof isMobile === 'function' && isMobile()) return;
             const box = img.parentElement;
+            if (box?.classList.contains('is-wide-img')) {
+                box.querySelector(':scope > canvas.pic-smooth')?.remove();
+                return;
+            }
             const dpr = window.devicePixelRatio || 1;
             const bw = Math.round((box?.clientWidth || 0) * dpr), bh = Math.round((box?.clientHeight || 0) * dpr);
             if (!bw || !bh || !img.naturalWidth || !img.naturalHeight) return;
@@ -21350,7 +21367,13 @@
                 return;
             }
             window._briefImgVerdict.set(url, img.naturalWidth < 600 ? 'thumb' : 'ok');
-            if (box && box.classList.contains('brief-hero') && img.naturalWidth < 600) briefImgChange(box, 'thumb');
+            if (box && box.classList.contains('brief-hero')) {
+                if (img.naturalWidth < 600) {
+                    briefImgChange(box, 'thumb');
+                } else if (img.naturalHeight > 0 && (img.naturalWidth / img.naturalHeight) > 2.15) {
+                    box.classList.add('is-wide-img');
+                }
+            }
             window.smoothPicture(img);
         };
         window.briefImgFailed = function (img) {
@@ -25629,7 +25652,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 749;
+        window.APP_BUILD = 750;
 
         (async function initApp() {
             try {
