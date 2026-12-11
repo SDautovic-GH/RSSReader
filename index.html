@@ -14423,9 +14423,48 @@
             return articleId;
         };
 
-        window.buildCardThreadHtml = (leadId, leadSource, thread) => {
+        window.buildCardThreadHtml = (leadId, leadSource, thread, leadArt) => {
             if (!thread || !thread.articles || !thread.articles.length) return '';
-            const kids = thread.articles;
+            const lead = leadArt || (window.articles || []).find(x => x && x.id === leadId) || null;
+            const canonUrl = (u) => {
+                if (!u || typeof u !== 'string') return '';
+                try {
+                    const parsed = new URL(u.trim());
+                    parsed.hash = '';
+                    for (const k of Array.from(parsed.searchParams.keys())) {
+                        if (/^(utm_|fbclid|gclid|partner|emc|smid|ref|source|rss|ocid|ncid|cmpid)/i.test(k)) {
+                            parsed.searchParams.delete(k);
+                        }
+                    }
+                    return (parsed.hostname.replace(/^www\./, '') + parsed.pathname.replace(/\/+$/, '') + parsed.search).toLowerCase();
+                } catch (_) {
+                    return u.trim().toLowerCase().replace(/[?#].*$/, '').replace(/\/+$/, '');
+                }
+            };
+            const seenUrls = new Set();
+            const seenSrcTitle = new Set();
+            const leadUrl = canonUrl(lead?.link || lead?.url);
+            if (leadUrl) seenUrls.add(leadUrl);
+            const leadNorm = typeof getArticleNormTitle === 'function' ? getArticleNormTitle(lead) : '';
+            const leadSrcKey = (leadSource || lead?.source || '').trim().toLowerCase();
+            if (leadSrcKey && leadNorm) seenSrcTitle.add(leadSrcKey + '|' + leadNorm);
+
+            // Hide exact same-story duplicates (same canonical URL or same source + title) from the dropdown
+            // while keeping their IDs in threadCopies/coverage so Mark Read still dismisses all copies.
+            const kids = [];
+            for (const c of thread.articles) {
+                if (!c || !c.id || c.id === leadId) continue;
+                const cUrl = canonUrl(c.link || c.url);
+                if (cUrl && seenUrls.has(cUrl)) continue;
+                const cNorm = typeof getArticleNormTitle === 'function' ? getArticleNormTitle(c) : '';
+                const cSrcKey = (c.source || '').trim().toLowerCase();
+                const srcTitleKey = (cSrcKey && cNorm) ? (cSrcKey + '|' + cNorm) : '';
+                if (srcTitleKey && seenSrcTitle.has(srcTitleKey)) continue;
+                if (cUrl) seenUrls.add(cUrl);
+                if (srcTitleKey) seenSrcTitle.add(srcTitleKey);
+                kids.push(c);
+            }
+            if (!kids.length) return '';
             const uniqSources = [];
             const seenSrc = new Set([leadSource]);
             for (const c of kids) {
@@ -15504,7 +15543,7 @@
             ` : '';
 
             const thread = window._timelineThreads?.get(a.id);
-            const threadHtml = window.buildCardThreadHtml ? window.buildCardThreadHtml(a.id, sourceLabel, thread) : '';
+            const threadHtml = window.buildCardThreadHtml ? window.buildCardThreadHtml(a.id, sourceLabel, thread, a) : '';
 
             return `<div data-id="${esc(a.id)}" onclick="selectArticle('${saId}')" oncontextmenu="showArticleContextMenu(event,'${saId}')" class="article-item-card relative cursor-pointer hover:bg-blue-950/30 transition-colors ${selCls}${readDimCls}">
                 ${swipeHintsHtml()}
@@ -21463,7 +21502,7 @@
                     // source line they were squeezed to a few letters).
                     const alsoNames = st.alsoReportedBy || [];
                     const briefThreadHtml = st._threadData && window.buildCardThreadHtml
-                        ? window.buildCardThreadHtml(st.id, st.source, st._threadData)
+                        ? window.buildCardThreadHtml(st.id, st.source, st._threadData, st)
                         : '';
                     const alsoReported = briefThreadHtml || (alsoNames.length
                         ? `<div class="brief-story-also">Also from ${esc(alsoNames.slice(0, 4).join(', '))}${alsoNames.length > 4 ? ` and ${alsoNames.length - 4} more` : ''}</div>`
@@ -25658,7 +25697,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 759;
+        window.APP_BUILD = 760;
 
         (async function initApp() {
             try {
