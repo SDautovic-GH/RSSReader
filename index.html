@@ -21330,9 +21330,12 @@
         window.showNewTodayIfBlank = function () {
             const where = todayOnScreen();
             if (!where || window._rebuildingBlankToday) return false;
-            if (!(window._todayNewCount > 0) && !hasTodayEligibleUnread()) return false;
             const root = document.getElementById(where === 'column' ? 'today-column' : 'article-body');
-            const unread = Array.from(root?.querySelectorAll('.brief-story-card[data-sa-id]') || [])
+            // Skip while the Today container is hidden (e.g. desktop full-page Reader view), where every
+            // card has getClientRects().length === 0 and would falsely trigger a full rebuild.
+            if (!root || !root.getClientRects().length) return false;
+            if (!(window._todayNewCount > 0) && !hasTodayEligibleUnread()) return false;
+            const unread = Array.from(root.querySelectorAll('.brief-story-card[data-sa-id]'))
                 .some(c => c.getClientRects().length && !c.classList.contains('brief-card-read'));
             if (unread) return false;
             window._rebuildingBlankToday = true;
@@ -25790,7 +25793,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 764;
+        window.APP_BUILD = 765;
 
         (async function initApp() {
             try {
