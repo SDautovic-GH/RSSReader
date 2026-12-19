@@ -12,8 +12,9 @@ Always consult the project documentation before modifying any code:
 | Document | Purpose |
 | :--- | :--- |
 | **[Documentation/Today-PRD-v3.0.md](Documentation/Today-PRD-v3.0.md)** | Product Requirements Document: feature catalog, workstation mode classes, pane matrix, and non-negotiable guardrails (Section 5). |
+| **[Documentation/Tasks.md](Documentation/Tasks.md)** | Rolling task registry: open follow-ups, blockers, and major completed milestones (maintained automatically by agents). |
 | **[Documentation/Today-UserGuide.md](Documentation/Today-UserGuide.md)** | Comprehensive user manual, view switcher behavior, keyboard triage reference, and gestures. |
-| **[Documentation/Blaze-Backend-Architecture-Plan.md](Documentation/Blaze-Backend-Architecture-Plan.md)** | Firebase Blaze backend architecture (`extractArticle`, `pollFeeds`, 7d/90d Firestore TTL), cost guardrails, and Phase 4 open tasks. |
+| **[Documentation/Blaze-Backend-Architecture-Plan.md](Documentation/Blaze-Backend-Architecture-Plan.md)** | Firebase Blaze backend architecture (`extractArticle`, `pollFeeds`, 7d/90d Firestore TTL) and cost guardrails. |
 | **[Documentation/Dark-Theme-Colors-Proposal.md](Documentation/Dark-Theme-Colors-Proposal.md)** | Preferred unified neutral `#0a0a0a` desktop dark canvas (`#191919` opaque header divider, `#000000` mobile OLED) and `#5d8cd7` story link contrast decision. |
 | **[Documentation/Newsletter-Bridge-and-Multiuser.md](Documentation/Newsletter-Bridge-and-Multiuser.md)** | Cloudflare Email Routing + `today-newsletter-bridge` Worker + KV newsletter-to-RSS bridge and multi-tenant isolation. |
 | **[Documentation/Redesign-Plan-Two-Pane.md](Documentation/Redesign-Plan-Two-Pane.md)** | Architectural plan, build log, and design decisions for the 2-Pane workstation layout. |
@@ -39,6 +40,7 @@ Always consult the project documentation before modifying any code:
 | **Build Versioning on Production Push** | Any deployable update to `index.html` must increment `window.APP_BUILD` and match `const CACHE_NAME = 'rss-reader-v<N>'` in `sw.js` (automated via `node scripts/check-rss.mjs --bump --smoke`). |
 | **Universal-First Reader Pipeline** | All Reader cleanup and media handling must apply universally across all feeds (zero domain-gated hacks) and stay in sync across both `firebase-functions/index.js` (`preCleanDocument`, before Readability strips `class` attributes) and `index.html` (`tidyArticle` / `initBodyImages`, including classless Readability fallbacks). |
 | **Read/Unread Persistence Invariant** | Any read/unread state change must update all four stores in lockstep: `window._readLinks` + `window._unreadToggledLinks` (`localStorage`), `window._readHashes` (`IndexedDB`), Firestore `state/readState.readHashes` (`arrayUnion` / `arrayRemove`), and `readArchive` (History). |
+| **Task Registry Maintenance** | Keep [Documentation/Tasks.md](Documentation/Tasks.md) updated automatically whenever open tasks/blockers are added or resolved, or when a major milestone ships (new features, architecture/backend changes, multi-build redesigns). Keep open tasks in `Tasks.md` rather than scattering them across other docs, and skip logging minor one-off UI/CSS tweaks. |
 
 ---
 

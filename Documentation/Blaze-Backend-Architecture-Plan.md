@@ -7,7 +7,7 @@
 | **Target Platform** | Firebase Blaze (Cloud Firestore + Cloud Functions v2 in `firebase-functions/` + Cloud Scheduler + Firestore TTL) |
 | **Current Build** | Build 635 (`1ae5917` / functions `bafd845`) |
 | **Date** | 2026-11-27 |
-| **Status** | Phases 0–3 live in production; Phase 4 optional open tasks remain |
+| **Status** | Phases 0–3 live in production; Phase 4 follow-ups tracked in [Tasks.md](Tasks.md) |
 
 ---
 
@@ -194,11 +194,8 @@ Modeled at the **high end** of actual habits: **400 stories/day** (including soc
 - Merge remote history into IndexedDB `recently-read` so History stays consistent across iPhone and desktop.
 - **Verification:** Open a story on iPhone, confirm it appears in desktop History within seconds, and verify `expireAt` is set to +90 days.
 
-### Phase 4 — Open Tasks (Optional, After 1–2 Weeks of Soaking)
-- [ ] **Billing sanity check:** Confirm spend at https://console.firebase.google.com/project/rss-reader-fyi/usage/details stays at ~\$0.00/mo under 15-minute `pollFeeds` + `304` `ETag`/`If-Modified-Since` caching.
-- [ ] **Optional backups / PITR:** Decide whether to enable scheduled Firestore backups or Point-in-Time Recovery (~\$0.05–\$0.15/mo for `feeds`, `saved`, and `readLater`).
-- [ ] **Retire `allorigins.win` fallback:** Remove `allorigins.win` once `extractArticle` and `pollFeeds` prove stable over 2+ weeks.
-- [ ] **Update `Today-PRD-v3.0.md`:** Record the Blaze backend topology and preferred unified neutral `#141414` dark theme when ready.
+### Phase 4 — Post-Soak Follow-Ups
+- Tracked in [Tasks.md](Tasks.md).
 
 ### Deployed Implementation Notes (Phases 0–3)
 - **Cloudflare Pages compatibility:** Functions live in `firebase-functions/` (not root `functions/`, which Cloudflare Pages compiles as Pages Functions and fails deploys).
