@@ -13143,6 +13143,12 @@
                 .replace(/"/g, '&quot;')
                 .replace(/'/g, '&#39;');
         };
+
+        if (window.DOMPurify?.addHook) {
+            DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+                if (node.tagName === 'IMG') node.setAttribute('referrerpolicy', 'no-referrer');
+            });
+        }
         // Escape for JS string literals in HTML attributes
         window.escJs = (str) => {
             if (str === null || str === undefined) return '';
@@ -14646,13 +14652,13 @@
                 const thumb = bskyEsc(img.thumb || img.fullsize);
                 const full = bskyEsc(img.fullsize || img.thumb);
                 const fullAttr = full !== thumb ? ` data-fullsize="${full}"` : '';
-                return `<img src="${thumb}"${fullAttr} alt="${bskyEsc(img.alt || '')}" loading="lazy" class="bsky-post-image">`;
+                return `<img src="${thumb}"${fullAttr} alt="${bskyEsc(img.alt || '')}" loading="lazy" referrerpolicy="no-referrer" class="bsky-post-image">`;
             }).join('')}</div>`;
         }
 
         function renderBskyExternalCard(ext) {
             if (!ext?.uri) return '';
-            const thumb = ext.thumb ? `<img src="${bskyEsc(ext.thumb)}" class="bsky-external-thumb" loading="lazy" alt="">` : '';
+            const thumb = ext.thumb ? `<img src="${bskyEsc(ext.thumb)}" class="bsky-external-thumb" loading="lazy" referrerpolicy="no-referrer" alt="">` : '';
             const host = (() => { try { return new URL(ext.uri).hostname; } catch (e) { return ''; } })();
             const title = ext.title ? `<div class="bsky-external-title">${bskyEsc(ext.title)}</div>` : '';
             const desc = ext.description ? `<div class="bsky-external-desc">${bskyEsc(ext.description)}</div>` : '';
@@ -14668,7 +14674,7 @@
             const author = record.author || {};
             const value = record.value || {};
             const embeds = record.embeds || [];
-            const avatarHtml = author.avatar ? `<img src="${bskyEsc(author.avatar)}" class="bsky-quote-avatar" loading="lazy" alt="">` : '';
+            const avatarHtml = author.avatar ? `<img src="${bskyEsc(author.avatar)}" class="bsky-quote-avatar" loading="lazy" referrerpolicy="no-referrer" alt="">` : '';
             const handle = author.handle || '';
             const displayName = author.displayName || handle;
             const rkey = record.uri?.split('/').pop();
@@ -14690,7 +14696,7 @@
             const author = parent.author || {};
             const record = parent.record || parent.value || {};
             const embeds = parent.embeds || (parent.embed ? [parent.embed] : []);
-            const avatarHtml = author.avatar ? `<img src="${bskyEsc(author.avatar)}" class="bsky-quote-avatar" loading="lazy" alt="">` : '';
+            const avatarHtml = author.avatar ? `<img src="${bskyEsc(author.avatar)}" class="bsky-quote-avatar" loading="lazy" referrerpolicy="no-referrer" alt="">` : '';
             const handle = author.handle || '';
             const displayName = author.displayName || handle;
             const rkey = parent.uri?.split('/').pop();
@@ -14855,7 +14861,7 @@
                 const isRepost = reason?.$type === 'app.bsky.feed.defs#reasonRepost';
                 const titleText = text.trim() || (isRepost ? '[Repost]' : '[Post]');
                 const title = titleText.length > 120 ? titleText.substring(0, 119) + '…' : titleText;
-                const body = DOMPurify.sanitize(buildBlueskyPostHtml(feedItem), { ADD_ATTR: ['loading', 'target', 'rel', 'data-fullsize', 'data-follow-bsky-handle', 'data-follow-bsky-name'] });
+                const body = DOMPurify.sanitize(buildBlueskyPostHtml(feedItem), { ADD_ATTR: ['loading', 'referrerpolicy', 'fetchpriority', 'target', 'rel', 'data-fullsize', 'data-follow-bsky-handle', 'data-follow-bsky-name'] });
                 const image = (() => {
                     const emb = post.embed;
                     const imgs = emb?.$type === 'app.bsky.embed.images#view' ? emb.images :
@@ -15208,7 +15214,8 @@
 
         function _buildFragment(articles) {
             const tempDiv = document.createElement('div');
-            tempDiv.innerHTML = articles.map(a => buildArticleCard(a)).join('');
+            const cardOpts = { leadHeroes: 0 };
+            tempDiv.innerHTML = articles.map(a => buildArticleCard(a, cardOpts)).join('');
             const frag = document.createDocumentFragment();
             while (tempDiv.firstChild) frag.appendChild(tempDiv.firstChild);
             return frag;
@@ -15575,7 +15582,7 @@
             return `<span class="source-favicon ${slug}${invert} inline-block rounded-sm flex-shrink-0" style="display:inline-block;background-image:url('${fav}');background-size:contain;background-repeat:no-repeat;background-position:center;"></span>`;
         }
 
-        function buildArticleCard(a) {
+        function buildArticleCard(a, opts) {
             if (a.link) window._shownCardLinks.add(a.link);   // shown as a card
             const selected = window.currentArticle?.id === a.id;
             const selCls = selected ? 'is-active-card' : '';
@@ -15611,10 +15618,12 @@
             const img = a.image && !/avatar|\/tracking\/|rss-pixel|\/pixel\.(png|gif|jpg|webp)|feedburner\.com\/~r\/|doubleclick\.net/i.test(a.image) ? window.pictureUrl(a.image, picMode === 'small' ? 400 : 1200) : '';
             const verdict = img ? window._briefImgVerdict?.get(img) : null;
             const isHero = !!img && verdict !== 'bad' && verdict !== 'thumb' && picMode === 'large';
+            const isLeadHero = isHero && opts && opts.leadHeroes < 2;
+            if (isLeadHero) opts.leadHeroes++;
             const thumbHtml = (img && verdict !== 'bad' && !isHero)
-                ? `<div class="brief-thumb list-thumb"${verdict !== 'thumb' ? ' data-hero="1"' : ''}><img src="${esc(img)}" alt="" loading="lazy" decoding="async" onload="window.briefImgLoaded(this)" onerror="window.briefImgFailed(this)"></div>` : '';
+                ? `<div class="brief-thumb list-thumb"${verdict !== 'thumb' ? ' data-hero="1"' : ''}><img src="${esc(img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="window.briefImgLoaded(this)" onerror="window.briefImgFailed(this)"></div>` : '';
             const heroHtml = isHero
-                ? `<div class="brief-hero list-hero"><img src="${esc(img)}" alt="" loading="lazy" decoding="async" onload="window.briefImgLoaded(this)" onerror="window.briefImgFailed(this)"><span class="brief-ambient" aria-hidden="true"><img class="brief-ambient-img" src="${esc(img)}" alt="" loading="lazy" decoding="async" onerror="this.parentElement.remove()"></span></div>` : '';
+                ? `<div class="brief-hero list-hero"><img src="${esc(img)}" alt="" ${isLeadHero ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"'} decoding="async" referrerpolicy="no-referrer" onload="window.briefImgLoaded(this)" onerror="window.briefImgFailed(this)"><span class="brief-ambient" aria-hidden="true"><img class="brief-ambient-img" src="${esc(img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentElement.remove()"></span></div>` : '';
 
             let parentData = a.socialParent || null;
             if (parentData) {
@@ -15632,7 +15641,7 @@
             const parentCardHtml = parentData ? `
                 <div class="brief-social-parent" onclick="event.stopPropagation(); selectArticle('${saId}')">
                     <div class="brief-social-parent-header">
-                        ${parentData.authorAvatar ? `<img src="${esc(parentData.authorAvatar)}" class="brief-social-parent-avatar" loading="lazy" alt="">` : ''}
+                        ${parentData.authorAvatar ? `<img src="${esc(parentData.authorAvatar)}" class="brief-social-parent-avatar" loading="lazy" referrerpolicy="no-referrer" alt="">` : ''}
                         <span class="brief-social-parent-name">${esc(parentData.authorName || parentData.authorHandle)}</span>
                         ${parentData.authorHandle ? `<span class="brief-social-parent-handle">@${esc(parentData.authorHandle)}</span>` : ''}
                         <span class="brief-social-parent-label">${esc(parentData.label || 'Replying to')}</span>
@@ -16625,7 +16634,7 @@
                 }
             } else {
                 bodyEl.classList.remove('is-brief-body');
-                bodyEl.innerHTML = DOMPurify.sanitize(linkify(article.body), { ADD_TAGS: ['iframe', 'video', 'audio', 'source'], ADD_ATTR: ['loading', 'target', 'rel', 'data-fullsize', 'data-follow-bsky-handle', 'data-follow-bsky-name', 'srcset', 'sizes', 'src', 'allowfullscreen', 'frameborder', 'allow', 'controls', 'autoplay', 'muted', 'loop', 'playsinline', 'poster', 'type', 'preload'] });
+                bodyEl.innerHTML = DOMPurify.sanitize(linkify(article.body), { ADD_TAGS: ['iframe', 'video', 'audio', 'source'], ADD_ATTR: ['loading', 'referrerpolicy', 'fetchpriority', 'target', 'rel', 'data-fullsize', 'data-follow-bsky-handle', 'data-follow-bsky-name', 'srcset', 'sizes', 'src', 'allowfullscreen', 'frameborder', 'allow', 'controls', 'autoplay', 'muted', 'loop', 'playsinline', 'poster', 'type', 'preload'] });
                 window.syncBskyFollowButtons?.(bodyEl, article);
                 stripPageChrome(bodyEl);
                 stripJsonBlobs(bodyEl);
@@ -16976,12 +16985,12 @@
                                 if (bodyEl) {
                                     const extractedHtml = DOMPurify.sanitize(fixLazyImages(data.content), {
                                         ADD_TAGS: ['iframe', 'video', 'audio', 'source'],
-                                        ADD_ATTR: ['loading', 'data-fullsize', 'srcset', 'sizes', 'src', 'allowfullscreen', 'frameborder', 'allow', 'controls', 'autoplay', 'muted', 'loop', 'playsinline', 'poster', 'type'],
+                                        ADD_ATTR: ['loading', 'referrerpolicy', 'fetchpriority', 'data-fullsize', 'srcset', 'sizes', 'src', 'allowfullscreen', 'frameborder', 'allow', 'controls', 'autoplay', 'muted', 'loop', 'playsinline', 'poster', 'type'],
                                     });
                                     const ogLead = (data.ogImage
                                         && !/<(?:img|picture|video|audio)[\s>]/i.test(extractedHtml)
                                         && !/^https?:\/\//i.test(article.image || ''))
-                                        ? '<figure class="lead-image"><img src="' + esc(data.ogImage) + '" alt="" loading="eager"></figure>'
+                                        ? '<figure class="lead-image"><img src="' + esc(data.ogImage) + '" alt="" loading="eager" fetchpriority="high" referrerpolicy="no-referrer"></figure>'
                                         : '';
                                     bodyEl.innerHTML = ogLead + extractedHtml;
                                     stripPageChrome(bodyEl);
@@ -17236,17 +17245,17 @@
                             // The harvested gallery photos go ahead of the text, built from esc()'d values and checked
                             // http(s) URLs, inside `sanitized` so the cached body keeps them.
                             const galleryHtml = galleryFigures.map(g =>
-                                '<figure><img src="' + esc(g.src) + '" alt="' + esc(g.caption) + '">'
+                                '<figure><img src="' + esc(g.src) + '" alt="' + esc(g.caption) + '" referrerpolicy="no-referrer">'
                                 + (g.caption ? '<figcaption>' + esc(g.caption) + '</figcaption>' : '')
                                 + '</figure>').join('');
-                            const extractedHtml = galleryHtml + DOMPurify.sanitize(fixLazyImages(content.innerHTML), { ADD_TAGS: ['iframe', 'video', 'audio', 'source'], ADD_ATTR: ['loading', 'data-fullsize', 'srcset', 'sizes', 'src', 'allowfullscreen', 'frameborder', 'allow', 'controls', 'autoplay', 'muted', 'loop', 'playsinline', 'poster', 'type'] });
+                            const extractedHtml = galleryHtml + DOMPurify.sanitize(fixLazyImages(content.innerHTML), { ADD_TAGS: ['iframe', 'video', 'audio', 'source'], ADD_ATTR: ['loading', 'referrerpolicy', 'fetchpriority', 'data-fullsize', 'srcset', 'sizes', 'src', 'allowfullscreen', 'frameborder', 'allow', 'controls', 'autoplay', 'muted', 'loop', 'playsinline', 'poster', 'type'] });
                             // og:image backstop, apply: only when the extracted markup has no media and the feed gave no
                             // article.image (ensureLeadImage renders that). Inside `sanitized`, so the cached body keeps it.
                             const ogLead = (ogImage
                                 && !/<(?:img|picture|video|audio)[\s>]/i.test(extractedHtml)
                                 && !content.querySelector('figure.article-inline-image')
                                 && !/^https?:\/\//i.test(article.image || ''))
-                                ? '<figure class="lead-image"><img src="' + esc(ogImage) + '" alt="" loading="eager"></figure>'
+                                ? '<figure class="lead-image"><img src="' + esc(ogImage) + '" alt="" loading="eager" fetchpriority="high" referrerpolicy="no-referrer"></figure>'
                                 : '';
                             const sanitized = ogLead + extractedHtml;
                             bodyEl.innerHTML = sanitized;
@@ -17629,6 +17638,8 @@
             const fig = document.createElement('figure');
             fig.className = 'lead-image';
             const img = document.createElement('img');
+            img.referrerPolicy = 'no-referrer';
+            img.fetchPriority = 'high';
             img.src = src;
             img.alt = '';
             img.loading = 'eager';
@@ -17700,6 +17711,8 @@
 
         function initBodyImages(bodyEl, article) {
             bodyEl.querySelectorAll('img').forEach(img => {
+                // Avoid publisher hotlink blocks before any lazy src/srcset promotion triggers a fetch.
+                img.referrerPolicy = 'no-referrer';
                 // 1. Adopt a lazy-loader URL when src is absent or a placeholder (img.src = img.dataset.src
                 //    set src="undefined" when there was no data-src, then a 404 and a collapse).
                 if (isPlaceholderSrc(img.getAttribute('src'))) {
@@ -21582,6 +21595,7 @@
 
         function renderBriefSectionsHtml(categorySections, opts = {}) {
             let html = '';
+            let leadHeroCount = 0;
             categorySections.forEach(cs => {
                 html += `
                     <div id="brief-cat-${cs.slug}" class="brief-cat-section mb-5 scroll-mt-20"${cs.noMarkRead ? ' data-no-mark-read="1"' : ''}>
@@ -21628,9 +21642,11 @@
                     const imgUrl = verdict === 'bad' ? '' : picUrl;   // known bad: no box
                     // Large (16:9, above the source line) unless known to be under 600px wide.
                     const isHero = !!imgUrl && verdict !== 'thumb' && !document.body.classList.contains('today-pictures-small');
+                    const isLeadHero = isHero && leadHeroCount < 2;
+                    if (isLeadHero) leadHeroCount++;
                     const heroAttr = imgUrl && !isHero && verdict !== 'thumb' ? ' data-hero="1"' : '';
                     const mediaHtml = imgUrl
-                        ? `<div class="${isHero ? 'brief-hero' : 'brief-thumb'}"${heroAttr} onclick="window.openArticleInReader('${saId}')"><img src="${esc(imgUrl)}" alt="" loading="lazy" decoding="async" onload="window.briefImgLoaded(this)" onerror="window.briefImgFailed(this)">${isHero ? `<span class="brief-ambient" aria-hidden="true"><img class="brief-ambient-img" src="${esc(imgUrl)}" alt="" loading="lazy" decoding="async" onerror="this.parentElement.remove()"></span>` : ''}</div>`
+                        ? `<div class="${isHero ? 'brief-hero' : 'brief-thumb'}"${heroAttr} onclick="window.openArticleInReader('${saId}')"><img src="${esc(imgUrl)}" alt="" ${isLeadHero ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"'} decoding="async" referrerpolicy="no-referrer" onload="window.briefImgLoaded(this)" onerror="window.briefImgFailed(this)">${isHero ? `<span class="brief-ambient" aria-hidden="true"><img class="brief-ambient-img" src="${esc(imgUrl)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentElement.remove()"></span>` : ''}</div>`
                         : '';
                     // Who it's from comes first: the source / time line (with the actions) tops the card. The
                     // large picture follows the story's text; a thumbnail follows the source line so the headline
@@ -21668,7 +21684,7 @@
                     const parentCardHtml = parentData ? `
                         <div class="brief-social-parent cursor-pointer" onclick="window.openArticleInReader('${saId}')">
                             <div class="brief-social-parent-header">
-                                ${parentData.authorAvatar ? `<img src="${esc(parentData.authorAvatar)}" class="brief-social-parent-avatar" loading="lazy" alt="">` : ''}
+                                ${parentData.authorAvatar ? `<img src="${esc(parentData.authorAvatar)}" class="brief-social-parent-avatar" loading="lazy" referrerpolicy="no-referrer" alt="">` : ''}
                                 <span class="brief-social-parent-name">${esc(parentData.authorName || parentData.authorHandle)}</span>
                                 ${parentData.authorHandle ? `<span class="brief-social-parent-handle">@${esc(parentData.authorHandle)}</span>` : ''}
                                 <span class="brief-social-parent-label">${esc(parentData.label || 'Replying to')}</span>
@@ -25799,7 +25815,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 770;
+        window.APP_BUILD = 771;
 
         (async function initApp() {
             try {
