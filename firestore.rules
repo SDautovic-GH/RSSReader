@@ -1,0 +1,633 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model (Project: rss-reader-fyi, Database: (default))
+// ===============================================================
+//
+// All client-accessible data is strictly owner-isolated under:
+//   /artifacts/rss-reader-fyi/users/{uid}/
+// No collection is publicly readable or shared across users.
+//
+// Collection: artifacts/rss-reader-fyi/users/{uid}/feeds/{feedId}
+// Document ID: sanitized feed URL (<= 100 chars) or existing docId
+// Access: owner read, create, update, delete
+// Fields:
+//   - url: string (required, 1..2000) - feed URL (or @handle shorthand)
+//   - id: string (optional, <= 200) - client UUID / feed ID
+//   - docId: string (optional, <= 200) - Firestore document ID mirror
+//   - name: string | null (optional, <= 300) - display name
+//   - title: string | null (optional, <= 300) - alternate display title
+//   - category: string | null (optional, <= 200) - folder/category name
+//   - folder: string | null (optional, <= 200) - legacy/alias folder field
+//   - icon: string | null (optional, <= 500) - emoji or icon URL
+//   - favicon: string | null (optional, <= 2000) - favicon URL
+//   - unread: int | float (optional, 0..1000000) - cached unread badge count
+//   - preExtract: bool (optional) - opt-in/out for server Tier A extraction
+//
+// Collection: artifacts/rss-reader-fyi/users/{uid}/saved/{docId}
+// Collection: artifacts/rss-reader-fyi/users/{uid}/readLater/{docId}
+// Document ID: sanitized article link (<= 200 chars)
+// Access: owner read, create, update, delete
+// Fields:
+//   - link: string (required, 1..2000) - canonical article URL
+//   - title: string | null (optional, <= 1000)
+//   - source: string | null (optional, <= 300)
+//   - feedUrl: string | null (optional, <= 2000)
+//   - excerpt: string | null (optional, <= 5000)
+//   - body: string | null (optional, <= 400000) - full article HTML snapshot
+//   - author: string | null (optional, <= 300)
+//   - image: string | null (optional, <= 2000)
+//   - timestamp: timestamp | number | string (<= 64) | null (optional)
+//   - addedAt: timestamp | number | string (<= 64) | null (optional)
+//
+// Collection: artifacts/rss-reader-fyi/users/{uid}/history/{docId}
+// Document ID: hashLink(link) (<= 32 chars)
+// Access: owner read, create, update, delete (90-day TTL on expireAt)
+// Query: where('readAt', '>', lastTs) orderBy('readAt', 'asc') limit(500)
+// Fields:
+//   - link: string (required, 1..2000)
+//   - title: string | null (optional, <= 500)
+//   - source: string | null (optional, <= 200)
+//   - feedUrl: string | null (optional, <= 2000)
+//   - excerpt: string | null (optional, <= 1000)
+//   - author: string | null (optional, <= 200)
+//   - timestamp: timestamp | number | string (<= 64) | null (optional)
+//   - readAt: int | float (optional, >= 0) - epoch ms when read
+//   - expireAt: timestamp (optional) - Firestore TTL field
+//
+// Collection: artifacts/rss-reader-fyi/users/{uid}/stories/{storyId}
+// Document ID: SHA-256 prefix of link (24 hex chars)
+// Access: owner read-only (Admin SDK writes via pollFeeds; 7-day TTL on expireAt)
+// Query: where('fetchedAt', '>', lastTs) orderBy('fetchedAt', 'asc') limit(300)
+//
+// Document: artifacts/rss-reader-fyi/users/{uid}/state/readState
+// Access: owner read, create, update (no client delete)
+// Fields:
+//   - readHashes: list (optional, <= 40000) - 16-char link hashes (arrayUnion/arrayRemove)
+//   - readLinks: list (optional, <= 40000) - legacy URL list removed during migration
+//   - readLaterLinks: list (optional, <= 10000) - mirrored Read Later links
+//   - updatedAt: timestamp | number | string (<= 64) | null (optional)
+//
+// Document: artifacts/rss-reader-fyi/users/{uid}/state/uiPrefs
+// Access: owner read, create, update (no client delete)
+// Fields:
+//   - paneWidth: string (optional, <= 32)
+//   - categoryOrder: list (optional, <= 500)
+//   - autoRefresh: string (<= 16) | int (0..10080) (optional)
+//   - cardsColumns: string (<= 16) | int (1..12) (optional)
+//   - ultrawideLayout: string (optional, <= 40)
+//   - todayExcluded: list (optional, <= 500)
+//   - muteWords: list (optional, <= 500)
+//   - readingTally: map (optional, <= 100 device keys; deletable via deleteField())
+//   - learnResetAt: int | float (optional, >= 0)
+//   - updatedAt: timestamp | number | string (<= 64) | null (optional)
+//
+// Document: artifacts/rss-reader-fyi/users/{uid}/state/pollMeta
+// Access: owner read-only (Admin SDK writes via pollFeeds)
+//
+// Document: artifacts/rss-reader-fyi/users/{uid}/state/audioProgress
+// Access: owner read, create, update, delete
+// Fields: dynamic map of item IDs/hashes -> resume positions/timestamps (<= 500 keys),
+//   or nested `positions` / `items` map (<= 500 keys), plus optional `updatedAt`.
+//   Note: CEL cannot iterate dynamic map keys to bound individual entry value sizes.
+//
+// Document: artifacts/rss-reader-fyi/users/{uid}/state/voiceConfig
+// Access: owner read; owner create/update ONLY for preference fields; NO client delete
+// Client-writable preference fields:
+//   - voiceName: string (optional, <= 120, ^[a-zA-Z0-9._-]*$)
+//   - voiceTier: string (optional, enum: chirp3, chirp3-hd, wavenet, neural2, standard, studio, journey, browser, auto)
+//   - autoMarkRead: bool (optional)
+//   - playbackRate: int | float (optional, 0.5..3.0)
+//   - updatedAt: timestamp | number | string (<= 64) | null (optional)
+// Server-managed fields (strictly read-only to clients; Admin SDK only):
+//   - month, chirp3CharsUsed, wavenetCharsUsed, feedToken
+//
+// Collection: artifacts/rss-reader-fyi/users/{uid}/voiceQueue/{docId}
+// Access: owner read, create, update, delete
+// Fields:
+//   - link: string (required, 1..2000)
+//   - id: string | null (optional, <= 200)
+//   - title: string | null (optional, <= 500)
+//   - source: string | null (optional, <= 300)
+//   - feedUrl: string | null (optional, <= 2000)
+//   - author: string | null (optional, <= 200)
+//   - excerpt: string | null (optional, <= 2000)
+//   - body: string | null (optional, <= 200000)
+//   - image: string | null (optional, <= 2000)
+//   - order: int | float (optional, 0..1000000)
+//   - status: string (optional, enum: queued, generating, ready, snippet, playing, played, error, failed, skipped)
+//   - played: bool (optional)
+//   - position: int | float (optional, 0..864000)
+//   - duration / durationSec: int | float (optional, 0..864000)
+//   - audioUrl: string | null (optional, empty or http(s) URL <= 2000)
+//   - audioSource: string | null (optional, enum: tts, native)
+//   - audioBytes / charCount / wordCount / truncated / voiceName / voiceTier
+//   - error / errorMsg: string | null (optional, <= 500)
+//   - timestamp/addedAt/queuedAt/playedAt/updatedAt/generatedAt: date-like | null (optional)
+//   - expireAt: timestamp (optional)
+//
+// Collection: artifacts/rss-reader-fyi/users/{uid}/podcasts/{podcastId}
+// Access: owner read, create, update, delete
+// Fields:
+//   - feedUrl: string (required, http(s) URL, 1..2000)
+//   - id, title, author, description, artwork, image, siteUrl, link, category, explicit,
+//     etag, lastModified, lastFetchedAt, addedAt, updatedAt,
+//     unreadCount, episodeCount, autoDownload, autoQueue, muted, playbackRate
+//
+// Collection: artifacts/rss-reader-fyi/users/{uid}/podcasts/{podcastId}/episodes/{episodeId}
+// Access: owner read, create, update, delete
+// Fields: all optional so lightweight set({ played, playedAt }, { merge: true }) toggles work
+//   even before a full episode doc exists.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function affectedKeysOnly(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isNumber(val) {
+      return val is int || val is float;
+    }
+
+    function isValidHttpUrl(url, maxLen) {
+      return url is string &&
+        url.size() > 0 &&
+        url.size() <= maxLen &&
+        url.matches("^https?://.*");
+    }
+
+    function isOptString(data, field, maxLen) {
+      return !(field in data) ||
+        (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptNullableString(data, field, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptNullableHttpUrl(data, field, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        data[field] == '' ||
+        isValidHttpUrl(data[field], maxLen);
+    }
+
+    function isOptBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    function isOptNumberInRange(data, field, minVal, maxVal) {
+      return !(field in data) ||
+        (isNumber(data[field]) && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isOptDateLike(data, field) {
+      return !(field in data) ||
+        data[field] == null ||
+        data[field] is timestamp ||
+        (isNumber(data[field]) && data[field] >= 0) ||
+        (data[field] is string && data[field].size() <= 64);
+    }
+
+    function isOptTimestamp(data, field) {
+      return !(field in data) || data[field] is timestamp;
+    }
+
+    function isOptStringList(data, field, maxItems, maxFirstLen) {
+      return !(field in data) ||
+        (data[field] is list &&
+          data[field].size() <= maxItems &&
+          (data[field].size() == 0 ||
+            (data[field][0] is string && data[field][0].size() <= maxFirstLen)));
+    }
+
+    function isOptMap(data, field, maxKeys) {
+      return !(field in data) ||
+        (data[field] is map && data[field].size() <= maxKeys);
+    }
+
+    // ===============================================================
+    // Domain Validators (invoked on both create and update)
+    // ===============================================================
+
+    function feedFields() {
+      return [
+        'id', 'docId', 'name', 'title', 'url',
+        'category', 'folder', 'icon', 'favicon',
+        'unread', 'preExtract'
+      ];
+    }
+
+    function isValidFeed(data) {
+      return hasOnlyAllowedFields(feedFields()) &&
+        hasRequiredFields(['url']) &&
+        data.url is string && data.url.size() > 0 && data.url.size() <= 2000 &&
+        isOptString(data, 'id', 200) &&
+        isOptString(data, 'docId', 200) &&
+        isOptNullableString(data, 'name', 300) &&
+        isOptNullableString(data, 'title', 300) &&
+        isOptNullableString(data, 'category', 200) &&
+        isOptNullableString(data, 'folder', 200) &&
+        isOptNullableString(data, 'icon', 500) &&
+        isOptNullableString(data, 'favicon', 2000) &&
+        isOptNumberInRange(data, 'unread', 0, 1000000) &&
+        isOptBool(data, 'preExtract');
+    }
+
+    function bucketItemFields() {
+      return [
+        'link', 'title', 'source', 'feedUrl', 'excerpt',
+        'body', 'author', 'image', 'timestamp', 'addedAt'
+      ];
+    }
+
+    function isValidBucketItem(data) {
+      return hasOnlyAllowedFields(bucketItemFields()) &&
+        hasRequiredFields(['link']) &&
+        data.link is string && data.link.size() > 0 && data.link.size() <= 2000 &&
+        isOptNullableString(data, 'title', 1000) &&
+        isOptNullableString(data, 'source', 300) &&
+        isOptNullableString(data, 'feedUrl', 2000) &&
+        isOptNullableString(data, 'excerpt', 5000) &&
+        isOptNullableString(data, 'body', 400000) &&
+        isOptNullableString(data, 'author', 300) &&
+        isOptNullableString(data, 'image', 2000) &&
+        isOptDateLike(data, 'timestamp') &&
+        isOptDateLike(data, 'addedAt');
+    }
+
+    function historyFields() {
+      return [
+        'link', 'title', 'source', 'feedUrl', 'excerpt',
+        'author', 'timestamp', 'readAt', 'expireAt'
+      ];
+    }
+
+    function isValidHistoryItem(data) {
+      return hasOnlyAllowedFields(historyFields()) &&
+        hasRequiredFields(['link']) &&
+        data.link is string && data.link.size() > 0 && data.link.size() <= 2000 &&
+        isOptNullableString(data, 'title', 500) &&
+        isOptNullableString(data, 'source', 200) &&
+        isOptNullableString(data, 'feedUrl', 2000) &&
+        isOptNullableString(data, 'excerpt', 1000) &&
+        isOptNullableString(data, 'author', 200) &&
+        isOptDateLike(data, 'timestamp') &&
+        (!('readAt' in data) || (isNumber(data.readAt) && data.readAt >= 0)) &&
+        isOptTimestamp(data, 'expireAt');
+    }
+
+    function isValidReadState(data) {
+      return hasOnlyAllowedFields(['readHashes', 'readLinks', 'readLaterLinks', 'updatedAt']) &&
+        isOptStringList(data, 'readHashes', 40000, 128) &&
+        isOptStringList(data, 'readLinks', 40000, 2000) &&
+        isOptStringList(data, 'readLaterLinks', 10000, 2000) &&
+        isOptDateLike(data, 'updatedAt');
+    }
+
+    function isValidUiPrefs(data) {
+      return hasOnlyAllowedFields([
+          'paneWidth', 'categoryOrder', 'autoRefresh', 'cardsColumns',
+          'ultrawideLayout', 'todayExcluded', 'muteWords', 'readingTally',
+          'learnResetAt', 'updatedAt'
+        ]) &&
+        isOptString(data, 'paneWidth', 32) &&
+        isOptStringList(data, 'categoryOrder', 500, 200) &&
+        (!('autoRefresh' in data) ||
+          (data.autoRefresh is string && data.autoRefresh.size() <= 16) ||
+          (data.autoRefresh is int && data.autoRefresh >= 0 && data.autoRefresh <= 10080)) &&
+        (!('cardsColumns' in data) ||
+          (data.cardsColumns is string && data.cardsColumns.size() <= 16) ||
+          (data.cardsColumns is int && data.cardsColumns >= 1 && data.cardsColumns <= 12)) &&
+        isOptString(data, 'ultrawideLayout', 40) &&
+        isOptStringList(data, 'todayExcluded', 500, 200) &&
+        isOptStringList(data, 'muteWords', 500, 200) &&
+        isOptMap(data, 'readingTally', 100) &&
+        (!('learnResetAt' in data) || (isNumber(data.learnResetAt) && data.learnResetAt >= 0)) &&
+        isOptDateLike(data, 'updatedAt');
+    }
+
+    function isValidAudioProgress(data) {
+      return data is map &&
+        data.size() <= 500 &&
+        isOptMap(data, 'positions', 500) &&
+        isOptMap(data, 'items', 500) &&
+        isOptDateLike(data, 'updatedAt');
+    }
+
+    function voicePrefFields() {
+      return ['voiceName', 'voiceTier', 'autoMarkRead', 'playbackRate', 'updatedAt'];
+    }
+
+    function isValidVoicePrefs(data) {
+      return (!('voiceName' in data) ||
+          (data.voiceName is string &&
+            data.voiceName.size() <= 120 &&
+            data.voiceName.matches("^[a-zA-Z0-9._-]*$"))) &&
+        (!('voiceTier' in data) ||
+          (data.voiceTier is string &&
+            data.voiceTier in [
+              'chirp3', 'chirp3-hd', 'wavenet', 'neural2',
+              'standard', 'studio', 'journey', 'browser', 'auto'
+            ])) &&
+        isOptBool(data, 'autoMarkRead') &&
+        isOptNumberInRange(data, 'playbackRate', 0.5, 3.0) &&
+        isOptDateLike(data, 'updatedAt');
+    }
+
+    function voiceQueueFields() {
+      return [
+        'id', 'link', 'title', 'source', 'feedUrl', 'author', 'excerpt', 'body', 'image',
+        'order', 'status', 'played', 'position', 'duration', 'durationSec', 'audioUrl',
+        'audioSource', 'audioBytes', 'charCount', 'wordCount', 'truncated',
+        'voiceName', 'voiceTier', 'error', 'errorMsg', 'timestamp', 'addedAt',
+        'queuedAt', 'playedAt', 'updatedAt', 'generatedAt', 'expireAt'
+      ];
+    }
+
+    function isValidVoiceQueueItem(data) {
+      return hasRequiredFields(['link']) &&
+        data.link is string && data.link.size() > 0 && data.link.size() <= 2000 &&
+        isOptNullableString(data, 'id', 200) &&
+        isOptNullableString(data, 'title', 500) &&
+        isOptNullableString(data, 'source', 300) &&
+        isOptNullableString(data, 'feedUrl', 2000) &&
+        isOptNullableString(data, 'author', 200) &&
+        isOptNullableString(data, 'excerpt', 2000) &&
+        isOptNullableString(data, 'body', 200000) &&
+        isOptNullableString(data, 'image', 2000) &&
+        isOptNumberInRange(data, 'order', 0, 1000000) &&
+        (!('status' in data) ||
+          (data.status is string &&
+            data.status in [
+              'queued', 'generating', 'ready', 'snippet',
+              'playing', 'played', 'error', 'failed', 'skipped'
+            ])) &&
+        isOptBool(data, 'played') &&
+        isOptNumberInRange(data, 'position', 0, 864000) &&
+        isOptNumberInRange(data, 'duration', 0, 864000) &&
+        isOptNumberInRange(data, 'durationSec', 0, 864000) &&
+        isOptNullableHttpUrl(data, 'audioUrl', 2000) &&
+        (!('audioSource' in data) ||
+          data.audioSource == null ||
+          (data.audioSource is string && data.audioSource in ['tts', 'native'])) &&
+        isOptNumberInRange(data, 'audioBytes', 0, 500000000) &&
+        isOptNumberInRange(data, 'charCount', 0, 1000000) &&
+        isOptNumberInRange(data, 'wordCount', 0, 200000) &&
+        isOptBool(data, 'truncated') &&
+        isOptNullableString(data, 'voiceName', 120) &&
+        isOptNullableString(data, 'voiceTier', 40) &&
+        isOptNullableString(data, 'error', 500) &&
+        isOptNullableString(data, 'errorMsg', 500) &&
+        isOptDateLike(data, 'timestamp') &&
+        isOptDateLike(data, 'addedAt') &&
+        isOptDateLike(data, 'queuedAt') &&
+        isOptDateLike(data, 'playedAt') &&
+        isOptDateLike(data, 'updatedAt') &&
+        isOptDateLike(data, 'generatedAt') &&
+        isOptTimestamp(data, 'expireAt');
+    }
+
+    function podcastFields() {
+      return [
+        'id', 'feedUrl', 'title', 'author', 'description', 'artwork', 'image',
+        'siteUrl', 'link', 'category', 'explicit', 'etag', 'lastModified',
+        'lastFetchedAt', 'addedAt', 'updatedAt', 'unreadCount', 'episodeCount',
+        'autoDownload', 'autoQueue', 'muted', 'playbackRate'
+      ];
+    }
+
+    function isValidPodcast(data) {
+      return hasRequiredFields(['feedUrl']) &&
+        isValidHttpUrl(data.feedUrl, 2000) &&
+        isOptNullableString(data, 'id', 200) &&
+        isOptNullableString(data, 'title', 500) &&
+        isOptNullableString(data, 'author', 300) &&
+        isOptNullableString(data, 'description', 10000) &&
+        isOptNullableString(data, 'artwork', 2000) &&
+        isOptNullableString(data, 'image', 2000) &&
+        isOptNullableString(data, 'siteUrl', 2000) &&
+        isOptNullableString(data, 'link', 2000) &&
+        isOptNullableString(data, 'category', 200) &&
+        isOptBool(data, 'explicit') &&
+        isOptNullableString(data, 'etag', 500) &&
+        isOptNullableString(data, 'lastModified', 200) &&
+        isOptDateLike(data, 'lastFetchedAt') &&
+        isOptDateLike(data, 'addedAt') &&
+        isOptDateLike(data, 'updatedAt') &&
+        isOptNumberInRange(data, 'unreadCount', 0, 100000) &&
+        isOptNumberInRange(data, 'episodeCount', 0, 100000) &&
+        isOptBool(data, 'autoDownload') &&
+        isOptBool(data, 'autoQueue') &&
+        isOptBool(data, 'muted') &&
+        isOptNumberInRange(data, 'playbackRate', 0.5, 3.0);
+    }
+
+    function episodeFields() {
+      return [
+        'id', 'guid', 'podcastId', 'feedUrl', 'title', 'podcastTitle', 'showTitle',
+        'source', 'author', 'link', 'audioUrl', 'mimeType', 'audioType', 'audioBytes',
+        'byteSize', 'fileSize', 'description', 'summary', 'excerpt', 'image',
+        'duration', 'durationSec', 'episodeNumber', 'seasonNumber', 'played',
+        'position', 'publishedAt', 'timestamp', 'playedAt', 'fetchedAt',
+        'addedAt', 'updatedAt', 'expireAt'
+      ];
+    }
+
+    function isValidEpisode(data) {
+      return isOptNullableString(data, 'id', 500) &&
+        isOptNullableString(data, 'guid', 500) &&
+        isOptNullableString(data, 'podcastId', 200) &&
+        isOptNullableString(data, 'feedUrl', 2000) &&
+        isOptNullableString(data, 'title', 500) &&
+        isOptNullableString(data, 'podcastTitle', 300) &&
+        isOptNullableString(data, 'showTitle', 300) &&
+        isOptNullableString(data, 'source', 300) &&
+        isOptNullableString(data, 'author', 300) &&
+        isOptNullableString(data, 'link', 2000) &&
+        isOptNullableHttpUrl(data, 'audioUrl', 2000) &&
+        isOptNullableString(data, 'mimeType', 100) &&
+        isOptNullableString(data, 'audioType', 100) &&
+        isOptNumberInRange(data, 'audioBytes', 0, 10000000000) &&
+        isOptNumberInRange(data, 'byteSize', 0, 10000000000) &&
+        isOptNumberInRange(data, 'fileSize', 0, 10000000000) &&
+        isOptNullableString(data, 'description', 20000) &&
+        isOptNullableString(data, 'summary', 20000) &&
+        isOptNullableString(data, 'excerpt', 5000) &&
+        isOptNullableString(data, 'image', 2000) &&
+        (!('duration' in data) ||
+          data.duration == null ||
+          (isNumber(data.duration) && data.duration >= 0 && data.duration <= 864000) ||
+          (data.duration is string && data.duration.size() <= 32)) &&
+        isOptNumberInRange(data, 'durationSec', 0, 864000) &&
+        (!('episodeNumber' in data) ||
+          data.episodeNumber == null ||
+          (isNumber(data.episodeNumber) && data.episodeNumber >= 0 && data.episodeNumber <= 100000) ||
+          (data.episodeNumber is string && data.episodeNumber.size() <= 32)) &&
+        (!('seasonNumber' in data) ||
+          data.seasonNumber == null ||
+          (isNumber(data.seasonNumber) && data.seasonNumber >= 0 && data.seasonNumber <= 10000) ||
+          (data.seasonNumber is string && data.seasonNumber.size() <= 32)) &&
+        isOptBool(data, 'played') &&
+        isOptNumberInRange(data, 'position', 0, 864000) &&
+        isOptDateLike(data, 'publishedAt') &&
+        isOptDateLike(data, 'timestamp') &&
+        isOptDateLike(data, 'playedAt') &&
+        isOptDateLike(data, 'fetchedAt') &&
+        isOptDateLike(data, 'addedAt') &&
+        isOptDateLike(data, 'updatedAt') &&
+        isOptTimestamp(data, 'expireAt');
+    }
+
+    // ===============================================================
+    // User-Scoped Collections (artifacts/rss-reader-fyi/users/{uid})
+    // ===============================================================
+
+    match /artifacts/rss-reader-fyi/users/{uid} {
+
+      // Subscriptions (feeds)
+      match /feeds/{feedId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && isValidFeed(request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+
+      // Durable full-article bookmarks (Saved & Read Later)
+      match /saved/{docId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && isValidBucketItem(request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+
+      match /readLater/{docId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && isValidBucketItem(request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+
+      // Lightweight cross-device Reading History (90-day TTL on expireAt)
+      match /history/{docId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && isValidHistoryItem(request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+
+      // Server-polled stories (Admin SDK writes via pollFeeds; 7-day TTL on expireAt)
+      match /stories/{storyId} {
+        allow read: if isOwner(uid);
+        allow write: if false;
+      }
+
+      // Read/unread hash sync state
+      match /state/readState {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && isValidReadState(request.resource.data);
+        allow delete: if false;
+      }
+
+      // UI preferences & device reading tally
+      match /state/uiPrefs {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && isValidUiPrefs(request.resource.data);
+        allow delete: if false;
+      }
+
+      // Server polling metadata & ETag validators (Admin SDK only)
+      match /state/pollMeta {
+        allow read: if isOwner(uid);
+        allow write: if false;
+      }
+
+      // Audio resume timestamps/positions (bounded map)
+      match /state/audioProgress {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && isValidAudioProgress(request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+
+      // Voice preferences: server owns quota & feedToken fields (never writable or deletable by client)
+      match /state/voiceConfig {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) &&
+          hasOnlyAllowedFields(voicePrefFields()) &&
+          isValidVoicePrefs(request.resource.data);
+        allow update: if isOwner(uid) &&
+          affectedKeysOnly(voicePrefFields()) &&
+          areImmutableFieldsUnchanged(['month', 'chirp3CharsUsed', 'wavenetCharsUsed', 'feedToken']) &&
+          isValidVoicePrefs(request.resource.data);
+        allow delete: if false;
+      }
+
+      // Listen-later / TTS queue (affectedKeysOnly on update preserves any future server-stamped fields)
+      match /voiceQueue/{docId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) &&
+          hasOnlyAllowedFields(voiceQueueFields()) &&
+          isValidVoiceQueueItem(request.resource.data);
+        allow update: if isOwner(uid) &&
+          affectedKeysOnly(voiceQueueFields()) &&
+          isValidVoiceQueueItem(request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+
+      // Podcast subscriptions and episodes
+      match /podcasts/{podcastId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) &&
+          hasOnlyAllowedFields(podcastFields()) &&
+          isValidPodcast(request.resource.data);
+        allow update: if isOwner(uid) &&
+          affectedKeysOnly(podcastFields()) &&
+          isValidPodcast(request.resource.data);
+        allow delete: if isOwner(uid);
+
+        // No parent exists() check so batched/sequential subscribe writes and
+        // lightweight set({ played, playedAt }, { merge: true }) toggles always succeed.
+        match /episodes/{episodeId} {
+          allow read: if isOwner(uid);
+          allow create: if isOwner(uid) &&
+            hasOnlyAllowedFields(episodeFields()) &&
+            isValidEpisode(request.resource.data);
+          allow update: if isOwner(uid) &&
+            affectedKeysOnly(episodeFields()) &&
+            isValidEpisode(request.resource.data);
+          allow delete: if isOwner(uid);
+        }
+      }
+    }
+
+    // Default deny for everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

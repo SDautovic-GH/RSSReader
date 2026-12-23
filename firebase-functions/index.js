@@ -3,15 +3,43 @@ import { onRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { getFirestore, Timestamp, FieldValue } from 'firebase-admin/firestore';
+import { getStorage } from 'firebase-admin/storage';
+import { TextToSpeechClient } from '@google-cloud/text-to-speech';
 import { parseHTML } from 'linkedom';
 import { Readability } from '@mozilla/readability';
 import { XMLParser } from 'fast-xml-parser';
 
 initializeApp();
 const db = getFirestore();
+let _ttsClient = null;
+function getTtsClient() {
+    if (!_ttsClient) _ttsClient = new TextToSpeechClient();
+    return _ttsClient;
+}
 
 const APP_ID = 'rss-reader-fyi';
+const STORAGE_BUCKET = 'rss-reader-fyi.firebasestorage.app';
+const VOICE_CAP_CHIRP3 = 850000;
+const VOICE_CAP_WAVENET = 3500000;
+const MAX_ARTICLE_CHARS = 20000;
+const MIN_ARTICLE_WORDS = 120;
+const MAX_TTS_CHUNK_BYTES = 4200;
+const CHIRP3_VOICES = new Set([
+    'en-US-Chirp3-HD-Charon',
+    'en-US-Chirp3-HD-Aoede',
+    'en-US-Chirp3-HD-Fenrir',
+    'en-US-Chirp3-HD-Kore',
+    'en-US-Chirp3-HD-Puck',
+]);
+const WAVENET_VOICES = new Set([
+    'en-US-Wavenet-D',
+    'en-US-Wavenet-F',
+    'en-US-Wavenet-J',
+]);
+const DEFAULT_CHIRP3_VOICE = 'en-US-Chirp3-HD-Charon';
+const DEFAULT_WAVENET_VOICE = 'en-US-Wavenet-D';
+const AUDIO_EXT_RE = /\.(?:mp3|m4a|ogg|opus|aac|wav)(?:[?#]|$)/i;
 const BLOCKED_HOST_RE = /^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.0\.0\.0|\[::1\]|.*\.local$|.*\.internal$)/i;
 const OG_JUNK_RE = /logo|sprite|default|placeholder|avatar|blank|fallback|site_upload|banner|missing/i;
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -321,12 +349,27 @@ async function extractArticleHtml(targetUrl, timeoutMs = 9000) {
         }
     } catch {}
 
+    let audioUrl = '';
+    try {
+        for (const el of document.querySelectorAll('audio[src], audio source[src]')) {
+            const raw = (el.getAttribute('src') || '').trim();
+            if (!raw || /^(?:data|blob|javascript):/i.test(raw)) continue;
+            try {
+                const abs = new URL(raw, finalUrl).href;
+                if (isSafeHttpUrl(abs)) { audioUrl = abs; break; }
+            } catch {}
+        }
+    } catch {}
+
     absolutizeUrls(document, finalUrl);
     preCleanDocument(document, finalUrl, html, ogImage);
 
     const reader = new Readability(document, { charThreshold: 120 });
     const parsed = reader.parse();
     if (!parsed || !parsed.content) {
+        if (audioUrl) {
+            return { ok: true, title: document.title || '', byline: '', content: '', wordCount: 0, ogImage, audioUrl, ms: Date.now() - t0 };
+        }
         return { ok: false, status: 422, error: 'Readability could not extract article', ms: Date.now() - t0 };
     }
 
@@ -338,6 +381,7 @@ async function extractArticleHtml(targetUrl, timeoutMs = 9000) {
         content: parsed.content,
         wordCount,
         ogImage,
+        audioUrl,
         ms: Date.now() - t0,
     };
 }
@@ -398,6 +442,156 @@ function textOf(val) {
     return '';
 }
 
+function pickAudioEnclosureObj(node) {
+    const list = Array.isArray(node) ? node : (node ? [node] : []);
+    for (const m of list) {
+        const rawUrl = String(m?.['@_url'] || m?.['@_href'] || '').trim();
+        if (!rawUrl || !isSafeHttpUrl(rawUrl)) continue;
+        const type = String(m?.['@_type'] || '').toLowerCase().trim();
+        const isAudio = type.startsWith('audio/') || (!type.startsWith('image/') && !type.startsWith('video/') && AUDIO_EXT_RE.test(rawUrl));
+        if (!isAudio) continue;
+        const length = parseInt(String(m?.['@_length'] || '0'), 10) || 0;
+        const resolvedType = type.startsWith('audio/')
+            ? type
+            : (/\.m4a(?:[?#]|$)/i.test(rawUrl) ? 'audio/mp4' : (/\.ogg(?:[?#]|$)/i.test(rawUrl) ? 'audio/ogg' : 'audio/mpeg'));
+        return { url: rawUrl, type: resolvedType, length };
+    }
+    return null;
+}
+
+function pickAudioFromItem(it) {
+    return pickAudioEnclosureObj(it?.enclosure)
+        || pickAudioEnclosureObj(it?.['media:content'])
+        || pickAudioEnclosureObj(it?.['media:group']?.['media:content'])
+        || null;
+}
+
+function pickAudioFromAtomEntry(en) {
+    const links = Array.isArray(en?.link) ? en.link : (en?.link ? [en.link] : []);
+    const encLinks = links.filter(l => l && typeof l === 'object' && String(l['@_rel'] || '').toLowerCase() === 'enclosure');
+    return pickAudioEnclosureObj(encLinks)
+        || pickAudioEnclosureObj(en?.['media:content'])
+        || pickAudioEnclosureObj(en?.['media:group']?.['media:content'])
+        || null;
+}
+
+function parseItunesDuration(raw) {
+    const s = textOf(raw).trim();
+    if (!s) return 0;
+    if (/^\d+(?:\.\d+)?$/.test(s)) return Math.round(parseFloat(s));
+    const parts = s.split(':').map(p => parseInt(p, 10));
+    if (parts.some(n => !Number.isFinite(n) || n < 0)) return 0;
+    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    if (parts.length === 2) return parts[0] * 60 + parts[1];
+    return 0;
+}
+
+function htmlToPlainParagraphs(html, maxLen = 8000) {
+    const s = String(html || '')
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<\/(?:p|div|li|h[1-6]|blockquote)>/gi, '\n')
+        .replace(/<[^>]+>/g, ' ');
+    return decodeHtmlEntities(s)
+        .replace(/[ \t]+/g, ' ')
+        .replace(/\n[ \t]+/g, '\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim()
+        .slice(0, maxLen);
+}
+
+function parsePodcastFeedXml(xmlText, feedUrl) {
+    const doc = xmlParser.parse(xmlText);
+    const ch = doc?.rss?.channel;
+    const atomFeed = doc?.feed;
+    if (!ch && !atomFeed) return null;
+
+    const pickImg = (val) => {
+        if (!val) return '';
+        const list = Array.isArray(val) ? val : [val];
+        for (const item of list) {
+            const u = typeof item === 'string'
+                ? item.trim()
+                : String(item?.['@_href'] || item?.['@_url'] || item?.url || '').trim();
+            if (u && isSafeHttpUrl(u)) return u;
+        }
+        return '';
+    };
+
+    if (ch) {
+        const title = stripTags(textOf(ch.title)) || 'Podcast';
+        const author = stripTags(textOf(ch['itunes:author'] || ch.managingEditor || ch['dc:creator'] || ''));
+        const description = htmlToPlainParagraphs(textOf(ch['itunes:summary'] || ch.description), 1000);
+        const artwork = pickImg(ch['itunes:image']) || pickImg(ch.image) || '';
+        const rawLink = textOf(ch.link).trim();
+        const siteUrl = isSafeHttpUrl(rawLink) ? rawLink : '';
+        const rawItems = ch.item ? (Array.isArray(ch.item) ? ch.item : [ch.item]) : [];
+        const episodes = [];
+        for (const it of rawItems) {
+            const audio = pickAudioFromItem(it);
+            if (!audio) continue;
+            const guid = textOf(it.guid).trim();
+            const link = textOf(it.link).trim();
+            const pubRaw = textOf(it.pubDate || it['dc:date']);
+            const parsedDate = pubRaw ? Date.parse(pubRaw) : NaN;
+            const publishedAt = Number.isFinite(parsedDate) ? parsedDate : Date.now();
+            const descHtml = textOf(it['content:encoded'] || it['itunes:summary'] || it.description || '');
+            const descriptionEp = htmlToPlainParagraphs(descHtml, 8000);
+            const excerpt = stripTags(textOf(it['itunes:subtitle'] || it.description || descHtml)).slice(0, 320);
+            const epArt = pickImg(it['itunes:image']) || pickImg(it['media:thumbnail']) || artwork;
+            episodes.push({
+                id: storyIdFromLink(guid || audio.url || link),
+                title: stripTags(textOf(it.title)) || 'Untitled Episode',
+                link: isSafeHttpUrl(link) ? link : audio.url,
+                audioUrl: audio.url,
+                audioType: audio.type,
+                audioBytes: audio.length || 0,
+                durationSec: parseItunesDuration(it['itunes:duration']),
+                publishedAt,
+                excerpt,
+                description: descriptionEp,
+                image: epArt,
+            });
+        }
+        episodes.sort((a, b) => b.publishedAt - a.publishedAt);
+        return { title, author, description, artwork, siteUrl, feedUrl, episodes: episodes.slice(0, 20) };
+    }
+
+    // Atom podcast fallback
+    const title = stripTags(textOf(atomFeed.title)) || 'Podcast';
+    const author = stripTags(textOf(atomFeed.author?.name || atomFeed.author || ''));
+    const description = htmlToPlainParagraphs(textOf(atomFeed.subtitle || ''), 1000);
+    const artwork = pickImg(atomFeed['itunes:image']) || pickImg(atomFeed.logo) || pickImg(atomFeed.icon) || '';
+    const entries = atomFeed.entry ? (Array.isArray(atomFeed.entry) ? atomFeed.entry : [atomFeed.entry]) : [];
+    const episodes = [];
+    for (const en of entries) {
+        const audio = pickAudioFromAtomEntry(en);
+        if (!audio) continue;
+        const idRaw = textOf(en.id).trim();
+        const links = Array.isArray(en.link) ? en.link : (en.link ? [en.link] : []);
+        const alt = links.find(l => l && typeof l === 'object' && (!l['@_rel'] || l['@_rel'] === 'alternate'));
+        const link = String(alt?.['@_href'] || '').trim();
+        const pubRaw = textOf(en.published || en.updated);
+        const parsedDate = pubRaw ? Date.parse(pubRaw) : NaN;
+        const publishedAt = Number.isFinite(parsedDate) ? parsedDate : Date.now();
+        const descHtml = textOf(en.content || en.summary || '');
+        episodes.push({
+            id: storyIdFromLink(idRaw || audio.url || link),
+            title: stripTags(textOf(en.title)) || 'Untitled Episode',
+            link: isSafeHttpUrl(link) ? link : audio.url,
+            audioUrl: audio.url,
+            audioType: audio.type,
+            audioBytes: audio.length || 0,
+            durationSec: parseItunesDuration(en['itunes:duration']),
+            publishedAt,
+            excerpt: stripTags(descHtml).slice(0, 320),
+            description: htmlToPlainParagraphs(descHtml, 8000),
+            image: pickImg(en['itunes:image']) || pickImg(en['media:thumbnail']) || artwork,
+        });
+    }
+    episodes.sort((a, b) => b.publishedAt - a.publishedAt);
+    return { title, author, description, artwork, siteUrl: '', feedUrl, episodes: episodes.slice(0, 20) };
+}
+
 function parseFeedXml(xmlText, feed) {
     const doc = xmlParser.parse(xmlText);
     const items = [];
@@ -446,6 +640,7 @@ function parseFeedXml(xmlText, feed) {
                     }
                 }
             }
+            const audioEnc = pickAudioFromItem(it);
             items.push({
                 id: storyIdFromLink(link),
                 link,
@@ -457,6 +652,7 @@ function parseFeedXml(xmlText, feed) {
                 excerpt,
                 body,
                 image,
+                audioUrl: audioEnc ? audioEnc.url : '',
                 publishedAt,
             });
         }
@@ -484,6 +680,7 @@ function parseFeedXml(xmlText, feed) {
             const body = textOf(en.content || en.summary || en['media:group']?.['media:description']);
             const excerpt = stripTags(textOf(en.summary) || body).slice(0, 320);
             const thumb = en['media:group']?.['media:thumbnail']?.['@_url'] || en['media:thumbnail']?.['@_url'] || '';
+            const audioEnc = pickAudioFromAtomEntry(en);
             items.push({
                 id: storyIdFromLink(link),
                 link,
@@ -495,6 +692,7 @@ function parseFeedXml(xmlText, feed) {
                 excerpt,
                 body,
                 image: isSafeHttpUrl(thumb) ? thumb : '',
+                audioUrl: audioEnc ? audioEnc.url : '',
                 publishedAt,
             });
         }
@@ -616,14 +814,18 @@ export const pollFeeds = onSchedule(
                             // Tier A: Pre-extract truncated stories for all non-social/non-newsletter feeds unless opted out (preExtract === false)
                             const rssWords = stripTags(body).split(/\s+/).filter(Boolean).length;
                             const isYouTube = /youtube\.com|youtu\.be/i.test(feed.url || '');
+                            let audioUrl = item.audioUrl || '';
                             if (feed.preExtract !== false && !isYouTube && rssWords < 250) {
                                 try {
                                     const ext = await extractArticleHtml(item.link, 8000);
-                                    if (ext.ok && ext.content && ext.wordCount > 100 && ext.wordCount > rssWords + 80) {
-                                        body = ext.content;
-                                        bodyExtracted = true;
-                                        if (!image && ext.ogImage) image = ext.ogImage;
-                                        preExtractedCount++;
+                                    if (ext.ok) {
+                                        if (!audioUrl && ext.audioUrl) audioUrl = ext.audioUrl;
+                                        if (ext.content && ext.wordCount > 100 && ext.wordCount > rssWords + 80) {
+                                            body = ext.content;
+                                            bodyExtracted = true;
+                                            if (!image && ext.ogImage) image = ext.ogImage;
+                                            preExtractedCount++;
+                                        }
                                     }
                                 } catch {}
                             }
@@ -643,6 +845,7 @@ export const pollFeeds = onSchedule(
                                 body,
                                 bodyExtracted,
                                 image,
+                                audioUrl,
                                 publishedAt: item.publishedAt,
                                 fetchedAt: Date.now(),
                                 expireAt,
@@ -659,8 +862,877 @@ export const pollFeeds = onSchedule(
             }
 
             await Promise.all(Array.from({ length: Math.min(8, feeds.length) }, () => worker()));
+            let podNewCount = 0;
+            try {
+                const podRes = await refreshUserPodcasts(userRef, null, false);
+                podNewCount = podRes.newEpisodes || 0;
+            } catch (err) {
+                console.warn(`[pollFeeds] user=${userRef.id} podcasts refresh error:`, err?.message || err);
+            }
             await userRef.collection('state').doc('pollMeta').set({ lastPolledAt: now, intervalMins: effectiveMins, feedValidators }, { merge: true });
-            console.log(`[pollFeeds] user=${userRef.id} interval=${effectiveMins}m feeds=${feeds.length} 304=${notModifiedCount} new=${newCount} preExtracted=${preExtractedCount}`);
+            console.log(`[pollFeeds] user=${userRef.id} interval=${effectiveMins}m feeds=${feeds.length} 304=${notModifiedCount} new=${newCount} preExtracted=${preExtractedCount} podNew=${podNewCount}`);
         }
+    }
+);
+
+// --- VOICE TTS, PRIVATE PODCAST RSS FEED & PODCAST SUBSCRIPTIONS ---
+
+function currentMonthUtc() {
+    return new Date().toISOString().slice(0, 7);
+}
+
+function xmlEsc(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+}
+
+function formatItunesDuration(sec) {
+    const total = Math.max(0, Math.round(Number(sec) || 0));
+    if (!total) return '00:00';
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    const pad = n => String(n).padStart(2, '0');
+    return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+}
+
+async function verifyAuth(req, res) {
+    const authHeader = req.get('Authorization') || '';
+    const match = authHeader.match(/^Bearer\s+(.+)$/i);
+    if (!match) {
+        res.status(401).json({ ok: false, error: 'Missing Authorization token' });
+        return null;
+    }
+    try {
+        const decoded = await getAuth().verifyIdToken(match[1]);
+        return decoded.uid;
+    } catch {
+        res.status(401).json({ ok: false, error: 'Invalid Authorization token' });
+        return null;
+    }
+}
+
+function htmlToSpokenText(html, title = '', source = '') {
+    let bodyText = '';
+    try {
+        const { document } = parseHTML(`<div>${String(html || '')}</div>`);
+        document.querySelectorAll('script, style, noscript, svg, iframe, form, button, nav, aside, footer, figcaption, table, pre, code').forEach(el => el.remove());
+        document.querySelectorAll('p, div, h1, h2, h3, h4, h5, h6, li, blockquote, br, hr').forEach(el => {
+            const after = document.createTextNode('. ');
+            el.parentNode?.insertBefore(after, el.nextSibling);
+        });
+        bodyText = document.body?.textContent || document.documentElement?.textContent || '';
+    } catch {
+        bodyText = stripTags(html);
+    }
+    const clean = (s) => decodeHtmlEntities(String(s || ''))
+        .replace(/https?:\/\/\S+/gi, '')
+        .replace(/[ \t]+/g, ' ')
+        .replace(/\s*\.\s*(?:\.\s*)+/g, '. ')
+        .replace(/([!?])\s*\./g, '$1')
+        .replace(/\s+([,.;:!?])/g, '$1')
+        .trim();
+
+    const body = clean(bodyText);
+    const t = clean(title);
+    const src = clean(source);
+    const lead = t ? `${t}${src ? `. From ${src}` : ''}. ` : '';
+    return `${lead}${body}`.trim();
+}
+
+function plainToSpokenText(text, title = '', source = '') {
+    const clean = (s) => String(s || '')
+        .replace(/https?:\/\/\S+/gi, '')
+        .replace(/\r?\n+/g, '. ')
+        .replace(/[ \t]+/g, ' ')
+        .replace(/\s*\.\s*(?:\.\s*)+/g, '. ')
+        .replace(/([!?])\s*\./g, '$1')
+        .trim();
+    const body = clean(text);
+    const t = clean(title);
+    const src = clean(source);
+    if (t && body.toLowerCase().startsWith(t.toLowerCase().slice(0, 30))) {
+        return body;
+    }
+    const lead = t ? `${t}${src ? `. From ${src}` : ''}. ` : '';
+    return `${lead}${body}`.trim();
+}
+
+function truncateAtSentence(text, maxChars = MAX_ARTICLE_CHARS) {
+    if (text.length <= maxChars) return { text, truncated: false };
+    const slice = text.slice(0, maxChars);
+    const lastStop = Math.max(slice.lastIndexOf('. '), slice.lastIndexOf('! '), slice.lastIndexOf('? '));
+    const cut = lastStop >= Math.floor(maxChars * 0.6)
+        ? slice.slice(0, lastStop + 1)
+        : slice.slice(0, Math.max(slice.lastIndexOf(' '), Math.floor(maxChars * 0.8)));
+    return { text: `${cut.trim()} End of excerpt.`, truncated: true };
+}
+
+function splitIntoByteChunks(text, maxBytes = MAX_TTS_CHUNK_BYTES) {
+    const out = [];
+    const sentences = (String(text || '').match(/[^.!?]+[.!?]*\s*/g) || [text]).map(s => s.trim()).filter(Boolean);
+    const pieces = [];
+    for (const s of sentences) {
+        if (Buffer.byteLength(s, 'utf8') <= maxBytes) {
+            pieces.push(s);
+            continue;
+        }
+        const words = s.split(/\s+/);
+        let wcur = '';
+        for (const w of words) {
+            const candidate = wcur ? `${wcur} ${w}` : w;
+            if (Buffer.byteLength(candidate, 'utf8') > maxBytes && wcur) {
+                pieces.push(wcur);
+                wcur = w;
+            } else {
+                wcur = candidate;
+            }
+        }
+        if (wcur) pieces.push(wcur);
+    }
+    let cur = '';
+    for (const p of pieces) {
+        const candidate = cur ? `${cur} ${p}` : p;
+        if (Buffer.byteLength(candidate, 'utf8') > maxBytes && cur) {
+            out.push(cur);
+            cur = p;
+        } else {
+            cur = candidate;
+        }
+    }
+    if (cur.trim()) out.push(cur.trim());
+    return out;
+}
+
+function stripId3v2(buf) {
+    if (!buf || buf.length < 10) return buf;
+    if (buf[0] !== 0x49 || buf[1] !== 0x44 || buf[2] !== 0x33) return buf; // 'ID3'
+    const size = ((buf[6] & 0x7f) << 21) | ((buf[7] & 0x7f) << 14) | ((buf[8] & 0x7f) << 7) | (buf[9] & 0x7f);
+    const footer = (buf[5] & 0x10) ? 10 : 0;
+    const total = 10 + size + footer;
+    return total > 0 && total < buf.length ? buf.subarray(total) : buf;
+}
+
+function buildStorageDownloadUrl(bucketName, objectPath, token) {
+    return `https://firebasestorage.googleapis.com/v0/b/${bucketName}/o/${encodeURIComponent(objectPath)}?alt=media&token=${token}`;
+}
+
+function classifyVoiceChoice(voiceTier, voiceName) {
+    const reqName = String(voiceName || '').trim();
+    if (WAVENET_VOICES.has(reqName) || voiceTier === 'wavenet') {
+        return {
+            voiceTier: 'wavenet',
+            voiceName: WAVENET_VOICES.has(reqName) ? reqName : DEFAULT_WAVENET_VOICE,
+        };
+    }
+    return {
+        voiceTier: 'chirp3',
+        voiceName: CHIRP3_VOICES.has(reqName) ? reqName : DEFAULT_CHIRP3_VOICE,
+    };
+}
+
+function sanitizeVoiceConfigResponse(cfg) {
+    const month = currentMonthUtc();
+    const rolled = cfg.month !== month;
+    return {
+        voiceTier: cfg.voiceTier || 'chirp3',
+        voiceName: cfg.voiceName || DEFAULT_CHIRP3_VOICE,
+        autoMarkRead: cfg.autoMarkRead !== false,
+        playbackRate: Number(cfg.playbackRate) || 1,
+        month,
+        chirp3CharsUsed: rolled ? 0 : (Number(cfg.chirp3CharsUsed) || 0),
+        wavenetCharsUsed: rolled ? 0 : (Number(cfg.wavenetCharsUsed) || 0),
+    };
+}
+
+async function getOrInitVoiceConfig(userRef, rotateToken = false) {
+    const cfgRef = userRef.collection('state').doc('voiceConfig');
+    const snap = await cfgRef.get();
+    const data = snap.exists ? (snap.data() || {}) : {};
+    const month = currentMonthUtc();
+    const updates = {};
+    let feedToken = typeof data.feedToken === 'string' && /^[a-f0-9]{16,128}$/.test(data.feedToken)
+        ? data.feedToken
+        : '';
+    if (!feedToken || rotateToken) {
+        feedToken = crypto.randomBytes(24).toString('hex');
+        updates.feedToken = feedToken;
+    }
+    if (data.month !== month) {
+        updates.month = month;
+        updates.chirp3CharsUsed = 0;
+        updates.wavenetCharsUsed = 0;
+    }
+    if (!data.voiceName) updates.voiceName = DEFAULT_CHIRP3_VOICE;
+    if (!data.voiceTier) updates.voiceTier = 'chirp3';
+    if (Object.keys(updates).length > 0) {
+        await cfgRef.set(updates, { merge: true });
+    }
+    return {
+        cfgRef,
+        feedToken,
+        config: { ...data, ...updates },
+    };
+}
+
+function isStorageBucketMissingError(err) {
+    const msg = String(err?.message || err || '');
+    const code = err?.code;
+    return code === 404 || /specified bucket does not exist|no such bucket|notFound/i.test(msg);
+}
+
+function isTtsApiDisabledError(err) {
+    const msg = String(err?.message || err || '');
+    const code = err?.code;
+    return (code === 7 && /disabled|has not been used/i.test(msg)) || /texttospeech\.googleapis\.com|SERVICE_DISABLED|has not been used in project/i.test(msg);
+}
+
+export const synthesizeVoice = onRequest(
+    {
+        region: 'us-central1',
+        memory: '512MiB',
+        timeoutSeconds: 60,
+        minInstances: 0,
+        maxInstances: 2,
+        cors: true,
+    },
+    async (req, res) => {
+        if (req.method !== 'POST') {
+            res.status(405).json({ ok: false, error: 'Method not allowed' });
+            return;
+        }
+        const uid = await verifyAuth(req, res);
+        if (!uid) return;
+
+        const userRef = db.collection(`artifacts/${APP_ID}/users`).doc(uid);
+        const body = req.body || {};
+        const action = String(body.action || 'synthesize');
+
+        if (action === 'getToken' || action === 'rotateToken') {
+            try {
+                const { feedToken, config } = await getOrInitVoiceConfig(userRef, action === 'rotateToken');
+                res.json({
+                    ok: true,
+                    uid,
+                    feedToken,
+                    voiceConfig: sanitizeVoiceConfigResponse(config),
+                    caps: { chirp3: VOICE_CAP_CHIRP3, wavenet: VOICE_CAP_WAVENET },
+                });
+            } catch (err) {
+                res.status(500).json({ ok: false, error: err?.message || String(err) });
+            }
+            return;
+        }
+
+        if (action === 'deleteAudio') {
+            const id = String(body.id || '').trim();
+            if (!/^[a-f0-9]{12,64}$/i.test(id)) {
+                res.status(400).json({ ok: false, error: 'Invalid audio id' });
+                return;
+            }
+            try {
+                await getStorage().bucket(STORAGE_BUCKET).file(`voice-audio/${uid}/${id}.mp3`).delete({ ignoreNotFound: true });
+                res.json({ ok: true });
+            } catch (err) {
+                res.json({ ok: true, warning: err?.message || String(err) });
+            }
+            return;
+        }
+
+        // Default action: synthesize
+        const link = String(body.link || '').trim();
+        const rawId = String(body.id || '').trim();
+        const docId = /^[a-f0-9]{12,64}$/i.test(rawId) ? rawId : (link ? storyIdFromLink(link) : '');
+        if (!docId || (!link && !body.bodyText && !body.bodyHtml && !body.audioUrl)) {
+            res.status(400).json({ ok: false, error: 'Missing link or article content' });
+            return;
+        }
+
+        const queueRef = userRef.collection('voiceQueue').doc(docId);
+        const title = String(body.title || 'Untitled').slice(0, 300);
+        const source = String(body.source || '').slice(0, 120);
+        const incomingAudioUrl = String(body.audioUrl || '').trim();
+        const allowSnippet = !!body.allowSnippet;
+        const forceResynthesize = !!body.forceResynthesize;
+
+        const saveQueueError = async (errorMsg, status = 'error') => {
+            await queueRef.set({
+                status,
+                errorMsg: String(errorMsg || '').slice(0, 400),
+                updatedAt: Date.now(),
+            }, { merge: true }).catch(() => {});
+        };
+
+        try {
+            // 1. Native public audio passthrough (0 TTS chars, 0 storage)
+            if (isSafeHttpUrl(incomingAudioUrl) && !forceResynthesize) {
+                const payload = {
+                    status: 'ready',
+                    audioSource: 'native',
+                    audioUrl: incomingAudioUrl,
+                    errorMsg: '',
+                    updatedAt: Date.now(),
+                };
+                await queueRef.set(payload, { merge: true });
+                res.json({ ok: true, id: docId, ...payload });
+                return;
+            }
+
+            const { cfgRef, config } = await getOrInitVoiceConfig(userRef, false);
+            const requested = classifyVoiceChoice(body.voiceTier || config.voiceTier, body.voiceName || config.voiceName);
+            let resolvedTier = requested.voiceTier;
+            let resolvedVoice = requested.voiceName;
+
+            const bucket = getStorage().bucket(STORAGE_BUCKET);
+            const objectPath = `voice-audio/${uid}/${docId}.mp3`;
+            const file = bucket.file(objectPath);
+
+            // 2. Cloud Storage MP3 cache check (reuse existing MP3 if same voice & not forcing re-synth)
+            if (!forceResynthesize) {
+                try {
+                    const [exists] = await file.exists();
+                    if (exists) {
+                        const [meta] = await file.getMetadata();
+                        const cachedVoice = meta?.metadata?.voiceName || '';
+                        if (!cachedVoice || cachedVoice === resolvedVoice) {
+                            let token = String(meta?.metadata?.firebaseStorageDownloadTokens || '').split(',')[0].trim();
+                            if (!token) {
+                                token = crypto.randomUUID();
+                                await file.setMetadata({ metadata: { ...(meta?.metadata || {}), firebaseStorageDownloadTokens: token } });
+                            }
+                            const cachedUrl = buildStorageDownloadUrl(STORAGE_BUCKET, objectPath, token);
+                            const payload = {
+                                status: 'ready',
+                                audioSource: 'tts',
+                                audioUrl: cachedUrl,
+                                audioBytes: parseInt(meta?.size || '0', 10) || 0,
+                                durationSec: parseInt(meta?.metadata?.durationSec || '0', 10) || 0,
+                                charCount: parseInt(meta?.metadata?.charCount || '0', 10) || 0,
+                                voiceName: cachedVoice || resolvedVoice,
+                                voiceTier: meta?.metadata?.voiceTier || resolvedTier,
+                                errorMsg: '',
+                                updatedAt: Date.now(),
+                            };
+                            await queueRef.set(payload, { merge: true });
+                            res.json({ ok: true, id: docId, cached: true, ...payload });
+                            return;
+                        }
+                    }
+                } catch (err) {
+                    if (isStorageBucketMissingError(err)) {
+                        const msg = 'Firebase Cloud Storage bucket (us-central1) is not initialized yet. Complete Phase 0 Step 2 in Firebase Console.';
+                        await saveQueueError(msg, 'error');
+                        res.status(503).json({ ok: false, code: 'STORAGE_NOT_READY', error: msg });
+                        return;
+                    }
+                }
+            }
+
+            // 3. Resolve clean spoken prose
+            let spokenText = '';
+            if (body.bodyText && String(body.bodyText).trim()) {
+                spokenText = plainToSpokenText(body.bodyText, title, source);
+            } else if (body.bodyHtml && String(body.bodyHtml).trim()) {
+                spokenText = htmlToSpokenText(body.bodyHtml, title, source);
+            }
+
+            let wordCount = spokenText ? spokenText.split(/\s+/).filter(Boolean).length : 0;
+            if (wordCount < MIN_ARTICLE_WORDS && isSafeHttpUrl(link) && !body.bodyText) {
+                try {
+                    const ext = await extractArticleHtml(link, 9000);
+                    if (ext.ok) {
+                        if (ext.audioUrl && isSafeHttpUrl(ext.audioUrl) && !forceResynthesize) {
+                            const payload = {
+                                status: 'ready',
+                                audioSource: 'native',
+                                audioUrl: ext.audioUrl,
+                                errorMsg: '',
+                                updatedAt: Date.now(),
+                            };
+                            await queueRef.set(payload, { merge: true });
+                            res.json({ ok: true, id: docId, ...payload });
+                            return;
+                        }
+                        if (ext.content) {
+                            const extractedSpoken = htmlToSpokenText(ext.content, ext.title || title, source);
+                            const extWords = extractedSpoken.split(/\s+/).filter(Boolean).length;
+                            if (extWords > wordCount) {
+                                spokenText = extractedSpoken;
+                                wordCount = extWords;
+                            }
+                        }
+                    }
+                } catch {}
+            }
+
+            // 4. Paywall / snippet guard (0 TTS chars spent)
+            if (wordCount < MIN_ARTICLE_WORDS && !allowSnippet) {
+                const payload = {
+                    status: 'snippet',
+                    wordCount,
+                    errorMsg: 'Snippet only (likely paywalled)',
+                    updatedAt: Date.now(),
+                };
+                await queueRef.set(payload, { merge: true });
+                res.json({ ok: true, id: docId, ...payload });
+                return;
+            }
+            if (!spokenText || wordCount < 3) {
+                const msg = 'No readable article text found.';
+                await saveQueueError(msg, 'error');
+                res.status(422).json({ ok: false, error: msg });
+                return;
+            }
+
+            // 5. Per-article character cap + monthly free-tier hard cap
+            const truncatedRes = truncateAtSentence(spokenText, MAX_ARTICLE_CHARS);
+            spokenText = truncatedRes.text;
+            const charCount = spokenText.length;
+            const spokenWords = spokenText.split(/\s+/).filter(Boolean).length;
+            const durationSec = Math.max(1, Math.round(spokenWords / 2.55));
+
+            const curMonth = currentMonthUtc();
+            const chirpUsed = config.month === curMonth ? (Number(config.chirp3CharsUsed) || 0) : 0;
+            const waveUsed = config.month === curMonth ? (Number(config.wavenetCharsUsed) || 0) : 0;
+
+            if (resolvedTier === 'chirp3' && chirpUsed + charCount > VOICE_CAP_CHIRP3) {
+                if (waveUsed + charCount <= VOICE_CAP_WAVENET) {
+                    resolvedTier = 'wavenet';
+                    resolvedVoice = DEFAULT_WAVENET_VOICE;
+                } else {
+                    const msg = 'Monthly free-tier voice cap reached; resets on the 1st of next month.';
+                    await saveQueueError(msg, 'error');
+                    res.status(429).json({ ok: false, code: 'QUOTA_CAP', error: msg });
+                    return;
+                }
+            } else if (resolvedTier === 'wavenet' && waveUsed + charCount > VOICE_CAP_WAVENET) {
+                const msg = 'Monthly free-tier voice cap reached; resets on the 1st of next month.';
+                await saveQueueError(msg, 'error');
+                res.status(429).json({ ok: false, code: 'QUOTA_CAP', error: msg });
+                return;
+            }
+
+            // 6. Chunked TTS synthesis (<= 4200 UTF-8 bytes per request)
+            const chunks = splitIntoByteChunks(spokenText, MAX_TTS_CHUNK_BYTES);
+            const audioBuffers = new Array(chunks.length);
+            let nextIdx = 0;
+            const synthWorker = async () => {
+                while (nextIdx < chunks.length) {
+                    const i = nextIdx++;
+                    const [response] = await getTtsClient().synthesizeSpeech({
+                        input: { text: chunks[i] },
+                        voice: { languageCode: 'en-US', name: resolvedVoice },
+                        audioConfig: { audioEncoding: 'MP3', sampleRateHertz: 24000 },
+                    });
+                    const raw = Buffer.isBuffer(response.audioContent)
+                        ? response.audioContent
+                        : Buffer.from(response.audioContent || '', 'base64');
+                    audioBuffers[i] = i === 0 ? raw : stripId3v2(raw);
+                }
+            };
+            await Promise.all(Array.from({ length: Math.min(3, chunks.length) }, () => synthWorker()));
+            const mergedMp3 = Buffer.concat(audioBuffers.filter(Boolean));
+            if (!mergedMp3.length) throw new Error('TTS returned empty audio.');
+
+            // 7. Upload single continuous MP3 to Cloud Storage (us-central1 bucket)
+            const dlToken = crypto.randomUUID();
+            await file.save(mergedMp3, {
+                resumable: false,
+                metadata: {
+                    contentType: 'audio/mpeg',
+                    cacheControl: 'public, max-age=1209600',
+                    metadata: {
+                        firebaseStorageDownloadTokens: dlToken,
+                        voiceName: resolvedVoice,
+                        voiceTier: resolvedTier,
+                        durationSec: String(durationSec),
+                        charCount: String(charCount),
+                    },
+                },
+            });
+            const audioUrl = buildStorageDownloadUrl(STORAGE_BUCKET, objectPath, dlToken);
+
+            // 8. Increment monthly counter atomically & mark queue item ready
+            const counterField = resolvedTier === 'wavenet' ? 'wavenetCharsUsed' : 'chirp3CharsUsed';
+            await db.runTransaction(async (tx) => {
+                const snap = await tx.get(cfgRef);
+                const cur = snap.exists ? (snap.data() || {}) : {};
+                if (cur.month !== curMonth) {
+                    tx.set(cfgRef, {
+                        month: curMonth,
+                        chirp3CharsUsed: resolvedTier === 'chirp3' ? charCount : 0,
+                        wavenetCharsUsed: resolvedTier === 'wavenet' ? charCount : 0,
+                    }, { merge: true });
+                } else {
+                    tx.set(cfgRef, {
+                        [counterField]: FieldValue.increment(charCount),
+                    }, { merge: true });
+                }
+            });
+
+            const payload = {
+                status: 'ready',
+                audioSource: 'tts',
+                audioUrl,
+                audioBytes: mergedMp3.length,
+                durationSec,
+                charCount,
+                voiceName: resolvedVoice,
+                voiceTier: resolvedTier,
+                truncated: truncatedRes.truncated,
+                wordCount: spokenWords,
+                errorMsg: '',
+                updatedAt: Date.now(),
+            };
+            await queueRef.set(payload, { merge: true });
+            res.json({ ok: true, id: docId, ...payload });
+        } catch (err) {
+            if (isTtsApiDisabledError(err)) {
+                const msg = 'Cloud Text-to-Speech API is not enabled yet. Complete Phase 0 Step 1 in Google Cloud Console.';
+                await saveQueueError(msg, 'error');
+                res.status(503).json({ ok: false, code: 'TTS_API_DISABLED', error: msg });
+                return;
+            }
+            if (isStorageBucketMissingError(err)) {
+                const msg = 'Firebase Cloud Storage bucket (us-central1) is not initialized yet. Complete Phase 0 Step 2 in Firebase Console.';
+                await saveQueueError(msg, 'error');
+                res.status(503).json({ ok: false, code: 'STORAGE_NOT_READY', error: msg });
+                return;
+            }
+            const msg = err?.message || String(err);
+            console.error('[synthesizeVoice] error:', msg);
+            await saveQueueError(msg, 'error');
+            res.status(500).json({ ok: false, error: msg });
+        }
+    }
+);
+
+export const voiceFeed = onRequest(
+    {
+        region: 'us-central1',
+        memory: '256MiB',
+        timeoutSeconds: 15,
+        minInstances: 0,
+        maxInstances: 2,
+    },
+    async (req, res) => {
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+            res.status(405).send('Method not allowed');
+            return;
+        }
+        const uid = String(req.query?.u || '').trim();
+        const token = String(req.query?.t || '').trim();
+        if (!/^[A-Za-z0-9_-]{4,128}$/.test(uid) || !/^[a-f0-9]{16,128}$/.test(token)) {
+            res.status(403).send('Forbidden');
+            return;
+        }
+        try {
+            const userRef = db.collection(`artifacts/${APP_ID}/users`).doc(uid);
+            const cfgSnap = await userRef.collection('state').doc('voiceConfig').get();
+            const expected = cfgSnap.exists ? String(cfgSnap.data()?.feedToken || '') : '';
+            if (!expected || expected.length !== token.length) {
+                res.status(403).send('Forbidden');
+                return;
+            }
+            const a = Buffer.from(expected, 'utf8');
+            const b = Buffer.from(token, 'utf8');
+            if (!crypto.timingSafeEqual(a, b)) {
+                res.status(403).send('Forbidden');
+                return;
+            }
+
+            const qSnap = await userRef.collection('voiceQueue').limit(100).get();
+            const items = [];
+            qSnap.forEach(d => {
+                const it = d.data() || {};
+                if (it.status === 'ready' && isSafeHttpUrl(it.audioUrl)) {
+                    items.push({ id: d.id, ...it });
+                }
+            });
+            items.sort((a, b) => {
+                const ta = Date.parse(a.addedAt || '') || a.updatedAt || 0;
+                const tb = Date.parse(b.addedAt || '') || b.updatedAt || 0;
+                return tb - ta;
+            });
+
+            const reqHost = req.get('x-forwarded-host') || req.get('host') || 'voicefeed-dj3dxu3xwq-uc.a.run.app';
+            const feedUrlSelf = `https://${reqHost}?u=${encodeURIComponent(uid)}&t=${encodeURIComponent(token)}`;
+            const rssItems = items.map(it => {
+                const pubDate = new Date(Date.parse(it.addedAt || '') || it.updatedAt || Date.now()).toUTCString();
+                const type = /\.m4a(?:[?#]|$)/i.test(it.audioUrl) ? 'audio/mp4'
+                    : (/\.ogg(?:[?#]|$)/i.test(it.audioUrl) ? 'audio/ogg' : 'audio/mpeg');
+                const desc = it.excerpt
+                    ? `${it.source ? it.source + ' — ' : ''}${it.excerpt}`
+                    : (it.source || 'Queued from Today');
+                return `
+    <item>
+      <title>${xmlEsc(it.title || 'Untitled')}</title>
+      <link>${xmlEsc(it.link || it.audioUrl)}</link>
+      <guid isPermaLink="false">${xmlEsc(`today-voice:${it.id}`)}</guid>
+      <pubDate>${xmlEsc(pubDate)}</pubDate>
+      <description>${xmlEsc(desc)}</description>
+      <itunes:author>${xmlEsc(it.source || 'Today')}</itunes:author>
+      <itunes:duration>${xmlEsc(formatItunesDuration(it.durationSec))}</itunes:duration>
+      <enclosure url="${xmlEsc(it.audioUrl)}" length="${Math.max(0, parseInt(it.audioBytes || '0', 10) || 0)}" type="${type}" />
+    </item>`;
+            }).join('');
+
+            const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Today — Automated Voice</title>
+    <link>https://today.dautovic.com/</link>
+    <atom:link href="${xmlEsc(feedUrlSelf)}" rel="self" type="application/rss+xml" />
+    <description>Personal audio queue from Today (today.dautovic.com).</description>
+    <language>en-us</language>
+    <itunes:block>yes</itunes:block>
+    <itunes:explicit>false</itunes:explicit>
+    <itunes:author>Today</itunes:author>
+    <itunes:image href="https://today.dautovic.com/icon-512.png" />
+    <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>${rssItems}
+  </channel>
+</rss>`;
+
+            res.set('Content-Type', 'application/rss+xml; charset=utf-8');
+            res.set('Cache-Control', 'private, max-age=120');
+            res.status(200).send(xml);
+        } catch (err) {
+            console.error('[voiceFeed] error:', err?.message || err);
+            res.status(500).send('Internal error');
+        }
+    }
+);
+
+async function refreshUserPodcasts(userRef, onlyPodcastId = null, force = false) {
+    const podsCol = userRef.collection('podcasts');
+    const docs = [];
+    if (onlyPodcastId) {
+        const snap = await podsCol.doc(onlyPodcastId).get();
+        if (snap.exists) docs.push(snap);
+    } else {
+        const snap = await podsCol.get();
+        snap.forEach(d => docs.push(d));
+    }
+    let updated = 0;
+    let newEpisodes = 0;
+    for (const d of docs) {
+        const show = d.data() || {};
+        if (!show.feedUrl || !isSafeHttpUrl(show.feedUrl)) continue;
+        try {
+            const headers = {
+                'User-Agent': UA,
+                'Accept': 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*',
+            };
+            if (!force && show.etag) headers['If-None-Match'] = show.etag;
+            if (!force && show.lastModified) headers['If-Modified-Since'] = show.lastModified;
+            const res = await fetch(show.feedUrl, {
+                redirect: 'follow',
+                signal: AbortSignal.timeout(10000),
+                headers,
+            });
+            if (res.status === 304) continue;
+            if (!res.ok) continue;
+            const xml = await res.text();
+            if (!xml || !xml.trim().startsWith('<')) continue;
+            const parsed = parsePodcastFeedXml(xml, show.feedUrl);
+            if (!parsed || !parsed.episodes.length) continue;
+
+            const epCol = d.ref.collection('episodes');
+            const refs = parsed.episodes.map(ep => epCol.doc(ep.id));
+            const existing = await db.getAll(...refs);
+            const batch = db.batch();
+            let ops = 0;
+            for (let i = 0; i < parsed.episodes.length; i++) {
+                if (existing[i].exists) continue;
+                const ep = parsed.episodes[i];
+                batch.set(refs[i], {
+                    ...ep,
+                    podcastId: d.id,
+                    podcastTitle: parsed.title || show.title || 'Podcast',
+                    played: false,
+                    fetchedAt: Date.now(),
+                });
+                ops++;
+                newEpisodes++;
+            }
+            if (ops > 0) await batch.commit();
+
+            const showUpdates = { lastFetchedAt: Date.now() };
+            const etag = res.headers.get('etag');
+            const lastModified = res.headers.get('last-modified');
+            if (etag) showUpdates.etag = etag;
+            if (lastModified) showUpdates.lastModified = lastModified;
+            if (!show.artwork && parsed.artwork) showUpdates.artwork = parsed.artwork;
+            if (!show.description && parsed.description) showUpdates.description = parsed.description;
+            if (!show.author && parsed.author) showUpdates.author = parsed.author;
+            await d.ref.set(showUpdates, { merge: true });
+            updated++;
+        } catch {
+            // Keep refreshing remaining shows
+        }
+    }
+    return { updated, newEpisodes };
+}
+
+export const podcastApi = onRequest(
+    {
+        region: 'us-central1',
+        memory: '256MiB',
+        timeoutSeconds: 20,
+        minInstances: 0,
+        maxInstances: 2,
+        cors: true,
+    },
+    async (req, res) => {
+        if (req.method !== 'POST' && req.method !== 'GET') {
+            res.status(405).json({ ok: false, error: 'Method not allowed' });
+            return;
+        }
+        const uid = await verifyAuth(req, res);
+        if (!uid) return;
+
+        const userRef = db.collection(`artifacts/${APP_ID}/users`).doc(uid);
+        const body = req.method === 'POST' ? (req.body || {}) : (req.query || {});
+        const action = String(body.action || '').trim();
+
+        if (action === 'search') {
+            const term = String(body.term || body.q || '').trim();
+            if (!term) {
+                res.status(400).json({ ok: false, error: 'Missing search term' });
+                return;
+            }
+            try {
+                const url = `https://itunes.apple.com/search?media=podcast&entity=podcast&limit=12&term=${encodeURIComponent(term)}`;
+                const upstream = await fetch(url, { signal: AbortSignal.timeout(8000) });
+                if (!upstream.ok) {
+                    res.status(502).json({ ok: false, error: `iTunes search HTTP ${upstream.status}` });
+                    return;
+                }
+                const data = await upstream.json();
+                const results = (Array.isArray(data?.results) ? data.results : [])
+                    .filter(r => r && isSafeHttpUrl(r.feedUrl))
+                    .map(r => ({
+                        title: String(r.collectionName || r.trackName || 'Podcast'),
+                        author: String(r.artistName || ''),
+                        feedUrl: String(r.feedUrl),
+                        artwork: isSafeHttpUrl(r.artworkUrl600 || r.artworkUrl100) ? String(r.artworkUrl600 || r.artworkUrl100) : '',
+                        genre: String(r.primaryGenreName || ''),
+                        trackCount: Number(r.trackCount) || 0,
+                    }));
+                res.json({ ok: true, results });
+            } catch (err) {
+                res.status(502).json({ ok: false, error: err?.message || String(err) });
+            }
+            return;
+        }
+
+        if (action === 'subscribe') {
+            const feedUrl = String(body.feedUrl || '').trim();
+            if (!isSafeHttpUrl(feedUrl)) {
+                res.status(400).json({ ok: false, error: 'Invalid podcast feed URL' });
+                return;
+            }
+            try {
+                const upstream = await fetch(feedUrl, {
+                    redirect: 'follow',
+                    signal: AbortSignal.timeout(10000),
+                    headers: {
+                        'User-Agent': UA,
+                        'Accept': 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*',
+                    },
+                });
+                if (!upstream.ok) {
+                    res.status(502).json({ ok: false, error: `Feed HTTP ${upstream.status}` });
+                    return;
+                }
+                const xml = await upstream.text();
+                const parsed = parsePodcastFeedXml(xml, feedUrl);
+                if (!parsed || !parsed.episodes.length) {
+                    res.status(422).json({ ok: false, error: 'No playable podcast audio episodes found in that feed.' });
+                    return;
+                }
+                const podcastId = storyIdFromLink(feedUrl);
+                const podRef = userRef.collection('podcasts').doc(podcastId);
+                const podcast = {
+                    id: podcastId,
+                    title: parsed.title,
+                    author: parsed.author,
+                    description: parsed.description,
+                    artwork: parsed.artwork,
+                    siteUrl: parsed.siteUrl,
+                    feedUrl,
+                    etag: upstream.headers.get('etag') || '',
+                    lastModified: upstream.headers.get('last-modified') || '',
+                    lastFetchedAt: Date.now(),
+                    addedAt: new Date().toISOString(),
+                };
+                await podRef.set(podcast, { merge: true });
+
+                const epCol = podRef.collection('episodes');
+                const refs = parsed.episodes.map(ep => epCol.doc(ep.id));
+                const existing = await db.getAll(...refs);
+                const batch = db.batch();
+                const savedEpisodes = [];
+                for (let i = 0; i < parsed.episodes.length; i++) {
+                    const ep = parsed.episodes[i];
+                    if (existing[i].exists) {
+                        savedEpisodes.push({ id: ep.id, ...existing[i].data() });
+                        continue;
+                    }
+                    const docData = {
+                        ...ep,
+                        podcastId,
+                        podcastTitle: parsed.title,
+                        played: false,
+                        fetchedAt: Date.now(),
+                    };
+                    batch.set(refs[i], docData);
+                    savedEpisodes.push(docData);
+                }
+                await batch.commit();
+                res.json({ ok: true, podcast, episodes: savedEpisodes });
+            } catch (err) {
+                res.status(502).json({ ok: false, error: err?.message || String(err) });
+            }
+            return;
+        }
+
+        if (action === 'refresh') {
+            try {
+                const onlyId = body.podcastId ? String(body.podcastId).trim() : null;
+                const force = !!body.force;
+                const result = await refreshUserPodcasts(userRef, onlyId, force);
+                res.json({ ok: true, ...result });
+            } catch (err) {
+                res.status(500).json({ ok: false, error: err?.message || String(err) });
+            }
+            return;
+        }
+
+        if (action === 'unsubscribe') {
+            const podcastId = String(body.podcastId || '').trim();
+            if (!/^[a-f0-9]{12,64}$/i.test(podcastId)) {
+                res.status(400).json({ ok: false, error: 'Invalid podcastId' });
+                return;
+            }
+            try {
+                const podRef = userRef.collection('podcasts').doc(podcastId);
+                const epsSnap = await podRef.collection('episodes').get();
+                const batch = db.batch();
+                epsSnap.docs.forEach(d => batch.delete(d.ref));
+                batch.delete(podRef);
+                await batch.commit();
+                res.json({ ok: true });
+            } catch (err) {
+                res.status(500).json({ ok: false, error: err?.message || String(err) });
+            }
+            return;
+        }
+
+        res.status(400).json({ ok: false, error: 'Unknown action' });
     }
 );
