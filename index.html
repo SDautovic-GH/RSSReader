@@ -13414,13 +13414,21 @@
 
             <!-- Feeds (the feed manager) -->
             <div id="settings-panel-feeds" class="px-5 pt-8 pb-6 overflow-y-auto flex-1 no-scrollbar">
-                <div class="flex items-center justify-between mb-4">
-                    <button onclick="openAddFeedModal()" class="pill-btn pill-primary inline-flex">
-                        <svg class="w-4 h-4">
-                            <use href="#icon-plus" />
-                        </svg>
-                        Add feed
-                    </button>
+                <div class="flex items-center justify-between gap-2 mb-4">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <button onclick="openAddFeedModal()" class="pill-btn pill-primary inline-flex">
+                            <svg class="w-4 h-4">
+                                <use href="#icon-plus" />
+                            </svg>
+                            Add feed
+                        </button>
+                        <button onclick="window.openAddPodcastModal()" class="pill-btn inline-flex">
+                            <svg class="w-4 h-4">
+                                <use href="#icon-podcast" />
+                            </svg>
+                            Add podcast
+                        </button>
+                    </div>
                     <div>
                         <button id="feeds-overflow-trigger" onclick="toggleFeedsOverflow(event)"
                             class="p-2 rounded-lg text-gray-500" title="More">
@@ -13941,6 +13949,14 @@
             <div id="manual-feed-newcat-wrap" class="hidden mb-3">
                 <input type="text" id="manual-feed-newcat" placeholder="New category name"
                     class="w-full p-3 bg-gray-50 dark:bg-gray-900 border rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+            <div class="mb-3">
+                <button type="button" onclick="window.switchAddFeedToPodcast()"
+                    class="text-xs text-blue-500 hover:underline inline-flex items-center gap-1"
+                    style="background:none;border:none;padding:0;cursor:pointer;">
+                    <svg class="w-3.5 h-3.5"><use href="#icon-podcast" /></svg>
+                    <span>Adding a podcast? Search or add podcast →</span>
+                </button>
             </div>
             <div class="form-sheet-actions flex justify-end space-x-3">
                 <button onclick="closeAddFeedModal()" class="form-sheet-cancel pill-btn">Cancel</button>
@@ -21590,14 +21606,31 @@
             }
         };
 
-        window.openAddPodcastModal = () => {
+        window.openAddPodcastModal = (prefill) => {
             const modal = document.getElementById('add-podcast-modal');
             if (!modal) return;
+            const searchIn = document.getElementById('podcast-search-input');
+            const rssIn = document.getElementById('podcast-rss-input');
             document.getElementById('podcast-search-results').innerHTML = '';
-            document.getElementById('podcast-rss-input').value = '';
+            if (searchIn) searchIn.value = prefill?.query || '';
+            if (rssIn) rssIn.value = prefill?.url || '';
             window.reopenSheet(modal);
             modal.classList.remove('hidden');
-            setTimeout(() => document.getElementById('podcast-search-input')?.focus(), 80);
+            setTimeout(() => (prefill?.url ? rssIn : searchIn)?.focus(), 80);
+            if (prefill?.query) setTimeout(() => window.searchPodcastsUI(), 90);
+        };
+
+        window.switchAddFeedToPodcast = () => {
+            const rawUrl = document.getElementById('manual-feed-url')?.value?.trim() || '';
+            const rawTitle = document.getElementById('manual-feed-title')?.value?.trim() || '';
+            const isUrl = /^https?:\/\//i.test(rawUrl);
+            window.closeAddFeedModal?.();
+            setTimeout(() => {
+                window.openAddPodcastModal({
+                    url: isUrl ? rawUrl : '',
+                    query: !isUrl ? (rawUrl || rawTitle) : '',
+                });
+            }, 60);
         };
 
         window.closeAddPodcastModal = () => {
@@ -21644,6 +21677,7 @@
             if (res?.ok) {
                 if (btn) btn.textContent = 'Subscribed';
                 window.showToast?.(`Subscribed to ${res.podcast?.title || 'podcast'}`);
+                if (typeof renderLocalFeedList === 'function') renderLocalFeedList();
                 window.refreshAudioHubIfVisible?.();
             } else {
                 if (btn) { btn.disabled = false; btn.textContent = 'Subscribe'; }
@@ -21662,6 +21696,7 @@
             if (res?.ok) {
                 input.value = '';
                 window.showToast?.(`Subscribed to ${res.podcast?.title || 'podcast'}`);
+                if (typeof renderLocalFeedList === 'function') renderLocalFeedList();
                 window.refreshAudioHubIfVisible?.();
             } else {
                 window.showToast?.(res?.error || 'Could not subscribe', true);
@@ -28052,7 +28087,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 775;
+        window.APP_BUILD = 776;
 
         (async function initApp() {
             try {
