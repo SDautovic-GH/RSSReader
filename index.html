@@ -7330,12 +7330,14 @@
             flex-wrap: wrap;
         }
 
-        [data-audio-hub="podcasts"] .audio-hub-header {
+        [data-audio-hub="podcasts"] .audio-hub-header,
+        [data-audio-hub="voice"] .audio-hub-header {
             padding-bottom: 14px;
             margin-bottom: 14px;
         }
 
-        [data-audio-hub="podcasts"] .audio-hub-actions {
+        [data-audio-hub="podcasts"] .audio-hub-actions,
+        [data-audio-hub="voice"] .audio-hub-actions {
             flex-wrap: nowrap;
             gap: 6px;
             flex-shrink: 0;
@@ -7363,36 +7365,11 @@
             border-color: rgba(245, 158, 11, 0.3);
         }
 
-        .audio-quota-line {
+        .audio-rss-head {
             display: flex;
             align-items: center;
-            gap: 12px;
-            flex-wrap: wrap;
-            font-size: 12px;
-            color: var(--text-3, #8b949e);
-            margin-bottom: 16px;
-        }
-
-        .audio-quota-bar {
-            width: 110px;
-            height: 5px;
-            border-radius: 9999px;
-            background: rgba(255, 255, 255, 0.1);
-            overflow: hidden;
-            display: inline-block;
-            vertical-align: middle;
-            margin-left: 6px;
-        }
-
-        html:not(.dark) .audio-quota-bar {
-            background: rgba(0, 0, 0, 0.1);
-        }
-
-        .audio-quota-bar>i {
-            display: block;
-            height: 100%;
-            background: var(--accent);
-            border-radius: 9999px;
+            justify-content: space-between;
+            gap: 8px;
         }
 
         .audio-rss-panel {
@@ -7562,15 +7539,6 @@
             color: #374151;
         }
 
-        .audio-badge.is-ready {
-            background: rgba(16, 185, 129, 0.14);
-            color: #34d399;
-        }
-
-        html:not(.dark) .audio-badge.is-ready {
-            color: #047857;
-        }
-
         .audio-badge.is-native {
             background: rgba(77, 124, 199, 0.16);
             color: #5d8cd7;
@@ -7646,21 +7614,24 @@
         }
 
         .audio-mini-btn.is-icon {
-            width: 30px;
+            width: 31.46px;
+            height: 31.46px;
             padding: 0;
+            border: none;
+            background: transparent;
             justify-content: center;
-            color: var(--text-3, #8b949e);
-            transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+            color: #8b949e;
+            transition: color 0.15s ease, background-color 0.15s ease;
         }
 
         .audio-mini-btn.is-icon:hover {
-            color: var(--text-1, #f0f6fc);
+            color: #f0f6fc;
+            background: rgba(255, 255, 255, 0.08);
         }
 
         .audio-mini-btn.is-icon.is-danger-hover:hover {
             color: #f87171;
-            border-color: rgba(248, 113, 113, 0.32);
-            background: rgba(239, 68, 68, 0.10);
+            background: rgba(239, 68, 68, 0.12);
         }
 
         html:not(.dark) .audio-mini-btn {
@@ -7682,11 +7653,11 @@
 
         html:not(.dark) .audio-mini-btn.is-icon:hover {
             color: #111827;
+            background: rgba(0, 0, 0, 0.05);
         }
 
         html:not(.dark) .audio-mini-btn.is-icon.is-danger-hover:hover {
             color: #dc2626;
-            border-color: rgba(220, 38, 38, 0.28);
             background: rgba(220, 38, 38, 0.08);
         }
 
@@ -7696,8 +7667,8 @@
         }
 
         .audio-mini-btn.is-icon svg {
-            width: 14px;
-            height: 14px;
+            width: 16.94px;
+            height: 16.94px;
         }
 
         .podcast-ep-notes {
@@ -13703,7 +13674,7 @@
 
 
                 <!-- VOICE & AUDIO -->
-                <div>
+                <div id="settings-voice-section">
                     <h3 class="settings-section-label">Voice &amp; Audio</h3>
                     <div class="settings-list">
                         <div class="settings-row">
@@ -21840,6 +21811,22 @@
             </div>`;
         }
 
+        window.openVoiceSettings = () => {
+            if (!settingsSheetOpen()) window.toggleSettings('prefs');
+            else window.switchSettingsTab('prefs');
+            requestAnimationFrame(() => setTimeout(() => {
+                document.getElementById('settings-voice-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 30));
+        };
+
+        window.showVoiceMenu = (from) => {
+            window.showActionMenu(from, [
+                [window._audioRssPanelOpen ? 'Hide Private Podcast RSS' : 'Private Podcast RSS', () => window.toggleAudioRssPanel()],
+                '-',
+                ['Voice Settings…', () => window.openVoiceSettings()],
+            ]);
+        };
+
         function buildVoiceHubHtml() {
             const list = (window.voiceQueueBucket?.list?.() || []).slice().sort((a, b) => (a.order || 0) - (b.order || 0));
             const cfg = window.voiceConfigStore?.get?.() || {};
@@ -21850,10 +21837,16 @@
             const fmtK = n => n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
             const feedUrl = window.voiceConfigStore?.getFeedUrl?.() || '';
             const readyCount = list.filter(it => it.status === 'ready' && safeUrl(it.audioUrl)).length;
+            const quotaWarn = (cPct >= 85 || wPct >= 85)
+                ? `<div class="audio-notice is-warn">Monthly voice quota: Chirp 3 HD ${fmtK(cUsed)} / 850k · WaveNet ${fmtK(wUsed)} / 3.5M</div>`
+                : '';
 
             const rssPanel = window._audioRssPanelOpen ? `
                 <div class="audio-rss-panel">
-                    <div class="text-sm font-semibold">Private Podcast RSS Feed</div>
+                    <div class="audio-rss-head">
+                        <div class="text-sm font-semibold">Private Podcast RSS Feed</div>
+                        <button type="button" class="audio-mini-btn is-icon" onclick="window.toggleAudioRssPanel()" title="Close" aria-label="Close Private Podcast RSS"><svg aria-hidden="true"><use href="#icon-close"/></svg></button>
+                    </div>
                     <div class="text-xs text-gray-500 mt-1">Paste once into Apple Podcasts or Overcast (“Follow a Show by URL”) for CarPlay and bulletproof locked-screen playback.</div>
                     <div class="audio-rss-row">
                         <input type="text" class="audio-rss-input" readonly value="${esc(feedUrl || 'Sign in to generate URL')}" onclick="this.select()">
@@ -21868,10 +21861,9 @@
                 const savedPos = window._audioProgressCache[progKey]?.pos || 0;
                 const pct = dur > 0 ? Math.min(100, Math.round((savedPos / dur) * 100)) : 0;
                 const isCur = window.audioPlayer._cur?.progressKey === progKey;
+                const isTtsReady = it.status === 'ready' && it.audioSource !== 'native';
                 const badge = it.status === 'ready'
-                    ? (it.audioSource === 'native'
-                        ? `<span class="audio-badge is-native">Native Audio</span>`
-                        : `<span class="audio-badge is-ready">Ready${dur ? ' · ' + Math.max(1, Math.round(dur / 60)) + 'm' : ''}</span>`)
+                    ? (it.audioSource === 'native' ? `<span class="audio-badge is-native">Native Audio</span>` : '')
                     : it.status === 'generating'
                         ? `<span class="audio-badge">Preparing…</span>`
                         : it.status === 'snippet'
@@ -21879,6 +21871,7 @@
                             : it.status === 'error'
                                 ? `<span class="audio-badge is-error">Needs setup / Retry</span>`
                                 : `<span class="audio-badge">Queued</span>`;
+                const metaDur = (isTtsReady && dur) ? `<span>· ${Math.max(1, Math.round(dur / 60))}m</span>` : '';
                 const linkEsc = esc(it.link).replace(/'/g, '&#39;');
                 const idEsc = esc(it.id || it.link).replace(/'/g, '&#39;');
                 const snippetCtrls = it.status === 'snippet' ? `
@@ -21894,6 +21887,7 @@
                             <div class="voice-card-body">
                                 <div class="voice-card-source">
                                     <span>${esc(it.source || 'Article')}</span>
+                                    ${metaDur}
                                     ${badge}
                                     ${it.truncated ? `<span class="audio-badge is-warn">Capped at 20k chars</span>` : ''}
                                 </div>
@@ -21931,16 +21925,12 @@
                             <h2 class="app-title font-bold text-gray-900 dark:text-white leading-tight">Listen Later</h2>
                         </div>
                         <div class="audio-hub-actions">
-                            ${readyCount > 0 ? `<button type="button" class="pill-btn pill-primary" onclick="window.playVoiceQueue()">Play Queue (${readyCount})</button>` : ''}
-                            <button type="button" class="pill-btn" onclick="window.toggleAudioRssPanel()">Private Podcast RSS</button>
-                            <button type="button" class="pill-btn" onclick="toggleSettings()">Voice Settings</button>
+                            ${readyCount > 0 ? `<button type="button" class="pill-btn pill-primary" onclick="window.playVoiceQueue()" aria-label="Play Listen Later queue">Play${readyCount > 1 ? ` (${readyCount})` : ''}</button>` : ''}
+                            <button type="button" class="icon-act" onclick="event.stopPropagation(); window.showVoiceMenu(this)" title="Listen Later options" aria-label="Listen Later options"><svg aria-hidden="true"><use href="#icon-more"/></svg></button>
                         </div>
                     </div>
                     ${buildAudioSetupBanner()}
-                    <div class="audio-quota-line">
-                        <span>Chirp 3 HD: ${fmtK(cUsed)} / 850k<span class="audio-quota-bar"><i style="width:${cPct}%"></i></span></span>
-                        <span>WaveNet: ${fmtK(wUsed)} / 3.5M<span class="audio-quota-bar"><i style="width:${wPct}%"></i></span></span>
-                    </div>
+                    ${quotaWarn}
                     ${rssPanel}
                     ${cardsHtml}
                 </div>`;
@@ -28161,7 +28151,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 780;
+        window.APP_BUILD = 781;
 
         (async function initApp() {
             try {
