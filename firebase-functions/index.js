@@ -1484,7 +1484,7 @@ export const voiceFeed = onRequest(
             const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:atom="http://www.w3.org/2005/Atom">
   <channel>
-    <title>Today — Automated Voice</title>
+    <title>Today — Listen Later</title>
     <link>https://today.dautovic.com/</link>
     <atom:link href="${xmlEsc(feedUrlSelf)}" rel="self" type="application/rss+xml" />
     <description>Personal audio queue from Today (today.dautovic.com).</description>
