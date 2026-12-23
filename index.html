@@ -7098,28 +7098,6 @@
             gap: 1px;
         }
 
-        .tts-player .tts-queue-btn {
-            width: auto;
-            height: 26px;
-            padding: 0 8px;
-            gap: 4px;
-            font-size: 11px;
-            font-weight: 600;
-            font-variant-numeric: tabular-nums;
-            flex-shrink: 0;
-            background: rgba(255, 255, 255, 0.10);
-            border-radius: 9999px;
-        }
-
-        .tts-player .tts-queue-btn svg {
-            width: 13px;
-            height: 13px;
-        }
-
-        html:not(.dark) .tts-player .tts-queue-btn {
-            background: rgba(0, 0, 0, 0.06);
-        }
-
         .tts-media-title {
             font-size: 13px;
             font-weight: 600;
@@ -7192,26 +7170,6 @@
         .tts-media-controls button {
             width: 36px;
             height: 34px;
-        }
-
-        .tts-media-controls .tts-sleep-btn {
-            width: auto;
-            min-width: 34px;
-            padding: 0 6px;
-            gap: 3px;
-        }
-
-        .tts-sleep-lbl {
-            font-size: 10.5px;
-            font-weight: 700;
-            font-variant-numeric: tabular-nums;
-            letter-spacing: -0.02em;
-        }
-
-        .tts-player .tts-sleep-btn.is-on,
-        html:not(.dark) .tts-player .tts-sleep-btn.is-on {
-            color: var(--accent);
-            background: rgba(var(--accent-rgb), 0.18);
         }
 
         .tts-media-controls .tts-play-main {
@@ -13541,10 +13499,6 @@
                     <div id="audio-player-title" class="tts-media-title">Nothing playing</div>
                     <div id="audio-player-sub" class="tts-media-sub"></div>
                 </div>
-                <button id="audio-player-queue" type="button" class="tts-queue-btn hidden" onclick="event.stopPropagation(); window.showUpNextMenu(this)" title="Up Next queue" aria-label="Up Next queue">
-                    <svg aria-hidden="true"><use href="#icon-list" /></svg>
-                    <span id="audio-player-queue-count">0</span>
-                </button>
             </div>
             <div class="tts-media-progress-row">
                 <span id="audio-player-cur" class="tts-media-time">0:00</span>
@@ -13563,10 +13517,6 @@
                     <svg aria-hidden="true"><use href="#icon-skip-fwd-15" /></svg>
                 </button>
                 <button id="audio-player-speed" type="button" onclick="window.audioPlayerCycleSpeed()" title="Playback speed" aria-label="Playback speed" class="tts-speed-btn">1×</button>
-                <button id="audio-player-sleep" type="button" class="tts-sleep-btn" onclick="event.stopPropagation(); window.showSleepTimerMenu(this)" title="Sleep timer" aria-label="Sleep timer">
-                    <svg aria-hidden="true"><use href="#icon-moon" /></svg>
-                    <span id="audio-player-sleep-lbl" class="tts-sleep-lbl hidden"></span>
-                </button>
                 <button id="audio-player-next" type="button" onclick="window.audioPlayerNext()" title="Next track" aria-label="Next track">
                     <svg aria-hidden="true"><use href="#icon-skip-next" /></svg>
                 </button>
@@ -21406,9 +21356,6 @@
                 } catch (e) { return {}; }
             })(),
             _showRemaining: localStorage.getItem(AUDIO_SHOW_REMAINING_KEY) === '1',
-            _sleepMode: null,
-            _sleepEndsAt: 0,
-            _sleepTickId: null,
             _volume: (() => {
                 const v = parseFloat(localStorage.getItem('newsreader_audio_volume'));
                 return Number.isFinite(v) && v >= 0 && v <= 1 ? v : 1;
@@ -21607,137 +21554,12 @@
                         }
                     }
                 }
-                if (this._sleepMode === 'end') {
-                    this.clearSleepTimer();
-                    this.stop();
-                    window.showToast?.('Sleep timer paused at end of track');
-                    return;
-                }
                 if (this._idx + 1 < this._queue.length) {
                     this._idx++;
                     this.startCurrent();
                     return;
                 }
                 this.stop();
-            },
-
-            queueNext(track) {
-                if (!track || !safeUrl(track.audioUrl)) {
-                    window.showToast?.('Track has no playable audio URL', true);
-                    return;
-                }
-                if (!this._cur) {
-                    this.playQueue([track], 0);
-                    return;
-                }
-                for (let i = this._queue.length - 1; i > this._idx; i--) {
-                    if (this._queue[i]?.progressKey === track.progressKey) {
-                        this._queue.splice(i, 1);
-                    }
-                }
-                this._queue.splice(this._idx + 1, 0, track);
-                this.preloadNext();
-                this.syncUI();
-                window.showToast?.(`Up next: ${track.title || 'Track'}`);
-            },
-
-            jumpToQueue(idx) {
-                if (idx < 0 || idx >= this._queue.length || idx === this._idx) return;
-                this.persistProgress(true);
-                this._idx = idx;
-                this.startCurrent();
-            },
-
-            removeFromQueue(idx) {
-                if (idx <= this._idx || idx >= this._queue.length) return;
-                this._queue.splice(idx, 1);
-                this.preloadNext();
-                this.syncUI();
-            },
-
-            clearUpNext() {
-                if (this._idx >= 0 && this._queue.length > this._idx + 1) {
-                    this._queue = this._queue.slice(0, this._idx + 1);
-                    this.syncUI();
-                }
-            },
-
-            clearSleepTimer() {
-                if (this._sleepTickId) {
-                    clearInterval(this._sleepTickId);
-                    this._sleepTickId = null;
-                }
-                this._sleepMode = null;
-                this._sleepEndsAt = 0;
-                if (this._el) this._el.volume = this._volume;
-                this.syncSleepUI();
-            },
-
-            setSleepTimer(val) {
-                this.clearSleepTimer();
-                if (!val || val === 'off') {
-                    window.showToast?.('Sleep timer off');
-                    return;
-                }
-                if (val === 'end') {
-                    this._sleepMode = 'end';
-                    this.syncSleepUI();
-                    window.showToast?.('Sleep timer: end of track');
-                    return;
-                }
-                const mins = Number(val);
-                if (!Number.isFinite(mins) || mins <= 0) return;
-                this._sleepMode = 'timer';
-                this._sleepEndsAt = Date.now() + mins * 60000;
-                this._sleepTickId = setInterval(() => this.onSleepTick(), 1000);
-                this.syncSleepUI();
-                window.showToast?.(`Sleep timer: ${mins} min`);
-            },
-
-            onSleepTick() {
-                if (this._sleepMode !== 'timer') return;
-                const leftMs = this._sleepEndsAt - Date.now();
-                if (leftMs <= 0) {
-                    const el = this._el;
-                    if (el) {
-                        try { el.pause(); } catch (e) { }
-                        el.volume = this._volume;
-                    }
-                    this.clearSleepTimer();
-                    this.syncUI();
-                    this.updateMediaSession();
-                    window.showToast?.('Sleep timer paused playback');
-                    return;
-                }
-                // iOS Safari keeps audio.volume read-only, so fade gently on desktop only.
-                if (leftMs <= 3000 && this._el && !this._el.paused && !isMobile()) {
-                    this._el.volume = Math.max(0.05, this._volume * (leftMs / 3000));
-                }
-                this.syncSleepUI();
-            },
-
-            syncSleepUI() {
-                const btn = document.getElementById('audio-player-sleep');
-                const lbl = document.getElementById('audio-player-sleep-lbl');
-                if (!btn) return;
-                const active = this._sleepMode === 'timer' || this._sleepMode === 'end';
-                btn.classList.toggle('is-on', active);
-                if (!lbl) return;
-                if (this._sleepMode === 'end') {
-                    lbl.textContent = 'End';
-                    lbl.classList.remove('hidden');
-                    btn.title = 'Sleep timer: end of track';
-                } else if (this._sleepMode === 'timer') {
-                    const minsLeft = Math.max(1, Math.ceil((this._sleepEndsAt - Date.now()) / 60000));
-                    lbl.textContent = `${minsLeft}m`;
-                    lbl.classList.remove('hidden');
-                    btn.title = `Sleep timer: ${minsLeft} min left`;
-                } else {
-                    lbl.textContent = '';
-                    lbl.classList.add('hidden');
-                    btn.title = 'Sleep timer';
-                }
-                btn.setAttribute('aria-label', btn.title);
             },
 
             toggle() {
@@ -21811,7 +21633,6 @@
             },
 
             stop() {
-                this.clearSleepTimer();
                 this.persistProgress(true);
                 if (this._el) {
                     try {
@@ -21846,7 +21667,6 @@
 
             syncUI() {
                 this.syncVolumeUI();
-                this.syncSleepUI();
                 const track = this._cur;
                 const el = this._el;
                 if (!track) return;
@@ -21856,8 +21676,6 @@
                 const toggleBtn = document.getElementById('audio-player-toggle');
                 const speedBtn = document.getElementById('audio-player-speed');
                 const nextBtn = document.getElementById('audio-player-next');
-                const queueBtn = document.getElementById('audio-player-queue');
-                const queueCountEl = document.getElementById('audio-player-queue-count');
                 if (artEl) artEl.src = safeUrl(track.artwork) || './icon-192.png';
                 if (titleEl) titleEl.textContent = track.title || 'Untitled';
                 if (subEl) {
@@ -21873,10 +21691,6 @@
                 if (speedBtn) speedBtn.textContent = `${this._rate}×`;
                 const upcoming = Math.max(0, this._queue.length - this._idx - 1);
                 if (nextBtn) nextBtn.classList.toggle('hidden', upcoming === 0);
-                if (queueBtn) {
-                    queueBtn.classList.toggle('hidden', upcoming === 0);
-                    if (queueCountEl) queueCountEl.textContent = String(upcoming);
-                }
                 const cur = el ? el.currentTime : 0;
                 const dur = (el && Number.isFinite(el.duration) && el.duration > 0) ? el.duration : (track.durationSec || 0);
                 this.syncProgressUI(cur, dur);
@@ -21956,33 +21770,6 @@
             audioPlayer._showRemaining = !audioPlayer._showRemaining;
             try { localStorage.setItem(AUDIO_SHOW_REMAINING_KEY, audioPlayer._showRemaining ? '1' : '0'); } catch (e) { }
             audioPlayer.syncUI();
-        };
-        window.showSleepTimerMenu = (from) => {
-            const entries = [
-                [audioPlayer._sleepMode === 'timer' && Math.abs((audioPlayer._sleepEndsAt - Date.now()) - 15 * 60000) < 60000 ? '✓ 15 minutes' : '15 minutes', () => audioPlayer.setSleepTimer(15)],
-                ['30 minutes', () => audioPlayer.setSleepTimer(30)],
-                ['45 minutes', () => audioPlayer.setSleepTimer(45)],
-                [audioPlayer._sleepMode === 'end' ? '✓ End of track' : 'End of track', () => audioPlayer.setSleepTimer('end')],
-            ];
-            if (audioPlayer._sleepMode) entries.push('-', ['Turn off sleep timer', () => audioPlayer.setSleepTimer('off')]);
-            window.showActionMenu(from, entries);
-        };
-        window.showUpNextMenu = (from) => {
-            const start = audioPlayer._idx + 1;
-            const upcoming = audioPlayer._queue.slice(start);
-            if (!upcoming.length) {
-                window.showToast?.('Nothing else in Up Next');
-                return;
-            }
-            const trunc = s => (s || 'Untitled').length > 34 ? (s || 'Untitled').slice(0, 33) + '…' : (s || 'Untitled');
-            const entries = upcoming.slice(0, 10).map((t, offset) => {
-                const qIdx = start + offset;
-                const tag = t.kind === 'voice' ? 'Listen' : 'Podcast';
-                return [`${esc(trunc(t.title))} · ${tag}`, () => audioPlayer.jumpToQueue(qIdx)];
-            });
-            if (upcoming.length > 10) entries.push([`+${upcoming.length - 10} more queued`, () => { }]);
-            entries.push('-', [`Clear Up Next (${upcoming.length})`, () => audioPlayer.clearUpNext()]);
-            window.showActionMenu(from, entries);
         };
         window.audioPlayerSetVolume = (pct) => {
             const v = Math.max(0, Math.min(1, Number(pct) / 100));
@@ -22148,37 +21935,6 @@
                 return;
             }
             window.playPodcastEpisode(podcastId, epId, targetSec);
-        };
-
-        window.playNextPodcastEpisode = (podcastId, epId) => {
-            const eps = window.podcastsStore?.listEpisodes?.(podcastId) || [];
-            const ep = eps.find(e => e.id === epId && e.podcastId === podcastId);
-            if (!ep || !safeUrl(ep.audioUrl)) { window.showToast?.('Episode has no playable audio URL', true); return; }
-            audioPlayer.queueNext({
-                kind: 'podcast',
-                progressKey: `pd:${ep.podcastId}:${ep.id}`,
-                title: ep.title || 'Episode',
-                subtitle: ep.podcastTitle || 'Podcast',
-                artwork: safeUrl(ep.image) || '',
-                audioUrl: ep.audioUrl,
-                durationSec: ep.durationSec || 0,
-                raw: ep,
-            });
-        };
-
-        window.playNextVoiceItem = (idOrLink) => {
-            const item = (window.voiceQueueBucket?.list?.() || []).find(it => it.id === idOrLink || it.link === idOrLink);
-            if (!item || !safeUrl(item.audioUrl)) { window.showToast?.('Audio track is not ready yet', true); return; }
-            audioPlayer.queueNext({
-                kind: 'voice',
-                progressKey: `vq:${item.id || item.link}`,
-                title: item.title || 'Untitled',
-                subtitle: item.source || 'Listen Later',
-                artwork: safeUrl(item.image) || '',
-                audioUrl: item.audioUrl,
-                durationSec: item.durationSec || 0,
-                raw: item,
-            });
         };
 
         window.openVoiceQueueArticle = (link) => {
@@ -22614,7 +22370,7 @@
                         ${pct > 0 ? `<div class="audio-progress-track"><i style="width:${pct}%"></i></div>` : ''}
                         <div class="voice-card-ctrls">
                             ${it.status === 'ready' && safeUrl(it.audioUrl)
-                                ? `<button type="button" class="audio-mini-btn is-primary" onclick="window.playVoiceQueue('${idEsc}')">${isCur ? 'Playing' : (savedPos > 5 ? 'Resume' : 'Play')}</button>${!isCur ? `<button type="button" class="audio-mini-btn" onclick="window.playNextVoiceItem('${idEsc}')">Play Next</button>` : ''}`
+                                ? `<button type="button" class="audio-mini-btn is-primary" onclick="window.playVoiceQueue('${idEsc}')">${isCur ? 'Playing' : (savedPos > 5 ? 'Resume' : 'Play')}</button>`
                                 : (it.status === 'error' || it.status === 'queued'
                                     ? `<button type="button" class="audio-mini-btn is-primary" onclick="window.retryVoiceItem('${linkEsc}')">${it.status === 'error' ? 'Retry' : 'Synthesize'}</button>`
                                     : '')}
@@ -22705,7 +22461,6 @@
                         ${pct > 0 ? `<div class="audio-progress-track"><i style="width:${pct}%"></i></div>` : ''}
                         <div class="podcast-ep-ctrls">
                             <button type="button" class="audio-mini-btn is-primary" onclick="window.playPodcastEpisode('${esc(ep.podcastId)}', '${esc(ep.id)}')">${isCur ? 'Playing' : (savedPos > 10 ? 'Resume' : 'Play')}</button>
-                            ${!isCur && safeUrl(ep.audioUrl) ? `<button type="button" class="audio-mini-btn" onclick="window.playNextPodcastEpisode('${escJs(ep.podcastId)}', '${escJs(ep.id)}')">Play Next</button>` : ''}
                             ${ep.description ? `<button type="button" class="audio-mini-btn" onclick="window.togglePodcastNotes('${esc(progKey)}')">${expanded ? 'Hide notes' : 'Show notes'}</button>` : ''}
                             ${ep.played
                                 ? `<button type="button" class="audio-mini-btn is-end" onclick="window.podcastsStore?.setEpisodePlayed?.('${esc(ep.podcastId)}', '${esc(ep.id)}', false)">Restore</button>`
@@ -28868,7 +28623,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 788;
+        window.APP_BUILD = 789;
 
         (async function initApp() {
             try {
