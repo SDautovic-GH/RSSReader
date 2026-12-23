@@ -918,18 +918,27 @@ async function verifyAuth(req, res) {
 
 function htmlToSpokenText(html, title = '', source = '') {
     let bodyText = '';
+    const withoutComments = String(html || '').replace(/<!--[\s\S]*?-->/g, ' ');
     try {
-        const { document } = parseHTML(`<div>${String(html || '')}</div>`);
-        document.querySelectorAll('script, style, noscript, svg, iframe, form, button, nav, aside, footer, figcaption, table, pre, code').forEach(el => el.remove());
-        document.querySelectorAll('p, div, h1, h2, h3, h4, h5, h6, li, blockquote, br, hr').forEach(el => {
+        const { document } = parseHTML(`<div>${withoutComments}</div>`);
+        document.querySelectorAll('script, style, noscript, svg, iframe, form, button, nav, aside, footer, figcaption, pre, code, [hidden], [aria-hidden="true"]').forEach(el => el.remove());
+        // Preserve layout tables (email newsletters wrap body prose in <table><tr><td>), dropping only hidden nodes.
+        document.querySelectorAll('[style]').forEach(el => {
+            const st = el.getAttribute('style') || '';
+            if (/display\s*:\s*none|visibility\s*:\s*hidden|max-height\s*:\s*0(?:\s*;|$|px|pt|em|rem)|font-size\s*:\s*0(?:px|pt|em|rem)?(?:\s*;|$)/i.test(st)) {
+                el.remove();
+            }
+        });
+        document.querySelectorAll('p, div, h1, h2, h3, h4, h5, h6, li, blockquote, td, th, tr, br, hr').forEach(el => {
             const after = document.createTextNode('. ');
             el.parentNode?.insertBefore(after, el.nextSibling);
         });
         bodyText = document.body?.textContent || document.documentElement?.textContent || '';
     } catch {
-        bodyText = stripTags(html);
+        bodyText = stripTags(withoutComments);
     }
     const clean = (s) => decodeHtmlEntities(String(s || ''))
+        .replace(/[\u00ad\u034f\u200b-\u200d\ufeff]/g, '')
         .replace(/https?:\/\/\S+/gi, '')
         .replace(/[ \t]+/g, ' ')
         .replace(/\s*\.\s*(?:\.\s*)+/g, '. ')
@@ -1005,7 +1014,7 @@ function splitIntoByteChunks(text, maxBytes = MAX_TTS_CHUNK_BYTES) {
         }
     }
     if (cur.trim()) out.push(cur.trim());
-    return out;
+    return out.filter(c => /[A-Za-z0-9]/.test(c));
 }
 
 function stripId3v2(buf) {
@@ -1042,6 +1051,7 @@ function sanitizeVoiceConfigResponse(cfg) {
         voiceTier: cfg.voiceTier || 'chirp3',
         voiceName: cfg.voiceName || DEFAULT_CHIRP3_VOICE,
         autoMarkRead: cfg.autoMarkRead !== false,
+        autoRemovePlayed: cfg.autoRemovePlayed !== false,
         playbackRate: Number(cfg.playbackRate) || 1,
         month,
         chirp3CharsUsed: rolled ? 0 : (Number(cfg.chirp3CharsUsed) || 0),
@@ -1089,6 +1099,36 @@ function isTtsApiDisabledError(err) {
     const msg = String(err?.message || err || '');
     const code = err?.code;
     return (code === 7 && /disabled|has not been used/i.test(msg)) || /texttospeech\.googleapis\.com|SERVICE_DISABLED|has not been used in project/i.test(msg);
+}
+
+async function verifyPlayableAudioUrl(url) {
+    if (!isSafeHttpUrl(url)) return false;
+    const isPlayableResp = (res) => {
+        if (!res.ok && res.status !== 206) return false;
+        const ct = String(res.headers.get('content-type') || '').toLowerCase();
+        if (/^audio\//i.test(ct)) return true;
+        if (/^application\/octet-stream/i.test(ct) && /\.(?:mp3|m4a|ogg|aac|wav)(?:[?#]|$)/i.test(url)) return true;
+        return false;
+    };
+    try {
+        const head = await fetch(url, {
+            method: 'HEAD',
+            redirect: 'follow',
+            signal: AbortSignal.timeout(3500),
+            headers: { 'User-Agent': UA },
+        });
+        if (head.status !== 405 && head.status !== 501) return isPlayableResp(head);
+        const probe = await fetch(url, {
+            method: 'GET',
+            redirect: 'follow',
+            signal: AbortSignal.timeout(3500),
+            headers: { 'User-Agent': UA, 'Range': 'bytes=0-0' },
+        });
+        probe.body?.cancel?.().catch(() => {});
+        return isPlayableResp(probe);
+    } catch {
+        return false;
+    }
 }
 
 export const synthesizeVoice = onRequest(
@@ -1168,8 +1208,8 @@ export const synthesizeVoice = onRequest(
         };
 
         try {
-            // 1. Native public audio passthrough (0 TTS chars, 0 storage)
-            if (isSafeHttpUrl(incomingAudioUrl) && !forceResynthesize) {
+            // 1. Native public audio passthrough (0 TTS chars, 0 storage) — verified playable before accepting
+            if (isSafeHttpUrl(incomingAudioUrl) && !forceResynthesize && await verifyPlayableAudioUrl(incomingAudioUrl)) {
                 const payload = {
                     status: 'ready',
                     audioSource: 'native',
@@ -1240,12 +1280,13 @@ export const synthesizeVoice = onRequest(
                 spokenText = htmlToSpokenText(body.bodyHtml, title, source);
             }
 
+            const isPrivateBridge = /newsletter-bridge|workers\.dev\/item\//i.test(link);
             let wordCount = spokenText ? spokenText.split(/\s+/).filter(Boolean).length : 0;
-            if (wordCount < MIN_ARTICLE_WORDS && isSafeHttpUrl(link) && !body.bodyText) {
+            if (wordCount < MIN_ARTICLE_WORDS && isSafeHttpUrl(link) && !body.bodyText && !isPrivateBridge) {
                 try {
                     const ext = await extractArticleHtml(link, 9000);
                     if (ext.ok) {
-                        if (ext.audioUrl && isSafeHttpUrl(ext.audioUrl) && !forceResynthesize) {
+                        if (ext.audioUrl && isSafeHttpUrl(ext.audioUrl) && !forceResynthesize && await verifyPlayableAudioUrl(ext.audioUrl)) {
                             const payload = {
                                 status: 'ready',
                                 audioSource: 'native',

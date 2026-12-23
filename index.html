@@ -13706,6 +13706,14 @@
                             <button id="voice-automark-toggle" onclick="window.toggleVoiceAutoMark()"
                                 class="toggle-switch" data-on="true" aria-label="Auto-mark read when finished"></button>
                         </div>
+                        <div class="settings-row">
+                            <div class="min-w-0 flex-1">
+                                <label class="settings-item-label-sm">Auto-remove after playing</label>
+                                <p class="settings-hint">Remove Listen Later articles and hide Podcasts when finished</p>
+                            </div>
+                            <button id="voice-autoremove-toggle" onclick="window.toggleVoiceAutoRemove()"
+                                class="toggle-switch" data-on="true" aria-label="Auto-remove after playing"></button>
+                        </div>
                         <div class="settings-row settings-row-stacked">
                             <div class="settings-item-label-sm">Monthly free-tier usage</div>
                             <p id="settings-voice-usage" class="settings-hint">Sign in to view voice quota usage.</p>
@@ -21032,6 +21040,8 @@
             _seeking: false,
             _lastSavedAt: 0,
             _cur: null,
+            _recoveringKey: null,
+            _recoveredKeys: new Set(),
 
             el() {
                 if (!this._el) {
@@ -21055,13 +21065,34 @@
                         this.updateMediaSession();
                     });
                     this._el.addEventListener('ended', () => this.onEnded());
-                    this._el.addEventListener('error', () => {
-                        if (!this._cur) return;
-                        window.showToast?.('Could not play audio stream', true);
-                        this.syncUI();
-                    });
+                    this._el.addEventListener('error', () => { this.onAudioError(); });
                 }
                 return this._el;
+            },
+
+            async onAudioError() {
+                const track = this._cur;
+                if (!track) return;
+                const key = track.progressKey || '';
+                if (this._recoveringKey === key) return;
+                if (track.kind === 'voice' && track.raw?.link && !this._recoveredKeys.has(key)) {
+                    this._recoveredKeys.add(key);
+                    this._recoveringKey = key;
+                    window.showToast?.('Refreshing audio stream…');
+                    try {
+                        const res = await window.voiceQueueBucket?.synthesize?.(track.raw.link, { forceResynthesize: true });
+                        if (res?.ok && safeUrl(res.audioUrl) && this._cur?.progressKey === key) {
+                            this._cur.audioUrl = res.audioUrl;
+                            if (this._cur.raw) this._cur.raw.audioUrl = res.audioUrl;
+                            this._recoveringKey = null;
+                            this.startCurrent();
+                            return;
+                        }
+                    } catch (e) { }
+                    this._recoveringKey = null;
+                }
+                window.showToast?.('Could not play audio stream — tap Retry or check connection', true);
+                this.syncUI();
             },
 
             preloadNext() {
@@ -21163,7 +21194,9 @@
                     if (finished.kind === 'voice') {
                         window.onVoiceTrackCompleted?.(finished.raw);
                     } else if (finished.kind === 'podcast') {
-                        window.podcastsStore?.setEpisodePlayed?.(finished.raw.podcastId, finished.raw.id, true);
+                        if (window.voiceConfigStore?.get?.()?.autoRemovePlayed !== false) {
+                            window.podcastsStore?.setEpisodePlayed?.(finished.raw.podcastId, finished.raw.id, true);
+                        }
                     }
                 }
                 if (this._idx + 1 < this._queue.length) {
@@ -21435,6 +21468,9 @@
                 window.syncBriefCards?.(null, { now: true });
             }
             window.refreshAudioHubIfVisible?.();
+            if (window.voiceConfigStore?.get?.()?.autoRemovePlayed !== false) {
+                await window.voiceQueueBucket?.remove?.(item.link);
+            }
         };
 
         window.toggleArticleInVoiceQueue = async (art) => {
@@ -21463,18 +21499,21 @@
 
         window.playVoiceQueue = (startId) => {
             const list = (window.voiceQueueBucket?.list?.() || []).slice().sort((a, b) => (a.order || 0) - (b.order || 0));
-            const tracks = list
-                .filter(it => it.status === 'ready' && safeUrl(it.audioUrl))
-                .map(it => ({
-                    kind: 'voice',
-                    progressKey: `vq:${it.id || it.link}`,
-                    title: it.title || 'Untitled',
-                    subtitle: it.source || 'Listen Later',
-                    artwork: safeUrl(it.image) || '',
-                    audioUrl: it.audioUrl,
-                    durationSec: it.durationSec || 0,
-                    raw: it,
-                }));
+            const allReady = list.filter(it => it.status === 'ready' && safeUrl(it.audioUrl));
+            const unplayedReady = allReady.filter(it => !it.played);
+            const selected = startId
+                ? allReady.filter(it => it.id === startId || it.link === startId || !it.played)
+                : (unplayedReady.length ? unplayedReady : allReady);
+            const tracks = selected.map(it => ({
+                kind: 'voice',
+                progressKey: `vq:${it.id || it.link}`,
+                title: it.title || 'Untitled',
+                subtitle: it.source || 'Listen Later',
+                artwork: safeUrl(it.image) || '',
+                audioUrl: it.audioUrl,
+                durationSec: it.durationSec || 0,
+                raw: it,
+            }));
             if (!tracks.length) {
                 window.showToast?.('No ready audio yet. Wait for preparing items or resolve snippets.', true);
                 return;
@@ -21492,7 +21531,7 @@
             const startIdx = eps.findIndex(e => e.id === epId && e.podcastId === podcastId);
             if (startIdx < 0) return;
             const tracks = eps
-                .filter(e => safeUrl(e.audioUrl))
+                .filter(e => safeUrl(e.audioUrl) && ((e.id === epId && e.podcastId === podcastId) || !e.played))
                 .map(e => ({
                     kind: 'podcast',
                     progressKey: `pd:${e.podcastId}:${e.id}`,
@@ -21595,12 +21634,20 @@
             window.updateVoiceSettingsUI?.();
         };
 
+        window.toggleVoiceAutoRemove = async () => {
+            const cur = window.voiceConfigStore?.get?.()?.autoRemovePlayed !== false;
+            await window.voiceConfigStore?.savePrefs?.({ autoRemovePlayed: !cur });
+            window.updateVoiceSettingsUI?.();
+        };
+
         window.updateVoiceSettingsUI = () => {
             const cfg = window.voiceConfigStore?.get?.() || {};
             const sel = document.getElementById('pref-voice-name');
             if (sel && cfg.voiceName) sel.value = cfg.voiceName;
             const tgl = document.getElementById('voice-automark-toggle');
             if (tgl) tgl.setAttribute('data-on', cfg.autoMarkRead !== false ? 'true' : 'false');
+            const rmTgl = document.getElementById('voice-autoremove-toggle');
+            if (rmTgl) rmTgl.setAttribute('data-on', cfg.autoRemovePlayed !== false ? 'true' : 'false');
             const usage = document.getElementById('settings-voice-usage');
             if (usage) {
                 const cUsed = Number(cfg.chirp3CharsUsed) || 0;
@@ -21836,7 +21883,9 @@
             const wPct = Math.min(100, Math.round((wUsed / VOICE_CAPS.wavenet) * 100));
             const fmtK = n => n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
             const feedUrl = window.voiceConfigStore?.getFeedUrl?.() || '';
-            const readyCount = list.filter(it => it.status === 'ready' && safeUrl(it.audioUrl)).length;
+            const allReadyCount = list.filter(it => it.status === 'ready' && safeUrl(it.audioUrl)).length;
+            const unplayedReadyCount = list.filter(it => it.status === 'ready' && !it.played && safeUrl(it.audioUrl)).length;
+            const readyCount = unplayedReadyCount || allReadyCount;
             const quotaWarn = (cPct >= 85 || wPct >= 85)
                 ? `<div class="audio-notice is-warn">Monthly voice quota: Chirp 3 HD ${fmtK(cUsed)} / 850k · WaveNet ${fmtK(wUsed)} / 3.5M</div>`
                 : '';
@@ -28151,7 +28200,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 781;
+        window.APP_BUILD = 782;
 
         (async function initApp() {
             try {
@@ -29210,7 +29259,7 @@
             if (!userId) return;
 
             // 1. Voice Config (state/voiceConfig) — client writes ONLY pref fields
-            let _voiceCfg = { voiceName: 'en-US-Chirp3-HD-Charon', voiceTier: 'chirp3', autoMarkRead: true, playbackRate: 1, month: '', chirp3CharsUsed: 0, wavenetCharsUsed: 0 };
+            let _voiceCfg = { voiceName: 'en-US-Chirp3-HD-Charon', voiceTier: 'chirp3', autoMarkRead: true, autoRemovePlayed: true, playbackRate: 1, month: '', chirp3CharsUsed: 0, wavenetCharsUsed: 0 };
             let _feedToken = '';
             const voiceCfgRef = doc(db, 'artifacts', APP_ID, 'users', userId, 'state', 'voiceConfig');
             onSnapshot(voiceCfgRef, (snap) => {
@@ -29256,6 +29305,7 @@
                     if (partial.voiceName !== undefined) allowed.voiceName = String(partial.voiceName).slice(0, 120);
                     if (partial.voiceTier !== undefined) allowed.voiceTier = String(partial.voiceTier);
                     if (typeof partial.autoMarkRead === 'boolean') allowed.autoMarkRead = partial.autoMarkRead;
+                    if (typeof partial.autoRemovePlayed === 'boolean') allowed.autoRemovePlayed = partial.autoRemovePlayed;
                     if (typeof partial.playbackRate === 'number' && partial.playbackRate >= 0.5 && partial.playbackRate <= 3) allowed.playbackRate = partial.playbackRate;
                     allowed.updatedAt = new Date().toISOString();
                     _voiceCfg = { ..._voiceCfg, ...allowed };
@@ -29315,7 +29365,10 @@
                     const docId = await sha256Hex24(article.link);
                     const maxOrder = vqApi.list().reduce((m, it) => Math.max(m, Number(it.order) || 0), 0);
                     const hasNative = typeof article.audioUrl === 'string' && /^https?:\/\//i.test(article.audioUrl);
-                    const cleanBody = String(article.body || '').slice(0, 180000);
+                    const cleanBody = String(article.body || '')
+                        .replace(/<!--[\s\S]*?-->/g, ' ')
+                        .replace(/<(head|style|script|noscript|svg)\b[\s\S]*?<\/\1>/gi, ' ')
+                        .slice(0, 180000);
                     const item = {
                         id: docId,
                         link: article.link,
@@ -29494,6 +29547,18 @@
                 epUnsubs.set(showId, unsub);
             };
 
+            const purgePodcastEpisodesFromIDB = async (podcastId) => {
+                if (!podcastId || !window.appDB) return;
+                try {
+                    const all = await window.appDB.getAll('podcastEpisodes');
+                    for (const ep of (all || [])) {
+                        if (ep?.podcastId === podcastId && ep.id) {
+                            window.appDB.delete('podcastEpisodes', ep.id).catch(() => { });
+                        }
+                    }
+                } catch (e) { }
+            };
+
             window.podcastsStore = {
                 listShows: () => Array.from(showsMap.values()).sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''))),
                 listEpisodes: (showId) => {
@@ -29529,6 +29594,7 @@
                     showsMap.delete(podcastId);
                     epsByShow.delete(podcastId);
                     window.appDB?.delete('podcasts', podcastId).catch(() => { });
+                    purgePodcastEpisodesFromIDB(podcastId);
                     updateBadges();
                     return authedJsonPost(PODCAST_API_URL, { action: 'unsubscribe', podcastId });
                 },
@@ -29551,6 +29617,10 @@
                 (shows || []).forEach(s => { if (s?.id) showsMap.set(s.id, s); });
                 (eps || []).forEach(ep => {
                     if (!ep?.podcastId) return;
+                    if (!showsMap.has(ep.podcastId)) {
+                        if (ep.id) window.appDB?.delete('podcastEpisodes', ep.id).catch(() => { });
+                        return;
+                    }
                     if (!epsByShow.has(ep.podcastId)) epsByShow.set(ep.podcastId, []);
                     epsByShow.get(ep.podcastId).push(ep);
                 });
@@ -29568,6 +29638,7 @@
                         showsMap.delete(id);
                         epsByShow.delete(id);
                         window.appDB?.delete('podcasts', id).catch(() => { });
+                        purgePodcastEpisodesFromIDB(id);
                     } else {
                         const show = { ...ch.doc.data(), id };
                         showsMap.set(id, show);
@@ -29575,6 +29646,20 @@
                         subscribeShowEpisodes(id);
                     }
                 });
+                // Reconcile stale IndexedDB shows deleted on another device while this client was offline/closed.
+                if (!snap.metadata?.fromCache) {
+                    const activeIds = new Set(snap.docs.map(d => d.id));
+                    for (const id of Array.from(showsMap.keys())) {
+                        if (!activeIds.has(id)) {
+                            const unsub = epUnsubs.get(id);
+                            if (unsub) { unsub(); epUnsubs.delete(id); }
+                            showsMap.delete(id);
+                            epsByShow.delete(id);
+                            window.appDB?.delete('podcasts', id).catch(() => { });
+                            purgePodcastEpisodesFromIDB(id);
+                        }
+                    }
+                }
                 updateBadges();
                 if (typeof renderLocalFeedList === 'function') renderLocalFeedList();
                 window.refreshAudioHubIfVisible?.();
