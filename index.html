@@ -6074,11 +6074,9 @@
                 gap: 7px !important;
             }
 
-            /* Phone: swipe handles single-card Mark Read and "..." holds Listen Later, keeping 2 clean card icons */
+            /* Phone: swipe handles single-card Mark Read, so card rows show Read Later + "..." cleanly */
             .brief-story-ctrls .brief-act-read-inline,
-            .list-card-ctrls .brief-act-read-inline,
-            .brief-story-ctrls .brief-act-voice-inline,
-            .list-card-ctrls .brief-act-voice-inline {
+            .list-card-ctrls .brief-act-read-inline {
                 display: none !important;
             }
 
@@ -8235,6 +8233,32 @@
         .pill-btn:disabled {
             opacity: 0.4;
             cursor: default;
+        }
+
+        /* Reader top-bar Listen Later pill: labeled so it never reads as an ambiguous "+" next to Listen now. */
+        .reader-voice-pill:not(.hidden) {
+            display: inline-flex;
+        }
+
+        .reader-voice-pill {
+            padding: 7px 12px;
+            gap: 5px;
+            font-size: calc(12.5px * var(--zoom));
+        }
+
+        .reader-voice-pill svg {
+            width: 13px;
+            height: 13px;
+        }
+
+        .reader-voice-pill.is-on {
+            background: rgba(77, 124, 199, 0.16) !important;
+            color: #5d8cd7 !important;
+        }
+
+        html:not(.dark) .reader-voice-pill.is-on {
+            background: rgba(61, 107, 176, 0.12) !important;
+            color: #3d6bb0 !important;
         }
 
         /* Top Workstation Buttons: Mark Read, DUPES badge, Back to Today, Search */
@@ -12983,15 +13007,16 @@
                                     </svg>
                                 </button>
                             </div>
-                            <!-- Add to Listen Later Button -->
+                            <!-- Queue for Listen Later (labeled pill so it's distinct from Listen now) -->
                             <button id="voice-queue-action-btn" type="button" onclick="window.handleVoiceQueueAction()"
-                                title="Listen Later" aria-label="Listen Later" class="hidden icon-act">
-                                <svg class="w-4 h-4">
+                                title="Add to Listen Later queue" aria-label="Add to Listen Later" class="hidden pill-btn reader-voice-pill">
+                                <svg aria-hidden="true">
                                     <use href="#icon-plus" />
                                 </svg>
+                                <span>Listen Later</span>
                             </button>
                             <!-- TTS Button -->
-                            <button id="tts-btn" onclick="toggleTTS()" title="Listen" aria-label="Listen"
+                            <button id="tts-btn" onclick="toggleTTS()" title="Listen now" aria-label="Listen now"
                                 class="hidden icon-act">
                                 <svg class="w-4 h-4">
                                     <use href="#icon-headphones" />
@@ -16652,7 +16677,6 @@
 
             const thread = window._timelineThreads?.get(a.id);
             const threadHtml = window.buildCardThreadHtml ? window.buildCardThreadHtml(a.id, sourceLabel, thread, a) : '';
-            const isVoice = !!(a.link && window.voiceQueueBucket?.has?.(a.link));
 
             return `<div data-id="${esc(a.id)}" onclick="selectArticle('${saId}')" oncontextmenu="showArticleContextMenu(event,'${saId}')" class="article-item-card relative cursor-pointer hover:bg-blue-950/30 transition-colors ${selCls}${readDimCls}">
                 ${swipeHintsHtml()}
@@ -16667,7 +16691,6 @@
                             <span class="list-date-label flex-shrink-0">${storyTime(a.timestamp)}</span>
                         </span>
                         <span class="list-card-ctrls">
-                            ${a.link ? `<button type="button" class="brief-item-act-btn brief-act-voice-inline${isVoice ? ' is-on' : ''}" onclick="event.stopPropagation(); window.listCardAct(this.closest('[data-id]'), 'voice')" title="${isVoice ? 'Remove from Listen Later' : 'Listen Later'}" aria-label="${isVoice ? 'Remove from Listen Later' : 'Listen Later'}"><svg class="w-3.5 h-3.5" aria-hidden="true"><use href="#${isVoice ? 'icon-headphones-filled' : 'icon-headphones'}"/></svg></button>` : ''}
                             <button type="button" class="brief-item-act-btn brief-act-later-inline${((a.link && window._readLaterLinks) ? window._readLaterLinks.has(a.link) : !!a.readLater) ? ' is-on' : ''}" onclick="event.stopPropagation(); window.listCardAct(this.closest('[data-id]'), 'later')" title="${((a.link && window._readLaterLinks) ? window._readLaterLinks.has(a.link) : !!a.readLater) ? 'Remove from Read Later' : 'Read Later'}" aria-label="${((a.link && window._readLaterLinks) ? window._readLaterLinks.has(a.link) : !!a.readLater) ? 'Remove from Read Later' : 'Read Later'}"><svg class="w-3.5 h-3.5" aria-hidden="true"><use href="#${((a.link && window._readLaterLinks) ? window._readLaterLinks.has(a.link) : !!a.readLater) ? 'icon-bookmark-filled' : 'icon-bookmark'}"/></svg></button>
                             <button type="button" class="brief-item-act-btn brief-act-read-inline" onclick="event.stopPropagation(); window.listCardAct(this.closest('[data-id]'), 'read')" title="${a.unread ? 'Mark Read' : 'Mark Unread'}" aria-label="${a.unread ? 'Mark Read' : 'Mark Unread'}"><svg class="w-3.5 h-3.5" aria-hidden="true"><use href="#icon-check"/></svg></button>
                             <button type="button" class="brief-more-btn" onclick="event.stopPropagation(); window.showListCardMenu(this, '${saId}')" title="More" aria-label="More actions"><svg aria-hidden="true"><use href="#icon-more"/></svg></button>
@@ -16830,10 +16853,6 @@
             const article = id && findArticleAnywhere(id);
             if (!article) return;
 
-            if (kind === 'voice') {
-                window.toggleArticleInVoiceQueue?.(article);
-                return;
-            }
             article._excerptHtml = null;
             if (kind === 'read') {
                 toggleUnread(article); saveReadState();
@@ -20879,7 +20898,7 @@
         function updateTTSButton() {
             const active = window._ttsActive;
             const icon = active ? 'icon-stop' : 'icon-headphones';
-            const label = active ? 'Stop' : 'Listen';
+            const label = active ? 'Stop' : 'Listen now';
             const storyActive = !!(active && window._ttsSource === 'story');
             ['tts-btn', 'listen-action-btn', 'mobile-reader-listen-btn'].forEach(id => {
                 const btn = document.getElementById(id);
@@ -23947,7 +23966,6 @@
                     if (!window._briefCopies) window._briefCopies = new Map();
                     if (covIds.length) window._briefCopies.set(st.id, covIds);
                     if (st.link && window._shownCardLinks) window._shownCardLinks.add(st.link);
-                    const isVoice = !!(st.link && window.voiceQueueBucket?.has?.(st.link));
 
                     html += `
                         <div class="brief-story-card ${isSocial ? 'is-social-story' : ''}" id="brief-card-${saId}" data-sa-id="${saId}" data-norm="1"${covAttr}${firstAttr}>
@@ -23963,7 +23981,6 @@
                                     </span>
                                 </div>
                                 <div class="brief-story-ctrls flex items-center gap-1 flex-shrink-0">
-                                    ${st.link ? `<button type="button" class="brief-item-act-btn brief-act-voice-inline${isVoice ? ' is-on' : ''}" onclick="event.stopPropagation(); window.toggleStoryVoiceInline('${saId}', this)" title="${isVoice ? 'Remove from Listen Later' : 'Listen Later'}" aria-label="${isVoice ? 'Remove from Listen Later' : 'Listen Later'}"><svg class="w-3.5 h-3.5" aria-hidden="true"><use href="#${isVoice ? 'icon-headphones-filled' : 'icon-headphones'}"/></svg></button>` : ''}
                                     <button type="button" class="brief-item-act-btn brief-act-later-inline${((st.link && window._readLaterLinks) ? window._readLaterLinks.has(st.link) : !!st.readLater) ? ' is-on' : ''}" onclick="event.stopPropagation(); window.toggleStoryReadLaterInline('${saId}', this)" title="${((st.link && window._readLaterLinks) ? window._readLaterLinks.has(st.link) : !!st.readLater) ? 'Remove from Read Later' : 'Read Later'}" aria-label="${((st.link && window._readLaterLinks) ? window._readLaterLinks.has(st.link) : !!st.readLater) ? 'Remove from Read Later' : 'Read Later'}">
                                         <svg class="w-3.5 h-3.5"><use href="#${((st.link && window._readLaterLinks) ? window._readLaterLinks.has(st.link) : !!st.readLater) ? 'icon-bookmark-filled' : 'icon-bookmark'}"/></svg>
                                     </button>
@@ -24456,7 +24473,6 @@
                 || (window.articles || []).find(a => a.id === saId);
             const readBtn = card.querySelector('.brief-act-read-inline') || card.querySelector('.brief-act-read');
             const laterBtn = card.querySelector('.brief-act-later-inline') || card.querySelector('.brief-act-later');
-            const voiceBtn = card.querySelector('.brief-act-voice-inline');
             const btn = sel => card.querySelector('.brief-story-actions ' + sel);
             const save = btn('.brief-save-btn') || card.querySelector('.brief-save-btn');
             const share = btn('.brief-act-share') || card.querySelector('.brief-act-share');
@@ -24476,7 +24492,7 @@
                 readBtn && (isRead || !onRow(readBtn)) && [isRead ? 'Mark Unread' : 'Mark Read', readBtn],
                 laterBtn && !onRow(laterBtn) && [isLater ? 'Remove from Read Later' : 'Read Later', laterBtn],
                 save && [_isOn(save) ? 'Unsave' : 'Save', save],
-                art?.link && !onRow(voiceBtn) && [isInVoice ? 'Remove from Listen Later' : 'Listen Later', () => window.toggleArticleInVoiceQueue(art)],
+                art?.link && [isInVoice ? 'Remove from Listen Later' : 'Listen Later', () => window.toggleArticleInVoiceQueue(art)],
                 ...followEntries,
                 share && ['Share…', share],
                 source && ['Open Original', source],
@@ -24513,13 +24529,10 @@
                 const isLater = (art.link && window._readLaterLinks) ? window._readLaterLinks.has(art.link) : !!art.readLater;
                 const laterIcon = isLater ? 'icon-bookmark-filled' : 'icon-bookmark';
                 const laterLabel = isLater ? 'Remove from Read Later' : 'Read Later';
-                const isVoice = !!(art.link && window.voiceQueueBucket?.has?.(art.link));
                 window.setActBtn(bar?.querySelector('.brief-act-read'), isUnread,
                     isUnread ? 'icon-dot-filled' : 'icon-dot-hollow', isUnread ? 'Mark Read' : 'Mark Unread');
                 window.setActBtn(bar?.querySelector('.brief-act-later'), isLater, laterIcon, laterLabel);
                 window.setActBtn(card.querySelector('.brief-act-later-inline'), isLater, laterIcon, laterLabel);
-                window.setActBtn(card.querySelector('.brief-act-voice-inline'), isVoice,
-                    isVoice ? 'icon-headphones-filled' : 'icon-headphones', isVoice ? 'Remove from Listen Later' : 'Listen Later');
             });
             document.querySelectorAll('#article-list [data-id] .brief-act-later-inline').forEach(btn => {
                 const id = btn.closest('[data-id]')?.getAttribute('data-id');
@@ -24527,13 +24540,6 @@
                 if (!art) return;
                 const isLater = (art.link && window._readLaterLinks) ? window._readLaterLinks.has(art.link) : !!art.readLater;
                 window.setActBtn(btn, isLater, isLater ? 'icon-bookmark-filled' : 'icon-bookmark', isLater ? 'Remove from Read Later' : 'Read Later');
-            });
-            document.querySelectorAll('#article-list [data-id] .brief-act-voice-inline').forEach(btn => {
-                const id = btn.closest('[data-id]')?.getAttribute('data-id');
-                const art = id && (byId.get(id) || findArticleAnywhere(id));
-                if (!art) return;
-                const isVoice = !!(art.link && window.voiceQueueBucket?.has?.(art.link));
-                window.setActBtn(btn, isVoice, isVoice ? 'icon-headphones-filled' : 'icon-headphones', isVoice ? 'Remove from Listen Later' : 'Listen Later');
             });
             window.updateBriefStorySaveButtons?.();
         };
@@ -25938,7 +25944,13 @@
             if (!hasArticle) return;
 
             const isInVoice = !!(art.link && window.voiceQueueBucket?.has?.(art.link));
-            window.setActBtn(voiceBtn, isInVoice, isInVoice ? 'icon-check' : 'icon-plus', isInVoice ? 'Remove from Listen Later' : 'Listen Later');
+            if (voiceBtn) {
+                voiceBtn.classList.toggle('is-on', isInVoice);
+                voiceBtn.innerHTML = `<svg aria-hidden="true"><use href="#${isInVoice ? 'icon-check' : 'icon-plus'}"/></svg><span>${isInVoice ? 'Queued' : 'Listen Later'}</span>`;
+                voiceBtn.title = isInVoice ? 'Remove from Listen Later queue' : 'Add to Listen Later queue';
+                voiceBtn.setAttribute('aria-label', isInVoice ? 'Remove from Listen Later' : 'Add to Listen Later');
+                voiceBtn.setAttribute('aria-pressed', isInVoice ? 'true' : 'false');
+            }
 
             const isUnread = (!art.isBrief && art.link) ? !window.isLinkRead(art.link) : !!art.unread;
             window.setActBtn(unreadBtn, isUnread, isUnread ? 'icon-dot-filled' : 'icon-dot-hollow', isUnread ? 'Mark Read' : 'Mark Unread');
@@ -26141,12 +26153,11 @@
             const isVoice = !!(article?.link && window.voiceQueueBucket?.has?.(article.link));
             const voiceLabel = isVoice ? 'Remove from Listen Later' : 'Listen Later';
             const sid = escJs(id);
-            // Only show Read Later / Listen Later / Mark Read in the menu when not already exposed on the card row
+            // Only show Read Later / Mark Read in the menu when not already exposed on the card row
             // (always show Mark Unread for already-read stories so History/Saved stay discoverable).
             const card = document.querySelector(`#article-list [data-id="${CSS.escape(id)}"]`);
             const onCardRead = !!card?.querySelector('.list-card-ctrls .brief-act-read-inline')?.getClientRects().length;
             const onCardLater = !!card?.querySelector('.list-card-ctrls .brief-act-later-inline')?.getClientRects().length;
-            const onCardVoice = !!card?.querySelector('.list-card-ctrls .brief-act-voice-inline')?.getClientRects().length;
             const divider = `<div class="my-1 border-t border-gray-200 dark:border-gray-700"></div>`;
             // Order follows real usage frequency: Mark Above Read (most used) sits
             // at the finger, then Read Later, then Save, then Listen Later. Lower-frequency toggles
@@ -26155,7 +26166,7 @@
             if (idx > 0) items += `<button onclick="markAboveRead()" class="${btnClass}">Mark Above Read</button>`;
             if (!onCardLater) items += `<button onclick="toggleArticleReadLater('${sid}')" class="${btnClass}">${laterLabel}</button>`;
             items += `<button onclick="toggleArticleSaved('${sid}')" class="${btnClass}">${savedLabel}</button>`;
-            if (article?.link && !onCardVoice) items += `<button onclick="hideContextMenu(); window.toggleStoryVoiceInline('${sid}')" class="${btnClass}">${voiceLabel}</button>`;
+            if (article?.link) items += `<button onclick="hideContextMenu(); window.toggleStoryVoiceInline('${sid}')" class="${btnClass}">${voiceLabel}</button>`;
             items += divider;
             if (!onCardRead || !isUnread) items += `<button onclick="toggleArticleUnread('${sid}')" class="${btnClass}">${readLabel}</button>`;
             if (idx < total - 1) items += `<button onclick="markBelowRead()" class="${btnClass}">Mark Below Read</button>`;
@@ -28111,7 +28122,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 778;
+        window.APP_BUILD = 779;
 
         (async function initApp() {
             try {
