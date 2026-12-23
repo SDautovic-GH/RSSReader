@@ -7641,8 +7641,26 @@
             color: #ffffff;
         }
 
-        .audio-mini-btn.is-danger {
+        .audio-mini-btn.is-end {
+            margin-left: auto;
+        }
+
+        .audio-mini-btn.is-icon {
+            width: 30px;
+            padding: 0;
+            justify-content: center;
+            color: var(--text-3, #8b949e);
+            transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+        }
+
+        .audio-mini-btn.is-icon:hover {
+            color: var(--text-1, #f0f6fc);
+        }
+
+        .audio-mini-btn.is-icon.is-danger-hover:hover {
             color: #f87171;
+            border-color: rgba(248, 113, 113, 0.32);
+            background: rgba(239, 68, 68, 0.10);
         }
 
         html:not(.dark) .audio-mini-btn {
@@ -7658,9 +7676,28 @@
             color: #ffffff;
         }
 
+        html:not(.dark) .audio-mini-btn.is-icon {
+            color: #6b7280;
+        }
+
+        html:not(.dark) .audio-mini-btn.is-icon:hover {
+            color: #111827;
+        }
+
+        html:not(.dark) .audio-mini-btn.is-icon.is-danger-hover:hover {
+            color: #dc2626;
+            border-color: rgba(220, 38, 38, 0.28);
+            background: rgba(220, 38, 38, 0.08);
+        }
+
         .audio-mini-btn svg {
             width: 13px;
             height: 13px;
+        }
+
+        .audio-mini-btn.is-icon svg {
+            width: 14px;
+            height: 14px;
         }
 
         .podcast-ep-notes {
@@ -21872,9 +21909,9 @@
                                     ? `<button type="button" class="audio-mini-btn is-primary" onclick="window.retryVoiceItem('${linkEsc}')">${it.status === 'error' ? 'Retry' : 'Synthesize'}</button>`
                                     : '')}
                             ${snippetCtrls}
-                            <button type="button" class="audio-mini-btn" ${idx === 0 ? 'disabled' : ''} onclick="window.voiceQueueBucket?.move('${linkEsc}', -1)" title="Move up">↑</button>
-                            <button type="button" class="audio-mini-btn" ${idx === list.length - 1 ? 'disabled' : ''} onclick="window.voiceQueueBucket?.move('${linkEsc}', 1)" title="Move down">↓</button>
-                            <button type="button" class="audio-mini-btn is-danger" onclick="window.voiceQueueBucket?.remove('${linkEsc}')" title="Remove">Remove</button>
+                            <button type="button" class="audio-mini-btn" ${idx === 0 ? 'disabled' : ''} onclick="window.voiceQueueBucket?.move('${linkEsc}', -1)" title="Move up" aria-label="Move up">↑</button>
+                            <button type="button" class="audio-mini-btn" ${idx === list.length - 1 ? 'disabled' : ''} onclick="window.voiceQueueBucket?.move('${linkEsc}', 1)" title="Move down" aria-label="Move down">↓</button>
+                            <button type="button" class="audio-mini-btn is-icon is-end is-danger-hover" onclick="window.voiceQueueBucket?.remove('${linkEsc}')" title="Remove from queue" aria-label="Remove from queue"><svg aria-hidden="true"><use href="#icon-trash"/></svg></button>
                         </div>
                     </div>`;
             }).join('')}</div>` : `
@@ -21962,8 +21999,10 @@
                         ${pct > 0 ? `<div class="audio-progress-track"><i style="width:${pct}%"></i></div>` : ''}
                         <div class="podcast-ep-ctrls">
                             <button type="button" class="audio-mini-btn is-primary" onclick="window.playPodcastEpisode('${esc(ep.podcastId)}', '${esc(ep.id)}')">${isCur ? 'Playing' : (savedPos > 10 ? 'Resume' : 'Play')}</button>
-                            <button type="button" class="audio-mini-btn" onclick="window.podcastsStore?.setEpisodePlayed?.('${esc(ep.podcastId)}', '${esc(ep.id)}', ${ep.played ? 'false' : 'true'})">${ep.played ? 'Restore' : 'Remove'}</button>
                             ${ep.description ? `<button type="button" class="audio-mini-btn" onclick="window.togglePodcastNotes('${esc(progKey)}')">${expanded ? 'Hide notes' : 'Show notes'}</button>` : ''}
+                            ${ep.played
+                                ? `<button type="button" class="audio-mini-btn is-end" onclick="window.podcastsStore?.setEpisodePlayed?.('${esc(ep.podcastId)}', '${esc(ep.id)}', false)">Restore</button>`
+                                : `<button type="button" class="audio-mini-btn is-icon is-end" onclick="window.podcastsStore?.setEpisodePlayed?.('${esc(ep.podcastId)}', '${esc(ep.id)}', true)" title="Mark played" aria-label="Mark played"><svg aria-hidden="true"><use href="#icon-check"/></svg></button>`}
                         </div>
                         ${expanded && ep.description ? `<div class="podcast-ep-notes">${esc(ep.description)}</div>` : ''}
                     </div>`;
@@ -28122,7 +28161,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 779;
+        window.APP_BUILD = 780;
 
         (async function initApp() {
             try {
