@@ -21366,6 +21366,9 @@
             _cur: null,
             _recoveringKey: null,
             _recoveredKeys: new Set(),
+            _retriedKeys: new Set(),
+            _retryTimer: null,
+            _stopping: false,
 
             el() {
                 if (!this._el) {
@@ -21373,6 +21376,8 @@
                     this._el.id = 'today-media-audio';
                     this._el.setAttribute('playsinline', '');
                     this._el.setAttribute('webkit-playsinline', '');
+                    this._el.setAttribute('referrerpolicy', 'no-referrer');
+                    this._el.referrerPolicy = 'no-referrer';
                     this._el.preload = 'auto';
                     this._el.style.display = 'none';
                     document.body.appendChild(this._el);
@@ -21396,9 +21401,29 @@
 
             async onAudioError() {
                 const track = this._cur;
-                if (!track) return;
+                const el = this._el;
+                if (this._stopping || !track || !el) return;
+                const activeSrc = el.getAttribute('src') || '';
+                if (!activeSrc || activeSrc !== track.audioUrl) return;
+                const err = el.error;
+                const code = err?.code || 0;
+                // Ignore aborted loads triggered by track switches, pauses, or source resets.
+                if (code === 1) return;
                 const key = track.progressKey || '';
                 if (this._recoveringKey === key) return;
+                console.warn('[audioPlayer] media error', { code, message: err?.message || '', kind: track.kind, url: track.audioUrl });
+
+                // Retry transient network errors once quietly before escalating or showing an error.
+                if (code === 2 && !this._retriedKeys.has(key)) {
+                    this._retriedKeys.add(key);
+                    clearTimeout(this._retryTimer);
+                    this._retryTimer = setTimeout(() => {
+                        if (this._stopping || this._cur?.progressKey !== key) return;
+                        this.startCurrent();
+                    }, 600);
+                    return;
+                }
+
                 if (track.kind === 'voice' && track.raw?.link && !this._recoveredKeys.has(key)) {
                     this._recoveredKeys.add(key);
                     this._recoveringKey = key;
@@ -21415,16 +21440,20 @@
                     } catch (e) { }
                     this._recoveringKey = null;
                 }
-                window.showToast?.('Could not play audio stream — tap Retry or check connection', true);
+                const reason = code === 2 ? 'network error' : (code === 3 ? 'decode error' : 'stream unavailable');
+                window.showToast?.(`Could not play audio (${reason}) — tap Retry or check connection`, true);
                 this.syncUI();
             },
 
             preloadNext() {
+                // Skip competing background <audio> on mobile/iOS where parallel byte-range requests can stall playback.
+                if (isMobile()) return;
                 const next = this._queue[this._idx + 1];
                 if (!next || !safeUrl(next.audioUrl)) return;
                 try {
                     if (!this._preload) {
                         this._preload = new Audio();
+                        this._preload.referrerPolicy = 'no-referrer';
                         this._preload.preload = 'auto';
                     }
                     if (this._preload.src !== next.audioUrl) {
@@ -21469,12 +21498,17 @@
             startCurrent(explicitStartSec = null) {
                 const track = this._queue[this._idx];
                 if (!track || !safeUrl(track.audioUrl)) { this.stop(); return; }
+                clearTimeout(this._retryTimer);
+                this._stopping = false;
                 this._cur = track;
                 this._rate = this.rateForTrack(track);
                 window._audioPlayerMode = 'media';
                 activatePlaybackAudioSession();
                 const el = this.el();
-                el.src = track.audioUrl;
+                if (el.getAttribute('src') !== track.audioUrl) {
+                    el.setAttribute('src', track.audioUrl);
+                    try { el.load(); } catch (e) { }
+                }
                 el.defaultPlaybackRate = this._rate;
                 el.playbackRate = this._rate;
                 el.volume = this._volume;
@@ -21494,7 +21528,8 @@
                 this._pendingSeek = startPos;
                 const p = el.play();
                 if (p && typeof p.catch === 'function') {
-                    p.catch(() => {
+                    p.catch((e) => {
+                        if (e?.name === 'AbortError' || this._stopping) return;
                         window.showToast?.('Tap Play to start audio', true);
                     });
                 }
@@ -21633,6 +21668,8 @@
             },
 
             stop() {
+                this._stopping = true;
+                clearTimeout(this._retryTimer);
                 this.persistProgress(true);
                 if (this._el) {
                     try {
@@ -21644,6 +21681,8 @@
                 this._cur = null;
                 this._queue = [];
                 this._idx = -1;
+                this._retriedKeys.clear();
+                this._stopping = false;
                 window._audioPlayerMode = null;
                 document.body.classList.remove('audio-media-on');
                 document.getElementById('tts-player')?.classList.remove('is-media');
@@ -28623,7 +28662,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 789;
+        window.APP_BUILD = 790;
 
         (async function initApp() {
             try {
