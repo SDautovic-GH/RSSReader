@@ -1599,6 +1599,44 @@ export const podcastApi = onRequest(
         const body = req.method === 'POST' ? (req.body || {}) : (req.query || {});
         const action = String(body.action || '').trim();
 
+        if (action === 'art') {
+            const rawUrl = String(body.url || '').trim();
+            if (!isSafeHttpUrl(rawUrl)) {
+                res.status(400).json({ ok: false, error: 'Invalid artwork URL' });
+                return;
+            }
+            // Downscale large Apple mzstatic thumbnails so data-URI payloads stay tiny (~8 KB)
+            const fetchUrl = /mzstatic\.com\//i.test(rawUrl)
+                ? rawUrl.replace(/\/\d+x\d+bb\.(jpg|png|webp)$/i, '/200x200bb.$1')
+                : rawUrl;
+            try {
+                const upstream = await fetch(fetchUrl, {
+                    redirect: 'follow',
+                    signal: AbortSignal.timeout(6000),
+                    headers: { 'User-Agent': UA, 'Accept': 'image/*,*/*;q=0.8' },
+                });
+                if (!upstream.ok) {
+                    res.status(502).json({ ok: false, error: `Art HTTP ${upstream.status}` });
+                    return;
+                }
+                const ct = String(upstream.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+                if (!ct.startsWith('image/')) {
+                    res.status(415).json({ ok: false, error: 'Not an image' });
+                    return;
+                }
+                const buf = Buffer.from(await upstream.arrayBuffer());
+                if (!buf.length || buf.length > 350000) {
+                    res.status(413).json({ ok: false, error: 'Image too large' });
+                    return;
+                }
+                res.set('Cache-Control', 'private, max-age=86400');
+                res.json({ ok: true, dataUrl: `data:${ct};base64,${buf.toString('base64')}` });
+            } catch (err) {
+                res.status(502).json({ ok: false, error: err?.message || String(err) });
+            }
+            return;
+        }
+
         if (action === 'search') {
             const term = String(body.term || body.q || '').trim();
             if (!term) {

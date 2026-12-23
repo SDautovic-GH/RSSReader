@@ -4804,6 +4804,7 @@
         .dark .settings-card select,
         .dark .form-sheet-card input,
         .dark .form-sheet-card select,
+        .dark .form-sheet-card textarea,
         .dark #login-modal input {
             background-color: #0f0f0f !important;
             border-color: #262626 !important;
@@ -7155,9 +7156,24 @@
         /* ===== AUTOMATED VOICE & PODCASTS HUB ===== */
         .audio-hub-container {
             max-width: var(--deck-w, 1240px);
+            width: 100%;
             margin: 0 auto;
             padding: 24px 20px 120px;
             box-sizing: border-box;
+        }
+
+        @media (min-width: 901px),
+        (hover: hover) and (pointer: fine) {
+            body.desktop-today-cards-wide #today-column .audio-hub-container {
+                max-width: var(--deck-w, 1240px);
+                margin-left: 0;
+                margin-right: auto;
+                padding: 0 0 120px;
+            }
+
+            body.desktop-today-cards-wide[data-cards-cols="1"] #today-column .audio-hub-container {
+                max-width: 700px;
+            }
         }
 
         .audio-hub-header {
@@ -7564,6 +7580,27 @@
             height: 24px;
             border-radius: 9999px;
             object-fit: cover;
+        }
+
+        .podcast-chip-x {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 18px;
+            height: 18px;
+            margin-left: 2px;
+            margin-right: -4px;
+            border-radius: 9999px;
+            font-size: 13px;
+            line-height: 1;
+            opacity: 0.55;
+            transition: background-color 0.12s, opacity 0.12s;
+        }
+
+        .podcast-chip-x:hover {
+            opacity: 1;
+            background: rgba(239, 68, 68, 0.22);
+            color: #f87171;
         }
 
         html:not(.dark) .podcast-show-chip {
@@ -10906,6 +10943,28 @@
             font-size: calc(16px * var(--sheet-text));
         }
 
+        @media (min-width: 901px),
+        (hover: hover) and (pointer: fine) {
+            .form-sheet .form-sheet-card.audio-modal-card {
+                max-width: 480px;
+            }
+        }
+
+        .form-sheet textarea {
+            padding: 10px 14px;
+            font-size: calc(14px * var(--sheet-text));
+            line-height: 1.4;
+            border-radius: 12px;
+            background-color: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            color: inherit;
+        }
+
+        html:not(.dark) .form-sheet textarea {
+            background-color: #f9fafb;
+            border-color: #e5e7eb;
+        }
+
         .form-sheet h3 {
             font-size: calc(18px * var(--sheet-text));
         }
@@ -11656,6 +11715,8 @@
             #login-modal,
             #settings-modal,
             #add-feed-modal,
+            #add-podcast-modal,
+            #voice-paste-modal,
             #edit-feed-modal,
             #shortcuts-modal,
             .story-actions,
@@ -13072,7 +13133,7 @@
         </div>
         <div class="tts-media-ui">
             <div class="tts-media-top">
-                <img id="audio-player-art" class="tts-media-art" src="./icon-192.png" alt="" referrerpolicy="no-referrer">
+                <img id="audio-player-art" class="tts-media-art" src="./icon-192.png" alt="" referrerpolicy="no-referrer" onerror="window.podcastArtFallback?.(this)">
                 <div class="tts-media-meta">
                     <div id="audio-player-title" class="tts-media-title">Nothing playing</div>
                     <div id="audio-player-sub" class="tts-media-sub"></div>
@@ -13790,10 +13851,10 @@
     </div>
 
     <!-- ADD PODCAST MODAL -->
-    <div id="add-podcast-modal" onclick="if(event.target===this&&window.innerWidth<=900)window.closeAddPodcastModal()"
+    <div id="add-podcast-modal" onclick="if(event.target===this)window.closeAddPodcastModal()"
         class="form-sheet fixed inset-0 z-[60] flex items-center justify-center modal-backdrop hidden p-4">
         <div role="dialog" aria-modal="true" aria-label="Add Podcast"
-            class="form-sheet-card bg-white dark:bg-gray-800 w-full max-w-md rounded-xl p-6 border border-gray-100 dark:border-gray-700 shadow-2xl"
+            class="form-sheet-card audio-modal-card bg-white dark:bg-gray-800 w-full max-w-lg rounded-xl p-6 border border-gray-100 dark:border-gray-700 shadow-2xl"
             style="max-height:85vh;display:flex;flex-direction:column;">
             <div class="form-sheet-head">
                 <h3 class="font-bold text-lg mb-4 text-gray-900 dark:text-white">Add Podcast</h3>
@@ -13809,11 +13870,11 @@
                 <button type="button" onclick="window.searchPodcastsUI()" class="pill-btn pill-primary">Search</button>
             </div>
             <div id="podcast-search-results" class="flex-1 overflow-y-auto space-y-2 mb-4" style="min-height:48px;max-height:280px;"></div>
-            <div class="border-t border-gray-200 dark:border-gray-700 pt-3 mb-3">
-                <label class="block text-xs text-gray-500 mb-1.5" for="podcast-rss-input">Or paste a Podcast RSS URL</label>
+            <div class="border-t border-gray-200 dark:border-gray-700 pt-4 mb-3">
+                <label class="block text-xs text-gray-500 mb-2" for="podcast-rss-input">Or paste a Podcast RSS URL</label>
                 <div class="flex gap-2">
                     <input type="url" id="podcast-rss-input" placeholder="https://feeds.example.com/podcast.xml"
-                        class="flex-1 p-2.5 bg-gray-50 dark:bg-gray-900 border rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500"
+                        class="flex-1 p-3 bg-gray-50 dark:bg-gray-900 border rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500"
                         onkeydown="if(event.key==='Enter'){event.preventDefault();window.subscribePodcastFromUrlInput();}">
                     <button type="button" onclick="window.subscribePodcastFromUrlInput()" class="pill-btn pill-primary">Subscribe</button>
                 </div>
@@ -13825,10 +13886,10 @@
     </div>
 
     <!-- PASTE FULL TEXT FOR VOICE SYNTHESIS MODAL -->
-    <div id="voice-paste-modal" onclick="if(event.target===this&&window.innerWidth<=900)window.closeVoicePasteModal()"
+    <div id="voice-paste-modal" onclick="if(event.target===this)window.closeVoicePasteModal()"
         class="form-sheet fixed inset-0 z-[60] flex items-center justify-center modal-backdrop hidden p-4">
         <div role="dialog" aria-modal="true" aria-label="Paste article text"
-            class="form-sheet-card bg-white dark:bg-gray-800 w-full max-w-md rounded-xl p-6 border border-gray-100 dark:border-gray-700 shadow-2xl">
+            class="form-sheet-card audio-modal-card bg-white dark:bg-gray-800 w-full max-w-lg rounded-xl p-6 border border-gray-100 dark:border-gray-700 shadow-2xl">
             <div class="form-sheet-head">
                 <h3 class="font-bold text-lg mb-2 text-gray-900 dark:text-white">Paste Full Article Text</h3>
                 <button type="button" onclick="window.closeVoicePasteModal()" aria-label="Close"
@@ -18160,6 +18221,8 @@
             const shown = id => { const m = document.getElementById(id); return !!m && !m.classList.contains('hidden') && !m.classList.contains('sheet-closing'); };
             const menus = ['article-context-menu', 'folder-context-menu', 'feed-context-menu', 'feeds-overflow-menu'].filter(shown);
             if (menus.length) { menus.forEach(id => document.getElementById(id).classList.add('hidden')); return true; }
+            if (shown('voice-paste-modal')) { window.closeVoicePasteModal(); return true; }
+            if (shown('add-podcast-modal')) { window.closeAddPodcastModal(); return true; }
             if (shown('edit-feed-modal')) { window.closeEditFeedModal(); return true; }
             if (shown('add-feed-modal')) { window.closeAddFeedModal(); return true; }
             if (shown('shortcuts-modal')) { closeShortcuts(); return true; }
@@ -20732,6 +20795,7 @@
         // ===== SHARED AUDIO PLAYER, AUTOMATED VOICE QUEUE & PODCASTS =====
         window._audioPlayerMode = null; // null | 'media'
         window._selectedPodcastId = null;
+        window._showPlayedPodcasts = false;
         window._audioRssPanelOpen = false;
         window._expandedPodcastEpIds = new Set();
         window._audioRulesMissing = false;
@@ -20754,6 +20818,46 @@
         function safeUrl(u) {
             return (typeof u === 'string' && /^https?:\/\//i.test(u.trim())) ? u.trim() : '';
         }
+
+        // Fallback when direct podcast artwork CDN (e.g. Apple mzstatic.com) is blocked on corporate networks:
+        // retries once through authenticated podcastApi (small image data URL), then falls back to app icon.
+        window._podArtCache = new Map();
+        window.podcastArtFallback = async (img) => {
+            if (!img) return;
+            const orig = img.getAttribute('data-orig-src') || img.getAttribute('src') || '';
+            if (!orig || orig.startsWith('data:') || orig.endsWith('icon-192.png') || img.dataset.artTried === '2') {
+                img.onerror = null;
+                img.src = './icon-192.png';
+                return;
+            }
+            if (img.dataset.artTried === '1') {
+                img.dataset.artTried = '2';
+                img.onerror = null;
+                img.src = './icon-192.png';
+                return;
+            }
+            img.dataset.artTried = '1';
+            img.setAttribute('data-orig-src', orig);
+            if (window._podArtCache.has(orig)) {
+                const cached = window._podArtCache.get(orig);
+                img.src = cached || './icon-192.png';
+                return;
+            }
+            if (!safeUrl(orig) || typeof window.podcastsStore?.fetchArt !== 'function') {
+                img.src = './icon-192.png';
+                return;
+            }
+            try {
+                const res = await window.podcastsStore.fetchArt(orig);
+                if (res?.ok && typeof res.dataUrl === 'string' && res.dataUrl.startsWith('data:image/')) {
+                    window._podArtCache.set(orig, res.dataUrl);
+                    img.src = res.dataUrl;
+                    return;
+                }
+            } catch (e) { }
+            window._podArtCache.set(orig, '');
+            img.src = './icon-192.png';
+        };
 
         const VOICE_CAPS = { chirp3: 850000, wavenet: 3500000 };
         const VOICE_RATES = [1, 1.25, 1.5, 1.75, 2];
@@ -21332,10 +21436,10 @@
             const subscribedUrls = new Set((window.podcastsStore?.listShows?.() || []).map(s => s.feedUrl));
             resEl.innerHTML = data.results.map(r => {
                 const subbed = subscribedUrls.has(r.feedUrl);
-                const art = safeUrl(r.artwork) || './icon-192.png';
+                const art = (window._podArtCache?.get(r.artwork) || safeUrl(r.artwork)) || './icon-192.png';
                 return `
                     <div class="podcast-search-row">
-                        <img src="${esc(art)}" alt="" referrerpolicy="no-referrer">
+                        <img src="${esc(art)}" data-orig-src="${esc(safeUrl(r.artwork))}" alt="" referrerpolicy="no-referrer" onerror="window.podcastArtFallback(this)">
                         <div class="flex-1 min-w-0">
                             <div class="text-sm font-semibold truncate">${esc(r.title)}</div>
                             <div class="text-xs text-gray-500 truncate">${esc(r.author)}${r.genre ? ' · ' + esc(r.genre) : ''}</div>
@@ -21400,6 +21504,24 @@
             window.refreshAudioHubIfVisible?.();
         };
 
+        window.toggleShowPlayedPodcasts = () => {
+            window._showPlayedPodcasts = !window._showPlayedPodcasts;
+            window.refreshAudioHubIfVisible?.();
+        };
+
+        window.markAllPodcastEpisodesPlayed = async () => {
+            const shows = window.podcastsStore?.listShows?.() || [];
+            const selectedId = (window._selectedPodcastId && shows.some(s => s.id === window._selectedPodcastId))
+                ? window._selectedPodcastId : null;
+            const unplayed = (window.podcastsStore?.listEpisodes?.(selectedId) || []).filter(e => !e.played);
+            if (!unplayed.length) { window.showToast?.('All episodes already cleared'); return; }
+            const label = selectedId ? (shows.find(s => s.id === selectedId)?.title || 'this podcast') : 'all podcasts';
+            if (!confirm(`Remove ${unplayed.length} unplayed episode${unplayed.length === 1 ? '' : 's'} from ${label}? (They will be marked played and hidden; future episodes will still appear.)`)) return;
+            await Promise.all(unplayed.map(e => window.podcastsStore?.setEpisodePlayed?.(e.podcastId, e.id, true)));
+            window.showToast?.(`Cleared ${unplayed.length} episode${unplayed.length === 1 ? '' : 's'}`);
+            window.refreshAudioHubIfVisible?.();
+        };
+
         window.togglePodcastNotes = (epKey) => {
             if (window._expandedPodcastEpIds.has(epKey)) window._expandedPodcastEpIds.delete(epKey);
             else window._expandedPodcastEpIds.add(epKey);
@@ -21427,7 +21549,7 @@
             const rssPanel = window._audioRssPanelOpen ? `
                 <div class="audio-rss-panel">
                     <div class="text-sm font-semibold">Private Podcast RSS Feed</div>
-                    <div class="text-xs text-gray-500 mt-0.5">Paste once into Apple Podcasts or Overcast (“Follow a Show by URL”) for CarPlay and bulletproof locked-screen playback.</div>
+                    <div class="text-xs text-gray-500 mt-1">Paste once into Apple Podcasts or Overcast (“Follow a Show by URL”) for CarPlay and bulletproof locked-screen playback.</div>
                     <div class="audio-rss-row">
                         <input type="text" class="audio-rss-input" readonly value="${esc(feedUrl || 'Sign in to generate URL')}" onclick="this.select()">
                         <button type="button" class="audio-mini-btn is-primary" onclick="window.copyPrivateVoiceFeedUrl()">Copy URL</button>
@@ -21523,16 +21645,21 @@
             const shows = window.podcastsStore?.listShows?.() || [];
             const selectedId = (window._selectedPodcastId && shows.some(s => s.id === window._selectedPodcastId))
                 ? window._selectedPodcastId : null;
-            const eps = window.podcastsStore?.listEpisodes?.(selectedId) || [];
+            const allEps = window.podcastsStore?.listEpisodes?.(selectedId) || [];
+            const playedCount = allEps.filter(e => e.played).length;
+            const unplayedCount = allEps.length - playedCount;
+            const eps = window._showPlayedPodcasts ? allEps : allEps.filter(e => !e.played);
             const showStrip = shows.length ? `
                 <div class="podcast-shows-strip">
                     <button type="button" class="podcast-show-chip is-all${!selectedId ? ' is-active' : ''}" onclick="window.selectPodcastShow(null)">All Shows</button>
                     ${shows.map(s => {
                         const unp = window.podcastsStore?.unplayedCountFor?.(s.id) || 0;
-                        const art = safeUrl(s.artwork) || './icon-192.png';
+                        const art = (window._podArtCache?.get(s.artwork) || safeUrl(s.artwork)) || './icon-192.png';
+                        const titleJs = esc(s.title || 'podcast').replace(/'/g, '&#39;');
                         return `<button type="button" class="podcast-show-chip${selectedId === s.id ? ' is-active' : ''}" onclick="window.selectPodcastShow('${esc(s.id)}')">
-                            <img src="${esc(art)}" alt="" referrerpolicy="no-referrer">
+                            <img src="${esc(art)}" data-orig-src="${esc(safeUrl(s.artwork))}" alt="" referrerpolicy="no-referrer" onerror="window.podcastArtFallback(this)">
                             <span>${esc(s.title || 'Podcast')}</span>${unp ? `<span class="opacity-60">${unp}</span>` : ''}
+                            <span class="podcast-chip-x" role="button" title="Unsubscribe from ${titleJs}" aria-label="Unsubscribe from ${titleJs}" onclick="event.stopPropagation(); window.unsubscribePodcastUI('${esc(s.id)}', '${titleJs}')">&times;</span>
                         </button>`;
                     }).join('')}
                 </div>` : '';
@@ -21551,12 +21678,12 @@
                 const pct = dur > 0 ? Math.min(100, Math.round((savedPos / dur) * 100)) : 0;
                 const isCur = window.audioPlayer._cur?.progressKey === progKey;
                 const expanded = window._expandedPodcastEpIds.has(progKey);
-                const art = safeUrl(ep.image) || './icon-192.png';
+                const art = (window._podArtCache?.get(ep.image) || safeUrl(ep.image)) || './icon-192.png';
                 const relDate = ep.publishedAt ? formatRelativeTime(ep.publishedAt) : '';
                 return `
                     <div class="podcast-ep-card${isCur ? ' is-playing' : ''}${ep.played ? ' is-played' : ''}" data-audio-key="${esc(progKey)}">
                         <div class="podcast-ep-head">
-                            <img class="podcast-art" src="${esc(art)}" alt="" referrerpolicy="no-referrer">
+                            <img class="podcast-art" src="${esc(art)}" data-orig-src="${esc(safeUrl(ep.image))}" alt="" referrerpolicy="no-referrer" onerror="window.podcastArtFallback(this)">
                             <div class="podcast-ep-body">
                                 <div class="podcast-ep-meta">
                                     <span>${esc(ep.podcastTitle || 'Podcast')}</span>
@@ -21569,7 +21696,7 @@
                         ${pct > 0 ? `<div class="audio-progress-track"><i style="width:${pct}%"></i></div>` : ''}
                         <div class="podcast-ep-ctrls">
                             <button type="button" class="audio-mini-btn is-primary" onclick="window.playPodcastEpisode('${esc(ep.podcastId)}', '${esc(ep.id)}')">${isCur ? 'Playing' : (savedPos > 10 ? 'Resume' : 'Play')}</button>
-                            <button type="button" class="audio-mini-btn" onclick="window.podcastsStore?.setEpisodePlayed?.('${esc(ep.podcastId)}', '${esc(ep.id)}', ${ep.played ? 'false' : 'true'})">${ep.played ? 'Mark Unplayed' : 'Mark Played'}</button>
+                            <button type="button" class="audio-mini-btn" onclick="window.podcastsStore?.setEpisodePlayed?.('${esc(ep.podcastId)}', '${esc(ep.id)}', ${ep.played ? 'false' : 'true'})">${ep.played ? 'Restore' : 'Remove'}</button>
                             ${ep.description ? `<button type="button" class="audio-mini-btn" onclick="window.togglePodcastNotes('${esc(progKey)}')">${expanded ? 'Hide notes' : 'Show notes'}</button>` : ''}
                         </div>
                         ${expanded && ep.description ? `<div class="podcast-ep-notes">${esc(ep.description)}</div>` : ''}
@@ -21579,8 +21706,8 @@
                     <div class="empty-state-badge">
                         <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><use href="#icon-podcast"/></svg>
                     </div>
-                    <h2 class="text-base font-bold text-gray-900 dark:text-gray-100 mb-1">${shows.length ? 'No episodes loaded yet' : 'No podcast subscriptions yet'}</h2>
-                    <p class="text-sm text-gray-500 dark:text-gray-400 max-w-xs mx-auto">${shows.length ? 'Tap Refresh to check for new episodes.' : 'Search by show name or paste a Podcast RSS URL to stream your non-YouTube podcasts right inside Today.'}</p>
+                    <h2 class="text-base font-bold text-gray-900 dark:text-gray-100 mb-1">${shows.length ? (playedCount ? 'All caught up' : 'No episodes loaded yet') : 'No podcast subscriptions yet'}</h2>
+                    <p class="text-sm text-gray-500 dark:text-gray-400 max-w-xs mx-auto">${shows.length ? (playedCount ? 'All episodes are cleared. New episodes will appear here automatically, or toggle Show Played above.' : 'Tap Refresh to check for new episodes.') : 'Search by show name or paste a Podcast RSS URL to stream your non-YouTube podcasts right inside Today.'}</p>
                 </div>`;
 
             return `
@@ -21593,6 +21720,8 @@
                         <div class="audio-hub-actions">
                             <button type="button" class="pill-btn pill-primary" onclick="window.openAddPodcastModal()">+ Add Podcast</button>
                             ${shows.length ? `<button type="button" class="pill-btn" onclick="window.refreshPodcastsUI()">Refresh</button>` : ''}
+                            ${unplayedCount > 1 ? `<button type="button" class="pill-btn" onclick="window.markAllPodcastEpisodesPlayed()">Clear All (${unplayedCount})</button>` : ''}
+                            ${playedCount > 0 ? `<button type="button" class="pill-btn" onclick="window.toggleShowPlayedPodcasts()">${window._showPlayedPodcasts ? 'Hide Played' : `Show Played (${playedCount})`}</button>` : ''}
                         </div>
                     </div>
                     ${buildAudioSetupBanner()}
@@ -24566,7 +24695,7 @@
         window.syncModalInertState = function () {
             const app = document.getElementById('app-container');
             if (!app) return;
-            const modalIds = ['login-modal', 'settings-modal', 'add-feed-modal', 'edit-feed-modal', 'shortcuts-modal'];
+            const modalIds = ['login-modal', 'settings-modal', 'add-feed-modal', 'edit-feed-modal', 'add-podcast-modal', 'voice-paste-modal', 'shortcuts-modal'];
             const anyOpen = modalIds.some(id => {
                 const el = document.getElementById(id);
                 return el && !el.classList.contains('hidden') && !el.classList.contains('sheet-closing');
@@ -24687,7 +24816,12 @@
             t => t.matches('.search-inner') || !!t.closest('.search-input-row, .search-smart'),
             () => document.getElementById('mobile-search-results'),
             () => window.closeSearchSheet());
-        [['add-feed-modal', () => window.closeAddFeedModal()], ['edit-feed-modal', () => window.closeEditFeedModal()]].forEach(([id, close]) => {
+        [
+            ['add-feed-modal', () => window.closeAddFeedModal()],
+            ['edit-feed-modal', () => window.closeEditFeedModal()],
+            ['add-podcast-modal', () => window.closeAddPodcastModal()],
+            ['voice-paste-modal', () => window.closeVoicePasteModal()],
+        ].forEach(([id, close]) => {
             const card = document.querySelector(`#${id} .form-sheet-card`);
             window.sheetDrag(card, t => !!t.closest('.form-sheet-head'), () => card, close);
         });
@@ -27668,7 +27802,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 772;
+        window.APP_BUILD = 773;
 
         (async function initApp() {
             try {
@@ -29004,6 +29138,7 @@
                     return n;
                 },
                 search: (term) => authedJsonPost(PODCAST_API_URL, { action: 'search', term }),
+                fetchArt: (url) => authedJsonPost(PODCAST_API_URL, { action: 'art', url }),
                 async subscribe(feedUrl) {
                     const res = await authedJsonPost(PODCAST_API_URL, { action: 'subscribe', feedUrl });
                     if (res?.ok && res.podcast?.id) {
