@@ -656,8 +656,8 @@
   }
 
   .header-title.is-masthead {
-    font-size: calc(23px * var(--app-zoom, 1));
-    letter-spacing: -0.03em;
+    font-size: calc(22px * var(--app-zoom, 1));
+    letter-spacing: -0.025em;
   }
 
   .header-meta {
@@ -944,6 +944,12 @@
 
     .header-inner {
       padding: 10px 14px;
+    }
+
+    .header-title,
+    .header-title.is-masthead {
+      font-size: calc(16.5px * var(--app-zoom, 1));
+      letter-spacing: -0.025em;
     }
 
     .mobile-brand-logo {

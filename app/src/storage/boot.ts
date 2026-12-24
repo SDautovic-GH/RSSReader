@@ -8,7 +8,7 @@ import type {
 } from '../types';
 
 const BOOT_KEY = 'today_v2_boot';
-const PREFS_VERSION = 2;
+const PREFS_VERSION = 3;
 const DESKTOP_MQ = '(min-width: 901px), (hover: hover) and (pointer: fine)';
 
 const TEXT_SCALE_VALUES: Record<TextScale, number> = {
@@ -62,7 +62,7 @@ function normalizeImageMode(val: unknown, showImagesFallback?: boolean): CardIma
 }
 
 function normalizeSortOrder(val: unknown): 'desc' | 'asc' {
-  return val === 'asc' ? 'asc' : 'desc';
+  return val === 'desc' ? 'desc' : 'asc';
 }
 
 export function defaultBootConfig(): BootConfig {
@@ -81,7 +81,7 @@ export function defaultBootConfig(): BootConfig {
     excerptLines: 4,
     socialExcerptLines: 10,
     mergeTitlePreview: false,
-    sortOrder: 'desc',
+    sortOrder: 'asc',
     dedupTitles: true,
     podcastSort: 'newest',
   };
@@ -96,30 +96,32 @@ export function readBootConfig(): BootConfig {
       parsed.theme === 'dark' || parsed.theme === 'light' || parsed.theme === 'system'
         ? parsed.theme
         : 'system';
-    const needsMigration = parsed.prefsVersion !== PREFS_VERSION;
+    const prevVer = Number(parsed.prefsVersion) || 0;
+    const needsV2 = prevVer < 2;
+    const needsV3 = prevVer < 3;
     const imageMode = normalizeImageMode(parsed.imageMode, parsed.showImages);
     const config: BootConfig = {
       prefsVersion: PREFS_VERSION,
       theme,
       sidebarCollapsed: Boolean(parsed.sidebarCollapsed),
       followingCollapsed: parsed.followingCollapsed !== false,
-      titleScale: needsMigration ? 'default' : normalizeTextScale(parsed.titleScale),
-      textScale: needsMigration ? 'default' : normalizeTextScale(parsed.textScale),
-      appZoom: needsMigration ? 110 : normalizeAppZoom(parsed.appZoom),
+      titleScale: needsV2 ? 'default' : normalizeTextScale(parsed.titleScale),
+      textScale: needsV2 ? 'default' : normalizeTextScale(parsed.textScale),
+      appZoom: needsV2 ? 110 : normalizeAppZoom(parsed.appZoom),
       fontFamily: normalizeFontFamily(parsed.fontFamily),
       showSourceIcons: parsed.showSourceIcons !== false,
       showImages: imageMode !== 'off',
       imageMode,
-      excerptLines: needsMigration ? 4 : normalizeExcerptLines(parsed.excerptLines),
-      socialExcerptLines: needsMigration
+      excerptLines: needsV2 ? 4 : normalizeExcerptLines(parsed.excerptLines),
+      socialExcerptLines: needsV2
         ? 10
         : normalizeSocialExcerptLines(parsed.socialExcerptLines),
       mergeTitlePreview: Boolean(parsed.mergeTitlePreview),
-      sortOrder: normalizeSortOrder(parsed.sortOrder),
+      sortOrder: needsV3 ? 'asc' : normalizeSortOrder(parsed.sortOrder),
       dedupTitles: parsed.dedupTitles !== false,
       podcastSort: normalizePodcastSort(parsed.podcastSort),
     };
-    if (needsMigration) {
+    if (prevVer !== PREFS_VERSION) {
       writeBootConfig(config);
     }
     return config;

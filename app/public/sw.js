@@ -1,4 +1,4 @@
-const CACHE_NAME = 'brief-shell-v14';
+const CACHE_NAME = 'brief-shell-v15';
 const APP_SHELL = [
   '/',
   '/index.html',

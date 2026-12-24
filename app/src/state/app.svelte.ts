@@ -172,7 +172,7 @@ class AppStore {
   excerptLines = $state<ExcerptLines>(4);
   socialExcerptLines = $state<number>(10);
   mergeTitlePreview = $state<boolean>(false);
-  sortOrder = $state<'desc' | 'asc'>('desc');
+  sortOrder = $state<'desc' | 'asc'>('asc');
   dedupTitles = $state(true);
   autoRefresh = $state(30);
   muteWords = $state<string[]>([]);
@@ -538,7 +538,7 @@ class AppStore {
 
   private currentBootConfig() {
     return {
-      prefsVersion: 2,
+      prefsVersion: 3,
       theme: this.theme,
       sidebarCollapsed: this.sidebarCollapsed,
       followingCollapsed: this.followingCollapsed,

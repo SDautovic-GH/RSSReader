@@ -1,7 +1,13 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import { isBlueskyFeed } from '../engine/clientFeeds';
-  import { formatRelativeTime, getGoogleFaviconUrl, getHostname, isSafeHttpUrl } from '../lib/sanitize';
+  import {
+    formatRelativeTime,
+    getGoogleFaviconUrl,
+    getHostname,
+    isSafeHttpUrl,
+    splitSocialLead,
+  } from '../lib/sanitize';
   import { appStore } from '../state/app.svelte';
   import type { Story } from '../types';
 
@@ -44,6 +50,7 @@
     }
     return null;
   });
+  const socialParts = $derived(socialBody !== null ? splitSocialLead(socialBody) : null);
   const clampLines = $derived(isSocial ? appStore.socialExcerptLines : appStore.excerptLines);
   const shouldMerge = $derived(
     !isSocial && appStore.mergeTitlePreview && clampLines > 0 && Boolean(story.excerpt),
@@ -113,7 +120,9 @@
     <a {href} onclick={openInReader} class="card-copy">
       {#if socialBody !== null}
         {#if clampLines > 0}
-          <p class="card-excerpt is-social">{socialBody}</p>
+          <p class="card-excerpt is-social">
+            {#if socialParts?.lead}<span class="social-lead">{socialParts.lead}</span>{/if}{socialParts?.rest ?? ''}
+          </p>
         {:else}
           <h2 class="card-title">{socialBody}</h2>
         {/if}
@@ -215,23 +224,29 @@
 </article>
 
 <style>
-  /* Editorial cards: cohesive surface + hairline border for text/small-thumb cards; bottom-fade kept for Full hero photos. */
+  /* Open editorial feed: hairline separator between stories; full-bleed hero keeps ambient bottom-fade. */
   .media-card {
     position: relative;
     isolation: isolate;
     display: flex;
     flex-direction: column;
     width: 100%;
-    margin: 0 0 18px 0;
+    margin: 0;
     padding: 0;
-    border-radius: 14px;
-    border: 1px solid var(--card-border);
+    border: none;
+    border-radius: 0;
+    border-block-end: 1px solid var(--hairline);
     overflow: hidden;
-    background: var(--card-surface);
-    transition: background-color 150ms ease, border-color 150ms ease;
+    background: transparent;
+    transition: background-color 150ms ease;
+  }
+
+  .media-card:last-of-type:not(.has-hero) {
+    border-block-end: none;
   }
 
   .media-card.has-hero {
+    margin: 0 0 18px 0;
     border-radius: 0 0 12px 12px;
     border: none;
     background: var(--mc-photo-bg);
@@ -239,11 +254,12 @@
 
   @media (min-width: 901px), (hover: hover) and (pointer: fine) {
     .media-card:hover {
-      background: var(--card-surface-hover);
-      border-color: var(--card-border-hover);
+      background: var(--bg-subtle);
+      border-radius: 10px;
     }
 
     .media-card.has-hero:hover {
+      border-radius: 0 0 12px 12px;
       background: var(--mc-photo-bg-hover);
     }
 
@@ -267,7 +283,7 @@
   }
 
   @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
-    .media-card {
+    .media-card.has-hero {
       margin-block-end: 16px;
     }
 
@@ -416,6 +432,12 @@
   .card-excerpt.is-social {
     -webkit-line-clamp: var(--social-excerpt-lines, 10);
     line-clamp: var(--social-excerpt-lines, 10);
+  }
+
+  .social-lead {
+    font-size: calc(15px * var(--title-scale, 1) * var(--app-zoom, 1));
+    font-weight: 650;
+    color: var(--text-1);
   }
 
   .card-merged-copy {
