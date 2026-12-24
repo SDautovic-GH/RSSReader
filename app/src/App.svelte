@@ -16,8 +16,10 @@
   import { formatRelativeTime, formatTodayHeading, resolveFaviconUrl } from './lib/sanitize';
   import { appStore } from './state/app.svelte';
   import { audioStore } from './state/audio.svelte';
-  import { applyTheme } from './storage/boot';
+  import { applyTheme, isDesktopDevice } from './storage/boot';
   import type { Feed, PodcastShow } from './types';
+
+  let showJumpTop = $state(false);
 
   const heading = $derived(
     appStore.mobileTab === 'library'
@@ -99,6 +101,14 @@
     appStore.setView('podcasts');
   }
 
+  function scrollToTop(): void {
+    if (isDesktopDevice()) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    document.querySelector<HTMLElement>('.content-scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   onMount(() => {
     void appStore.init();
 
@@ -107,6 +117,17 @@
       if (appStore.theme === 'system') applyTheme('system');
     };
     mq.addEventListener('change', onSchemeChange);
+
+    const scroller = document.querySelector<HTMLElement>('.content-scroll');
+    const updateJumpTop = () => {
+      const y = isDesktopDevice()
+        ? window.scrollY || document.documentElement.scrollTop || 0
+        : scroller?.scrollTop ?? 0;
+      if (y > 360) showJumpTop = true;
+      else if (y <= 240) showJumpTop = false;
+    };
+    window.addEventListener('scroll', updateJumpTop, { passive: true });
+    scroller?.addEventListener('scroll', updateJumpTop, { passive: true });
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -138,6 +159,8 @@
     return () => {
       mq.removeEventListener('change', onSchemeChange);
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('scroll', updateJumpTop);
+      scroller?.removeEventListener('scroll', updateJumpTop);
       appStore.destroy();
     };
   });
@@ -552,6 +575,15 @@
 
 <AudioMiniPlayer />
 <UndoToast />
+<button
+  type="button"
+  class={['jump-top-btn', showJumpTop && !appStore.searchOpen && 'is-on', audioStore.track && 'has-player']}
+  aria-label="Back to top"
+  title="Back to top"
+  onclick={scrollToTop}
+>
+  <Icon name="chevron-up" size={18} />
+</button>
 <MobileTabBar />
 <SearchSheet />
 <AddFeedDialog />
@@ -1207,6 +1239,60 @@
     font-size: 13px;
     font-variant-numeric: tabular-nums;
     color: var(--text-3);
+  }
+
+  .jump-top-btn {
+    position: fixed;
+    inset-inline-end: 24px;
+    inset-block-end: 24px;
+    z-index: 35;
+    width: 40px;
+    height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-pill);
+    background-color: var(--bg-elevated);
+    border: 1px solid var(--border);
+    color: var(--text-2);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+    opacity: 0;
+    pointer-events: none;
+    transform: translate3d(0, 10px, 0);
+    transition: opacity 180ms ease, transform 180ms ease, background-color 150ms ease, color 150ms ease;
+  }
+
+  .jump-top-btn.has-player {
+    inset-block-end: 96px;
+  }
+
+  .jump-top-btn.is-on {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translate3d(0, 0, 0);
+  }
+
+  .jump-top-btn:hover {
+    background-color: var(--bg-subtle);
+    color: var(--text-1);
+  }
+
+  @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
+    .jump-top-btn {
+      inset-inline-end: 16px;
+      inset-block-end: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 60px);
+      z-index: 45;
+      background-color: var(--glass-pill-bg);
+      border: 0.5px solid var(--glass-pill-border);
+      box-shadow: var(--glass-pill-shadow);
+      -webkit-backdrop-filter: var(--glass-pill-filter);
+      backdrop-filter: var(--glass-pill-filter);
+      color: var(--glass-btn-color);
+    }
+
+    .jump-top-btn.has-player {
+      inset-block-end: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 132px);
+    }
   }
 
   .spinning {

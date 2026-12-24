@@ -116,6 +116,13 @@
     </a>
   {/if}
 
+  {#if story.repostBy}
+    <div class="social-repost-pill">
+      <Icon name="repeat" size={13} />
+      <span>Reposted by {story.repostBy}</span>
+    </div>
+  {/if}
+
   <div class="card-body-row">
     <a {href} onclick={openInReader} class="card-copy">
       {#if socialBody !== null}
@@ -136,6 +143,31 @@
         {#if story.excerpt && clampLines > 0}
           <p class={['card-excerpt', isSocial && 'is-social']}>{story.excerpt}</p>
         {/if}
+      {/if}
+
+      {#if story.socialParent}
+        <div class="social-parent-card">
+          <div class="social-parent-header">
+            {#if story.socialParent.avatar && isSafeHttpUrl(story.socialParent.avatar)}
+              <img
+                src={story.socialParent.avatar}
+                alt=""
+                class="social-parent-avatar"
+                loading="lazy"
+                referrerpolicy="no-referrer"
+              />
+            {/if}
+            {#if story.socialParent.author}
+              <span class="social-parent-name">{story.socialParent.author}</span>
+            {/if}
+            {#if story.socialParent.handle}
+              <span class="social-parent-handle">@{story.socialParent.handle}</span>
+            {/if}
+          </div>
+          {#if story.socialParent.text}
+            <p class="social-parent-text">{story.socialParent.text}</p>
+          {/if}
+        </div>
       {/if}
     </a>
 
@@ -354,6 +386,74 @@
   }
 
   /* 2. Headline, excerpt & optional right-side small thumbnail */
+  .social-repost-pill {
+    position: relative;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 12px 14px 0;
+    font-size: calc(12px * var(--app-zoom, 1));
+    font-weight: 550;
+    color: var(--text-3);
+  }
+
+  .social-repost-pill + .card-body-row {
+    padding-block-start: 6px;
+  }
+
+  .social-parent-card {
+    margin-block-start: 6px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--card-quote-border);
+    background-color: var(--bg-elevated);
+  }
+
+  .social-parent-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-block-end: 4px;
+    font-size: calc(13px * var(--text-scale, 1) * var(--app-zoom, 1));
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .social-parent-avatar {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+  }
+
+  .social-parent-name {
+    font-weight: 600;
+    color: var(--text-1);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .social-parent-handle {
+    color: var(--text-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .social-parent-text {
+    font-size: calc(14px * var(--text-scale, 1) * var(--app-zoom, 1));
+    line-height: 1.45;
+    color: var(--text-2);
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
   .card-body-row {
     position: relative;
     z-index: 2;
@@ -408,7 +508,7 @@
     font-family: var(--font-reading);
     font-size: calc(18px * var(--title-scale, 1) * var(--app-zoom, 1));
     line-height: 1.32;
-    font-weight: 650;
+    font-weight: 600;
     letter-spacing: -0.012em;
     color: var(--text-1);
     text-wrap: pretty;
@@ -436,7 +536,7 @@
 
   .social-lead {
     font-size: calc(15px * var(--title-scale, 1) * var(--app-zoom, 1));
-    font-weight: 650;
+    font-weight: 600;
     color: var(--text-1);
   }
 
@@ -455,7 +555,7 @@
 
   .merged-title {
     font-size: calc(15px * var(--title-scale, 1) * var(--app-zoom, 1));
-    font-weight: 650;
+    font-weight: 600;
     color: var(--text-1);
   }
 

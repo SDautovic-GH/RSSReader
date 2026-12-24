@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import { exportFeedsToOpml, parseOpmlFeeds } from '../lib/feedShortcuts';
+  import { APP_VERSION } from '../lib/version';
   import { appStore } from '../state/app.svelte';
   import type { CardImageMode, Feed, PodcastShow, TextScale, ThemeMode } from '../types';
 
@@ -770,7 +771,7 @@
       {/if}
     </div>
 
-    <p class="build-stamp">Brief</p>
+    <p class="build-stamp">Brief · v{APP_VERSION}</p>
   </div>
 </dialog>
 

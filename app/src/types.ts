@@ -57,6 +57,14 @@ export interface Feed {
   preExtract?: boolean;
 }
 
+export interface SocialParent {
+  kind: 'quote' | 'reply';
+  author: string;
+  handle: string;
+  avatar?: string;
+  text: string;
+}
+
 export interface Story {
   id: string;
   link: string;
@@ -72,6 +80,8 @@ export interface Story {
   audioUrl: string;
   publishedAt: number;
   fetchedAt: number;
+  repostBy?: string;
+  socialParent?: SocialParent;
 }
 
 export interface ReadStateSnapshot {

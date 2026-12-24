@@ -1,5 +1,5 @@
 import { cleanExcerpt, decodeEntities, isSafeHttpUrl } from '../lib/sanitize';
-import type { Feed, Story } from '../types';
+import type { Feed, SocialParent, Story } from '../types';
 
 export function isBlueskyFeed(url: string): boolean {
   const u = String(url || '').trim().toLowerCase();
@@ -94,6 +94,7 @@ interface BskyPost {
     did?: string;
     handle?: string;
     displayName?: string;
+    avatar?: string;
   };
   record?: {
     text?: string;
@@ -107,11 +108,11 @@ interface BskyPost {
     media?: { $type?: string; images?: BskyImage[]; external?: { uri?: string; title?: string; description?: string; thumb?: string } };
     record?: {
       $type?: string;
-      author?: { handle?: string; displayName?: string };
+      author?: { handle?: string; displayName?: string; avatar?: string };
       value?: { text?: string };
       record?: {
         $type?: string;
-        author?: { handle?: string; displayName?: string };
+        author?: { handle?: string; displayName?: string; avatar?: string };
         value?: { text?: string };
       };
     };
@@ -124,7 +125,7 @@ interface BskyFeedItem {
   reply?: {
     parent?: {
       $type?: string;
-      author?: { handle?: string; displayName?: string };
+      author?: { handle?: string; displayName?: string; avatar?: string };
       record?: { text?: string };
       value?: { text?: string };
     };
@@ -229,16 +230,66 @@ export async function fetchBlueskyFeed(feed: Feed, limit = 20): Promise<Story[]>
     const record = post.record || {};
     const text = (record.text || '').trim();
     const isRepost = item.reason?.$type === 'app.bsky.feed.defs#reasonRepost';
+    const repostBy = isRepost
+      ? (item.reason?.by?.displayName || item.reason?.by?.handle || feed.name || '').trim() ||
+        undefined
+      : undefined;
+
+    let socialParent: SocialParent | undefined;
+    const emb = post.embed;
+    const quoted = emb?.record?.record || emb?.record;
+    if (
+      quoted &&
+      quoted.$type !== 'app.bsky.embed.record#viewNotFound' &&
+      quoted.$type !== 'app.bsky.embed.record#viewBlocked'
+    ) {
+      const qText = (quoted.value?.text || '').trim();
+      const qAuthor = (quoted.author?.displayName || quoted.author?.handle || '').trim();
+      const qHandle = (quoted.author?.handle || '').trim();
+      const qAvatar = quoted.author?.avatar && isSafeHttpUrl(quoted.author.avatar)
+        ? quoted.author.avatar
+        : undefined;
+      if (qText || qAuthor) {
+        socialParent = {
+          kind: 'quote',
+          author: qAuthor || qHandle,
+          handle: qHandle,
+          avatar: qAvatar,
+          text: qText,
+        };
+      }
+    } else if (item.reply?.parent) {
+      const p = item.reply.parent;
+      const pText = (p.record?.text || p.value?.text || '').trim();
+      const pAuthor = (p.author?.displayName || p.author?.handle || '').trim();
+      const pHandle = (p.author?.handle || '').trim();
+      const pAvatar = p.author?.avatar && isSafeHttpUrl(p.author.avatar)
+        ? p.author.avatar
+        : undefined;
+      if (pText || pAuthor) {
+        socialParent = {
+          kind: 'reply',
+          author: pAuthor || pHandle,
+          handle: pHandle,
+          avatar: pAvatar,
+          text: pText,
+        };
+      }
+    }
+
     const rawTitle = text || (isRepost ? '[Repost]' : '[Post]');
     const title = rawTitle.length > 120 ? `${rawTitle.slice(0, 119)}…` : rawTitle;
     const { html, image } = buildBlueskyHtml(item);
     const ts = record.createdAt ? Date.parse(record.createdAt) : now;
+    const source = repostBy
+      ? post.author?.displayName || (handle ? `@${handle}` : feed.name)
+      : feed.name || `@${handle}`;
 
     stories.push({
       id: `bsky:${handle}:${rkey}`,
       link,
       title,
-      source: feed.name || `@${handle}`,
+      source,
       feedUrl: feed.url,
       category: feed.category || 'Social',
       author: post.author?.displayName || handle,
@@ -249,6 +300,8 @@ export async function fetchBlueskyFeed(feed: Feed, limit = 20): Promise<Story[]>
       audioUrl: '',
       publishedAt: Number.isFinite(ts) ? ts : now,
       fetchedAt: now,
+      repostBy,
+      socialParent,
     });
   }
 
