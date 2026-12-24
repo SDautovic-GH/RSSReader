@@ -100,6 +100,12 @@
     appStore.setPodcastSort(val);
   }
 
+  function mergedHeading(title: string): string {
+    const t = (title || '').trim();
+    if (!t) return '';
+    return /[.?!:…]["'”’)]?$/.test(t) ? t : `${t}.`;
+  }
+
   function statusLabel(status: string, played: boolean): string {
     if (played) return 'Played';
     switch (status) {
@@ -204,17 +210,29 @@
               </div>
             </div>
 
-            <a
-              href={isSafeHttpUrl(item.link) ? item.link : '#'}
-              target="_blank"
-              rel="noopener noreferrer"
-              class="card-title"
-            >
-              {item.title}
-            </a>
+            {#if appStore.mergeTitlePreview && appStore.excerptLines > 0 && item.excerpt}
+              <a
+                href={isSafeHttpUrl(item.link) ? item.link : '#'}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="card-merged-copy"
+              >
+                <span class="merged-title">{mergedHeading(item.title)}</span>{' '}
+                <span class="merged-excerpt">{item.excerpt}</span>
+              </a>
+            {:else}
+              <a
+                href={isSafeHttpUrl(item.link) ? item.link : '#'}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="card-title"
+              >
+                {item.title}
+              </a>
 
-            {#if item.excerpt && appStore.excerptLines > 0}
-              <p class="card-excerpt">{item.excerpt}</p>
+              {#if item.excerpt && appStore.excerptLines > 0}
+                <p class="card-excerpt">{item.excerpt}</p>
+              {/if}
             {/if}
 
             {#if item.errorMsg}
@@ -330,15 +348,6 @@
 
           <article class={['audio-card podcast-card', ep.played && 'is-played']}>
             <div class="podcast-head">
-              <div class="episode-copy">
-                <h2 class="card-title">{ep.title}</h2>
-                {#if ep.excerpt && appStore.excerptLines > 0}
-                  <p class="card-excerpt">
-                    {ep.excerpt}
-                  </p>
-                {/if}
-              </div>
-
               {#if displayArtworkFor(ep)}
                 <img
                   src={displayArtworkFor(ep)}
@@ -353,6 +362,22 @@
                   <Icon name="podcast" size={26} />
                 </div>
               {/if}
+
+              <div class="episode-copy">
+                {#if appStore.mergeTitlePreview && appStore.excerptLines > 0 && ep.excerpt}
+                  <div class="card-merged-copy">
+                    <span class="merged-title">{mergedHeading(ep.title)}</span>{' '}
+                    <span class="merged-excerpt">{ep.excerpt}</span>
+                  </div>
+                {:else}
+                  <h2 class="card-title">{ep.title}</h2>
+                  {#if ep.excerpt && appStore.excerptLines > 0}
+                    <p class="card-excerpt">
+                      {ep.excerpt}
+                    </p>
+                  {/if}
+                {/if}
+              </div>
             </div>
 
             {#if progressPctFor(ep) > 0}
@@ -568,9 +593,9 @@
     flex-direction: column;
     gap: 10px;
     margin: 0;
-    padding: 14px;
+    padding: 18px 14px;
     border-radius: 0;
-    border-block-end: 1px solid var(--hairline);
+    border-block-end: 1px solid var(--story-divider);
     background: transparent;
     transition: background-color 150ms ease;
   }
@@ -590,27 +615,23 @@
     opacity: 0.62;
   }
 
+  /* Float artwork inside flow-root so episode copy wraps full-width underneath; overflow: clip avoids creating a BFC. */
   .podcast-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 16px;
+    display: flow-root;
   }
 
   .episode-copy {
-    flex: 1;
+    display: block;
     min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
   }
 
   .episode-art,
   .episode-art-fallback {
+    float: right;
+    margin: 2px 0 6px 12px;
     width: 88px;
     height: 88px;
     border-radius: 10px;
-    flex-shrink: 0;
     object-fit: cover;
     background-color: var(--bg-elevated);
   }
@@ -735,6 +756,45 @@
     line-clamp: var(--excerpt-lines, 4);
     -webkit-box-orient: vertical;
     overflow: hidden;
+  }
+
+  .card-merged-copy {
+    font-family: var(--font-reading);
+    font-size: calc(14.5px * var(--text-scale, 1) * var(--app-zoom, 1));
+    line-height: 1.46;
+    color: var(--text-2);
+    display: -webkit-box;
+    -webkit-line-clamp: var(--excerpt-lines, 4);
+    line-clamp: var(--excerpt-lines, 4);
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .merged-title {
+    font-weight: 600;
+    color: var(--text-1);
+  }
+
+  .merged-excerpt {
+    font-weight: 400;
+    color: var(--text-2);
+  }
+
+  .podcast-card .card-excerpt {
+    margin-block-start: 6px;
+    display: block;
+    overflow: clip;
+    -webkit-line-clamp: unset;
+    line-clamp: unset;
+    max-height: calc(var(--excerpt-lines, 4) * 1.46em + 0.1em);
+  }
+
+  .podcast-card .card-merged-copy {
+    display: block;
+    overflow: clip;
+    -webkit-line-clamp: unset;
+    line-clamp: unset;
+    max-height: calc(var(--excerpt-lines, 4) * 1.46em + 0.1em);
   }
 
   .error-note {

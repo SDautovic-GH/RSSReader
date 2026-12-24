@@ -101,6 +101,19 @@
   {/if}
 
   <div class="card-body-row">
+    {#if showSmallThumb}
+      <a {href} onclick={openInReader} class="card-thumb" tabindex="-1" aria-hidden="true">
+        <img
+          src={story.image}
+          alt=""
+          class="card-thumb-img"
+          loading={lead ? 'eager' : 'lazy'}
+          referrerpolicy="no-referrer"
+          onerror={() => (imageFailed = true)}
+        />
+      </a>
+    {/if}
+
     <a {href} onclick={openInReader} class="card-copy">
       {#if socialBody !== null}
         {#if clampLines > 0}
@@ -147,19 +160,6 @@
         </div>
       {/if}
     </a>
-
-    {#if showSmallThumb}
-      <a {href} onclick={openInReader} class="card-thumb" tabindex="-1" aria-hidden="true">
-        <img
-          src={story.image}
-          alt=""
-          class="card-thumb-img"
-          loading={lead ? 'eager' : 'lazy'}
-          referrerpolicy="no-referrer"
-          onerror={() => (imageFailed = true)}
-        />
-      </a>
-    {/if}
   </div>
 
   {#if showLargePhoto}
@@ -260,7 +260,7 @@
     padding: 0;
     border: none;
     border-radius: 0;
-    border-block-end: 1px solid var(--hairline);
+    border-block-end: 1px solid var(--story-divider);
     overflow: hidden;
     background: transparent;
     transition: background-color 150ms ease;
@@ -308,7 +308,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 12px 14px 0;
+    padding: 16px 14px 0;
     font-size: calc(12px * var(--app-zoom, 1));
     font-weight: 550;
     color: var(--text-3);
@@ -376,8 +376,48 @@
     display: flex;
     align-items: flex-start;
     gap: 12px;
-    padding: 14px 14px 0;
+    padding: 18px 14px 0;
     min-width: 0;
+  }
+
+  /* Float small thumbnails inside flow-root so text wraps full-width underneath; overflow: clip avoids creating a BFC. */
+  .media-card.has-thumb .card-body-row {
+    display: flow-root;
+  }
+
+  .media-card.has-thumb .card-thumb {
+    float: right;
+    margin: 2px 0 6px 12px;
+  }
+
+  .media-card.has-thumb .card-copy {
+    display: block;
+  }
+
+  .media-card.has-thumb .card-excerpt {
+    margin-block-start: 6px;
+    display: block;
+    overflow: clip;
+    -webkit-line-clamp: unset;
+    line-clamp: unset;
+    max-height: calc(var(--excerpt-lines, 4) * 1.48em + 0.1em);
+  }
+
+  .media-card.has-thumb .card-excerpt.is-social {
+    margin-block-start: 0;
+    max-height: calc(var(--social-excerpt-lines, 10) * 1.48em + 0.1em);
+  }
+
+  .media-card.has-thumb .card-merged-copy {
+    display: block;
+    overflow: clip;
+    -webkit-line-clamp: unset;
+    line-clamp: unset;
+    max-height: calc(var(--excerpt-lines, 4) * 1.48em + 0.1em);
+  }
+
+  .media-card.has-thumb .social-parent-card {
+    clear: both;
   }
 
   .card-copy {
@@ -500,7 +540,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding: 12px 14px 14px;
+    padding: 10px 14px 18px;
     min-width: 0;
   }
 
