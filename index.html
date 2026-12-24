@@ -21868,8 +21868,7 @@
                 activatePlaybackAudioSession();
                 const el = this.el();
                 if (el.getAttribute('src') !== track.audioUrl) {
-                    el.setAttribute('src', track.audioUrl);
-                    try { el.load(); } catch (e) { }
+                    el.src = track.audioUrl;
                 }
                 el.defaultPlaybackRate = this._rate;
                 el.playbackRate = this._rate;
@@ -21952,8 +21951,15 @@
                         }
                     }
                 }
-                if (this._idx + 1 < this._queue.length) {
+                while (this._idx + 1 < this._queue.length) {
                     this._idx++;
+                    const nextTrack = this._queue[this._idx];
+                    // Skip queued tracks already marked played while the previous track was playing.
+                    if (nextTrack?.kind === 'podcast') {
+                        const live = (window.podcastsStore?.listEpisodes?.(nextTrack.raw?.podcastId) || [])
+                            .find(e => e.id === nextTrack.raw?.id);
+                        if (live?.played) continue;
+                    }
                     this.startCurrent();
                     return;
                 }
@@ -22319,11 +22325,47 @@
             audioPlayer.playQueue(tracks, idx);
         };
 
+        // Single source of truth for Podcasts display and playback queue order.
+        function getOrderedPodcastEpisodes(list, shows, selectedId, sortMode) {
+            const items = (list || []).slice();
+            if (!items.length) return [];
+            if (sortMode === 'by-show' && !selectedId) {
+                const byShow = new Map();
+                items.forEach(ep => {
+                    const sid = ep.podcastId || 'other';
+                    if (!byShow.has(sid)) byShow.set(sid, []);
+                    byShow.get(sid).push(ep);
+                });
+                const showMeta = new Map((shows || []).map(s => [s.id, s]));
+                const orderedIds = Array.from(byShow.keys()).sort((a, b) => {
+                    const ta = showMeta.get(a)?.title || byShow.get(a)[0]?.podcastTitle || '';
+                    const tb = showMeta.get(b)?.title || byShow.get(b)[0]?.podcastTitle || '';
+                    return ta.localeCompare(tb);
+                });
+                const flat = [];
+                orderedIds.forEach(sid => {
+                    flat.push(...byShow.get(sid).slice().sort((a, b) => (b.publishedAt || 0) - (a.publishedAt || 0)));
+                });
+                return flat;
+            }
+            return items.sort((a, b) => sortMode === 'oldest'
+                ? (a.publishedAt || 0) - (b.publishedAt || 0)
+                : (b.publishedAt || 0) - (a.publishedAt || 0));
+        }
+
         window.playPodcastEpisode = (podcastId, epId, startSec = null) => {
-            const eps = window.podcastsStore?.listEpisodes?.(podcastId || window._selectedPodcastId || null) || [];
-            const startIdx = eps.findIndex(e => e.id === epId && e.podcastId === podcastId);
-            if (startIdx < 0) return;
-            const tracks = eps
+            const shows = window.podcastsStore?.listShows?.() || [];
+            const selectedId = (window._selectedPodcastId && shows.some(s => s.id === window._selectedPodcastId))
+                ? window._selectedPodcastId : null;
+            const sortMode = ['newest', 'oldest', 'by-show'].includes(window._podcastSort) ? window._podcastSort : 'newest';
+            // Queue the full list currently shown (All Podcasts or the filtered show) in exact visible order.
+            const viewEps = window.podcastsStore?.listEpisodes?.(selectedId) || [];
+            let ordered = getOrderedPodcastEpisodes(viewEps, shows, selectedId, sortMode);
+            if (!ordered.some(e => e.id === epId && e.podcastId === podcastId)) {
+                const showEps = window.podcastsStore?.listEpisodes?.(podcastId) || [];
+                ordered = getOrderedPodcastEpisodes(showEps, shows, podcastId, sortMode === 'by-show' ? 'newest' : sortMode);
+            }
+            const tracks = ordered
                 .filter(e => safeUrl(e.audioUrl) && ((e.id === epId && e.podcastId === podcastId) || !e.played))
                 .map(e => ({
                     kind: 'podcast',
@@ -22996,9 +23038,7 @@
                             <div class="podcast-ep-list">${list.map(renderEpCard).join('')}</div>`;
                     }).join('');
                 } else {
-                    const sorted = eps.slice().sort((a, b) => sortMode === 'oldest'
-                        ? (a.publishedAt || 0) - (b.publishedAt || 0)
-                        : (b.publishedAt || 0) - (a.publishedAt || 0));
+                    const sorted = getOrderedPodcastEpisodes(eps, shows, selectedId, sortMode);
                     epHtml = `<div class="podcast-ep-list">${sorted.map(renderEpCard).join('')}</div>`;
                 }
             } else {
@@ -29258,7 +29298,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 800;
+        window.APP_BUILD = 801;
 
         (async function initApp() {
             try {
