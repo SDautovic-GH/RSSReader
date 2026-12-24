@@ -16,6 +16,7 @@ import {
   applySocialExcerptLines,
   applyTextScale,
   applyTheme,
+  applyThumbSize,
   applyTitleScale,
   defaultBootConfig,
   isDesktopDevice,
@@ -43,6 +44,7 @@ import type {
   SyncStatus,
   TextScale,
   ThemeMode,
+  ThumbSize,
   TodaySection,
   UndoToastState,
   VoiceQueueItem,
@@ -167,6 +169,7 @@ class AppStore {
   fontFamily = $state('system');
   showSourceIcons = $state(true);
   showImages = $state(true);
+  thumbSize = $state<ThumbSize>('large');
   excerptLines = $state<ExcerptLines>(4);
   socialExcerptLines = $state<number>(10);
   mergeTitlePreview = $state<boolean>(false);
@@ -211,6 +214,7 @@ class AppStore {
     this.fontFamily = boot.fontFamily;
     this.showSourceIcons = boot.showSourceIcons;
     this.showImages = boot.showImages;
+    this.thumbSize = boot.thumbSize;
     this.excerptLines = boot.excerptLines;
     this.socialExcerptLines = boot.socialExcerptLines;
     this.mergeTitlePreview = boot.mergeTitlePreview;
@@ -545,6 +549,7 @@ class AppStore {
       fontFamily: this.fontFamily,
       showSourceIcons: this.showSourceIcons,
       showImages: this.showImages,
+      thumbSize: this.thumbSize,
       excerptLines: this.excerptLines,
       socialExcerptLines: this.socialExcerptLines,
       mergeTitlePreview: this.mergeTitlePreview,
@@ -1795,6 +1800,12 @@ class AppStore {
     this.persistBoot();
   }
 
+  setThumbSize(size: ThumbSize): void {
+    this.thumbSize = size;
+    applyThumbSize(size);
+    this.persistBoot();
+  }
+
   setExcerptLines(lines: ExcerptLines): void {
     const clamped = Math.max(0, Math.min(10, Math.round(Number(lines) || 0)));
     this.excerptLines = clamped;
@@ -1900,6 +1911,7 @@ class AppStore {
     this.fontFamily = d.fontFamily;
     this.showSourceIcons = d.showSourceIcons;
     this.showImages = d.showImages;
+    this.thumbSize = d.thumbSize;
     this.excerptLines = d.excerptLines;
     this.socialExcerptLines = d.socialExcerptLines;
     this.mergeTitlePreview = d.mergeTitlePreview;

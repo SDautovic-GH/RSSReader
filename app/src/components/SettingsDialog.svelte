@@ -3,7 +3,7 @@
   import { exportFeedsToOpml, parseOpmlFeeds } from '../lib/feedShortcuts';
   import { APP_VERSION } from '../lib/version';
   import { appStore } from '../state/app.svelte';
-  import type { Feed, PodcastShow, TextScale, ThemeMode } from '../types';
+  import type { Feed, PodcastShow, TextScale, ThemeMode, ThumbSize } from '../types';
 
   let dialogEl: HTMLDialogElement | undefined = $state();
   let fileInputEl: HTMLInputElement | undefined = $state();
@@ -330,6 +330,41 @@
                 onclick={() => appStore.setShowImages(!appStore.showImages)}
               ></button>
             </div>
+
+            {#if appStore.showImages}
+              <div class="settings-row">
+                <span class="settings-item-label">Thumbnail size</span>
+                <div class="segmented" role="group" aria-label="Thumbnail size">
+                  <button
+                    type="button"
+                    class="seg-btn"
+                    data-active={appStore.thumbSize === 'small' ? 'true' : 'false'}
+                    aria-pressed={appStore.thumbSize === 'small'}
+                    onclick={() => appStore.setThumbSize('small' as ThumbSize)}
+                  >
+                    Small
+                  </button>
+                  <button
+                    type="button"
+                    class="seg-btn"
+                    data-active={appStore.thumbSize === 'medium' ? 'true' : 'false'}
+                    aria-pressed={appStore.thumbSize === 'medium'}
+                    onclick={() => appStore.setThumbSize('medium' as ThumbSize)}
+                  >
+                    Medium
+                  </button>
+                  <button
+                    type="button"
+                    class="seg-btn"
+                    data-active={appStore.thumbSize === 'large' ? 'true' : 'false'}
+                    aria-pressed={appStore.thumbSize === 'large'}
+                    onclick={() => appStore.setThumbSize('large' as ThumbSize)}
+                  >
+                    Large
+                  </button>
+                </div>
+              </div>
+            {/if}
 
             <div class="settings-row">
               <div class="settings-row-copy">

@@ -374,12 +374,18 @@
   .card-thumb {
     position: relative;
     flex: 0 0 auto;
-    width: calc(82px * var(--app-zoom, 1));
-    max-width: 30%;
+    width: calc(var(--thumb-size, 116px) * var(--app-zoom, 1));
+    max-width: 36%;
     aspect-ratio: 1 / 1;
     border-radius: 10px;
     overflow: hidden;
     background-color: var(--bg-elevated);
+  }
+
+  @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
+    .card-thumb {
+      max-width: 34%;
+    }
   }
 
   .card-thumb::after {

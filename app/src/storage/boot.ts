@@ -4,6 +4,7 @@ import type {
   PodcastSortMode,
   TextScale,
   ThemeMode,
+  ThumbSize,
 } from '../types';
 
 const BOOT_KEY = 'today_v2_boot';
@@ -17,6 +18,12 @@ const TEXT_SCALE_VALUES: Record<TextScale, number> = {
   large: 1.16,
 };
 
+const THUMB_SIZE_PX: Record<ThumbSize, string> = {
+  small: '68px',
+  medium: '88px',
+  large: '116px',
+};
+
 export const FONT_FAMILY_MAP: Record<string, string> = {
   system:
     '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
@@ -27,6 +34,10 @@ export const FONT_FAMILY_MAP: Record<string, string> = {
 
 function normalizeTextScale(val: unknown): TextScale {
   return val === 'compact' || val === 'comfortable' || val === 'large' ? val : 'default';
+}
+
+function normalizeThumbSize(val: unknown): ThumbSize {
+  return val === 'small' || val === 'medium' || val === 'large' ? val : 'large';
 }
 
 function normalizeExcerptLines(val: unknown): ExcerptLines {
@@ -71,6 +82,7 @@ export function defaultBootConfig(): BootConfig {
     fontFamily: 'system',
     showSourceIcons: true,
     showImages: true,
+    thumbSize: 'large',
     excerptLines: 4,
     socialExcerptLines: 10,
     mergeTitlePreview: false,
@@ -104,6 +116,7 @@ export function readBootConfig(): BootConfig {
       fontFamily: normalizeFontFamily(parsed.fontFamily),
       showSourceIcons: parsed.showSourceIcons !== false,
       showImages: legacyImageMode === 'off' ? false : parsed.showImages !== false,
+      thumbSize: normalizeThumbSize(parsed.thumbSize),
       excerptLines: needsV2 ? 4 : normalizeExcerptLines(parsed.excerptLines),
       socialExcerptLines: needsV2
         ? 10
@@ -143,6 +156,11 @@ export function applyTextScale(scale: TextScale): void {
   const num = TEXT_SCALE_VALUES[scale] ?? 1;
   document.documentElement.style.setProperty('--text-scale', String(num));
   document.documentElement.style.setProperty('--app-scale', String(num));
+}
+
+export function applyThumbSize(size: ThumbSize): void {
+  const px = THUMB_SIZE_PX[normalizeThumbSize(size)] ?? THUMB_SIZE_PX.large;
+  document.documentElement.style.setProperty('--thumb-size', px);
 }
 
 export function applyExcerptLines(lines: number): void {
@@ -201,6 +219,7 @@ export function applyBootPrefs(config: BootConfig): void {
   applyTheme(config.theme);
   applyTitleScale(config.titleScale);
   applyTextScale(config.textScale);
+  applyThumbSize(config.thumbSize);
   applyExcerptLines(config.excerptLines);
   applySocialExcerptLines(config.socialExcerptLines);
   applyAppZoom(config.appZoom);
