@@ -7233,7 +7233,8 @@
         .tts-media-seek {
             flex: 1;
             min-width: 0;
-            height: 4px;
+            height: 22px;
+            touch-action: none;
             accent-color: var(--accent);
             cursor: pointer;
         }
@@ -21746,11 +21747,20 @@
                         this._pausedAt = 0;
                         this.syncUI();
                         this.preloadNext();
+                        this.wireMediaSession();
                         this.updateMediaSession();
                     });
                     this._el.addEventListener('pause', () => {
                         if (!this._stopping && !this._el.ended) this._pausedAt = Date.now();
                         this.persistProgress(true);
+                        this.syncUI();
+                        this.updateMediaSession();
+                    });
+                    this._el.addEventListener('durationchange', () => {
+                        this.syncUI();
+                        this.updateMediaSession();
+                    });
+                    this._el.addEventListener('seeked', () => {
                         this.syncUI();
                         this.updateMediaSession();
                     });
@@ -22147,22 +22157,27 @@
             },
 
             wireMediaSession() {
-                if (!('mediaSession' in navigator) || this._msWired) return;
-                this._msWired = true;
+                if (!('mediaSession' in navigator)) return;
                 const setH = (a, fn) => { try { navigator.mediaSession.setActionHandler(a, fn); } catch (e) { } };
-                setH('play', () => this.toggle());
-                setH('pause', () => this.toggle());
+                setH('play', () => { if (this._el && this._el.paused) this.toggle(); });
+                setH('pause', () => { if (this._el && !this._el.paused) this.toggle(); });
                 setH('seekbackward', (d) => this.skip(-(d?.seekOffset || 15)));
                 setH('seekforward', (d) => this.skip(d?.seekOffset || 15));
                 setH('seekto', (d) => {
-                    if (this._el && Number.isFinite(d?.seekTime)) {
-                        this._el.currentTime = d.seekTime;
-                        this.syncUI();
-                        this.updateMediaSession();
-                    }
+                    if (!this._el || !Number.isFinite(d?.seekTime)) return;
+                    const dur = Number.isFinite(this._el.duration) ? this._el.duration : (Number(this._cur?.durationSec) || 0);
+                    const target = dur > 0 ? Math.max(0, Math.min(d.seekTime, dur)) : Math.max(0, d.seekTime);
+                    try {
+                        if (d.fastSeek && typeof this._el.fastSeek === 'function') this._el.fastSeek(target);
+                        else this._el.currentTime = target;
+                    } catch (e) { }
+                    this.persistProgress(true);
+                    this.syncUI();
+                    this.updateMediaSession();
                 });
-                setH('previoustrack', () => this.prev());
-                setH('nexttrack', () => this.next());
+                // Clear track-skip handlers so iOS Lock Screen renders ↺15 / ↻15 instead of ⏪ / ⏩.
+                setH('previoustrack', null);
+                setH('nexttrack', null);
             },
 
             updateMediaSession() {
@@ -22176,11 +22191,16 @@
                         artwork: [{ src: art, sizes: '512x512', type: 'image/png' }],
                     });
                     navigator.mediaSession.playbackState = (this._el && !this._el.paused) ? 'playing' : 'paused';
-                    if (this._el && Number.isFinite(this._el.duration) && this._el.duration > 0 && navigator.mediaSession.setPositionState) {
+                    const rawDur = Number.isFinite(this._el?.duration) && this._el.duration > 0
+                        ? this._el.duration
+                        : (Number(this._cur.durationSec) || 0);
+                    if (rawDur > 0 && navigator.mediaSession.setPositionState) {
+                        const rate = Number.isFinite(this._rate) && this._rate > 0 ? this._rate : 1;
+                        const pos = Math.max(0, Math.min(Number(this._el?.currentTime) || 0, rawDur));
                         navigator.mediaSession.setPositionState({
-                            duration: this._el.duration,
-                            playbackRate: this._rate,
-                            position: Math.min(this._el.currentTime || 0, this._el.duration),
+                            duration: rawDur,
+                            playbackRate: rate,
+                            position: pos,
                         });
                     }
                 } catch (e) { }
@@ -29298,7 +29318,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 801;
+        window.APP_BUILD = 802;
 
         (async function initApp() {
             try {
