@@ -255,47 +255,22 @@
     </div>
 
     <div class="reader-footer-actions">
+      <button
+        type="button"
+        class="footer-back-btn"
+        onclick={() => appStore.closeStory()}
+        aria-label="Back"
+      >
+        <Icon name="arrow-left" size={16} />
+        <span>Back</span>
+      </button>
+
       {#if hasThinBody && !appStore.extractingStory && isSafeHttpUrl(story.link)}
         <a {href} target="_blank" rel="noopener noreferrer" class="open-original-btn">
-          <span>Read full story at {host || 'source'}</span>
+          <span>Read at {host || 'source'}</span>
           <Icon name="external" size={15} />
-        </a>
-      {:else if isSafeHttpUrl(story.link)}
-        <a {href} target="_blank" rel="noopener noreferrer" class="footer-pill-btn">
-          <Icon name="external" size={15} />
-          <span>Open original</span>
         </a>
       {/if}
-
-      <button
-        type="button"
-        class={['footer-pill-btn', inLater && 'is-on']}
-        aria-pressed={inLater}
-        onclick={() => void appStore.toggleReadLater(story)}
-      >
-        <Icon name="bookmark" size={15} filled={inLater} />
-        <span>{inLater ? 'In Read Later' : 'Read Later'}</span>
-      </button>
-
-      <button
-        type="button"
-        class={['footer-pill-btn', isSaved && 'is-on']}
-        aria-pressed={isSaved}
-        onclick={() => void appStore.toggleSaved(story)}
-      >
-        <Icon name="star" size={15} filled={isSaved} />
-        <span>{isSaved ? 'Saved' : 'Save'}</span>
-      </button>
-
-      <button
-        type="button"
-        class={['footer-unread-btn', !isRead && 'is-unread']}
-        aria-pressed={!isRead}
-        onclick={() => void appStore.toggleStoryRead(story)}
-      >
-        <Icon name="unread-dot" size={16} filled={!isRead} />
-        <span>{isRead ? 'Mark unread' : 'Marked unread'}</span>
-      </button>
     </div>
   </div>
 </article>
@@ -709,6 +684,7 @@
   .reader-footer-actions {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     flex-wrap: wrap;
     gap: 10px;
     margin-block-start: 22px;
@@ -716,46 +692,45 @@
     border-block-start: 1px solid var(--reader-divider);
   }
 
-  .open-original-btn {
+  .footer-back-btn {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    min-height: 42px;
-    padding-inline: 18px;
+    gap: 6px;
+    height: 36px;
+    padding: 0 14px 0 11px;
     border-radius: var(--radius-pill);
-    background-color: var(--accent);
-    color: #ffffff;
-    font-size: 14.5px;
-    font-weight: 600;
-  }
-
-  .footer-pill-btn,
-  .footer-unread-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    min-height: 40px;
-    padding-inline: 15px;
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--border);
-    background-color: var(--bg-elevated);
+    border: 1px solid var(--ghost-border);
+    background-color: var(--ghost-bg);
     color: var(--text-2);
     font-size: 13.5px;
     font-weight: 550;
     transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
   }
 
-  .footer-pill-btn:hover,
-  .footer-unread-btn:hover {
+  .footer-back-btn:hover {
     color: var(--text-1);
-    border-color: var(--card-border-hover);
+    background-color: var(--ghost-hover-bg);
+    border-color: var(--ghost-hover-border);
   }
 
-  .footer-pill-btn.is-on,
-  .footer-unread-btn.is-unread {
-    background-color: var(--accent-soft);
-    border-color: var(--accent);
-    color: var(--accent);
+  .open-original-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 36px;
+    padding-inline: 15px;
+    border-radius: var(--radius-pill);
+    background-color: var(--accent);
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+
+  @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
+    .footer-back-btn,
+    .open-original-btn {
+      height: 42px;
+    }
   }
 
   .lightbox {
