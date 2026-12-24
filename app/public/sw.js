@@ -1,4 +1,4 @@
-const CACHE_NAME = 'brief-shell-v1';
+const CACHE_NAME = 'brief-shell-v2';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -55,6 +55,19 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+function isValidAssetResponse(pathname, res) {
+  if (!res || !res.ok || res.type !== 'basic') return false;
+  const ct = (res.headers.get('content-type') || '').toLowerCase();
+  // Never cache Cloudflare Pages SPA fallback HTML under a JS/CSS asset URL.
+  if (pathname.endsWith('.js') || pathname.endsWith('.mjs')) {
+    return ct.includes('javascript') || ct.includes('ecmascript');
+  }
+  if (pathname.endsWith('.css')) {
+    return ct.includes('text/css');
+  }
+  return !ct.includes('text/html');
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -86,13 +99,14 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Immutable Vite hashed bundles: Cache-first.
+  // Immutable Vite hashed bundles: Cache-first only for valid non-HTML MIME responses.
   if (url.pathname.startsWith('/assets/')) {
     event.respondWith(
       caches.match(req).then((cached) => {
-        if (cached) return cached;
+        if (cached && isValidAssetResponse(url.pathname, cached)) return cached;
+        if (cached) caches.open(CACHE_NAME).then((cache) => cache.delete(req));
         return fetch(req).then((res) => {
-          if (res && res.ok && res.type === 'basic') {
+          if (isValidAssetResponse(url.pathname, res)) {
             const clone = res.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
           }
