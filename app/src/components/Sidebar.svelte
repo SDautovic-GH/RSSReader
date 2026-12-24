@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon, { type IconName } from './Icon.svelte';
+  import { resolveFaviconUrl } from '../lib/sanitize';
   import { appStore } from '../state/app.svelte';
   import type { ActiveView } from '../types';
 
@@ -172,9 +173,9 @@
                           ]}
                           onclick={() => appStore.setView('feed', feed.url)}
                         >
-                          {#if feed.favicon}
+                          {#if resolveFaviconUrl(feed.favicon, undefined, feed.url)}
                             <img
-                              src={feed.favicon}
+                              src={resolveFaviconUrl(feed.favicon, undefined, feed.url)}
                               alt=""
                               class="feed-favicon"
                               loading="lazy"

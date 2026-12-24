@@ -2,6 +2,7 @@ import { FirebaseAdapter } from '../adapters/firebase';
 import { LocalAdapter } from '../adapters/local';
 import type { DataAdapter, Unsubscribe } from '../adapters/types';
 import { hashLink, sha256Hex24 } from '../lib/hash';
+import { resolveFaviconUrl } from '../lib/sanitize';
 import { audioStore, parseDurationSeconds } from './audio.svelte';
 import {
   applyBootPrefs,
@@ -357,7 +358,8 @@ class AppStore {
   }
 
   getFavicon(story: Story): string | undefined {
-    return this.feedByUrl.get(story.feedUrl)?.favicon ?? this.feedByName.get(story.source)?.favicon;
+    const feed = this.feedByUrl.get(story.feedUrl) ?? this.feedByName.get(story.source);
+    return resolveFaviconUrl(feed?.favicon, story.link, story.feedUrl || feed?.url);
   }
 
   async init(): Promise<void> {

@@ -119,6 +119,59 @@ export function getHostname(rawUrl: string): string {
   }
 }
 
+const MULTI_PART_TLDS = new Set(['co.uk', 'org.uk', 'com.au', 'co.nz', 'co.jp', 'com.br']);
+const FEED_PROXY_HOST_RE = /(?:^|\.)(?:feedburner\.com|feedblitz\.com|today-newsletter-bridge\.|dowjones\.io|dj\.com|rss\.)/i;
+
+export function getRootDomain(rawUrl: string): string {
+  const host = getHostname(rawUrl).toLowerCase();
+  if (!host) return '';
+  const parts = host.split('.');
+  if (parts.length <= 2) return host;
+  const lastTwo = parts.slice(-2).join('.');
+  if (MULTI_PART_TLDS.has(lastTwo) && parts.length >= 3) {
+    return parts.slice(-3).join('.');
+  }
+  return lastTwo;
+}
+
+export function getGoogleFaviconUrl(rawUrl: string, size: 32 | 64 = 64): string | undefined {
+  const raw = String(rawUrl || '').trim();
+  if (!raw) return undefined;
+  const lower = raw.toLowerCase();
+  if (lower.startsWith('@') || lower.includes('bsky.app') || lower.includes('bsky.social')) {
+    return `https://www.google.com/s2/favicons?domain=bsky.app&sz=${size}`;
+  }
+  const domain = getRootDomain(raw);
+  if (!domain) return undefined;
+  return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=${size}`;
+}
+
+export function resolveFaviconUrl(
+  storedFavicon: string | undefined,
+  articleLink: string | undefined,
+  feedUrl: string | undefined,
+): string | undefined {
+  const stored = String(storedFavicon || '').trim();
+  const isFeedProxyStored =
+    stored.includes('google.com/s2/favicons') &&
+    FEED_PROXY_HOST_RE.test(stored);
+
+  if (stored && !isFeedProxyStored && isSafeHttpUrl(stored)) {
+    return stored.replace(/([?&])sz=32\b/g, '$1sz=64');
+  }
+
+  // Prefer the article's real site host (fixes feeds hosted on rss.*, feeds.a.dj.com, FeedBurner, etc.)
+  if (articleLink && !articleLink.includes('today-newsletter-bridge')) {
+    const fromLink = getGoogleFaviconUrl(articleLink, 64);
+    if (fromLink) return fromLink;
+  }
+  if (feedUrl) {
+    const fromFeed = getGoogleFaviconUrl(feedUrl, 64);
+    if (fromFeed) return fromFeed;
+  }
+  return stored && isSafeHttpUrl(stored) ? stored.replace(/([?&])sz=32\b/g, '$1sz=64') : undefined;
+}
+
 export function isSafeHttpUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);

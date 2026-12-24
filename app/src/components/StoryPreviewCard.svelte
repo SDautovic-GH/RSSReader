@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
-  import { formatRelativeTime, getHostname, isSafeHttpUrl } from '../lib/sanitize';
+  import { formatRelativeTime, getGoogleFaviconUrl, getHostname, isSafeHttpUrl } from '../lib/sanitize';
   import { appStore } from '../state/app.svelte';
   import type { Story } from '../types';
 
@@ -21,7 +21,22 @@
   const isSaved = $derived(appStore.isSaved(story.link));
   const inVoice = $derived(appStore.isInVoiceQueue(story.link));
   let imageFailed = $state(false);
+  let faviconFailed = $state(false);
+  let triedFallbackFavicon = $state(false);
   const showHero = $derived(hasPhoto && !imageFailed);
+
+  function handleFaviconError(event: Event): void {
+    const img = event.currentTarget as HTMLImageElement;
+    if (!triedFallbackFavicon) {
+      triedFallbackFavicon = true;
+      const fallback = getGoogleFaviconUrl(story.link || story.feedUrl, 64);
+      if (fallback && img.src !== fallback) {
+        img.src = fallback;
+        return;
+      }
+    }
+    faviconFailed = true;
+  }
 
   function stopAndRun(event: MouseEvent, fn: () => void): void {
     event.preventDefault();
@@ -63,13 +78,14 @@
 
   <div class="card-meta">
     <div class="source-meta">
-      {#if favicon}
+      {#if favicon && !faviconFailed}
         <img
           src={favicon}
           alt=""
           class="source-icon"
           loading="lazy"
           referrerpolicy="no-referrer"
+          onerror={handleFaviconError}
         />
       {:else}
         <span class="source-dot" aria-hidden="true"></span>
