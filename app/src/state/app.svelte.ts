@@ -1777,7 +1777,7 @@ class AppStore {
   }
 
   setAppZoom(pct: number): void {
-    const clamped = Math.max(100, Math.min(150, Math.round(pct / 5) * 5));
+    const clamped = Math.max(100, Math.min(150, Math.round(pct)));
     this.appZoom = clamped;
     applyAppZoom(clamped);
     this.persistBoot();

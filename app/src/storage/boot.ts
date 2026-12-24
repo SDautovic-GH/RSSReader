@@ -54,7 +54,7 @@ function normalizePodcastSort(val: unknown): PodcastSortMode {
 function normalizeAppZoom(val: unknown): number {
   const n = Number(val);
   if (!Number.isFinite(n)) return 110;
-  return Math.max(100, Math.min(150, Math.round(n / 5) * 5));
+  return Math.max(100, Math.min(150, Math.round(n)));
 }
 
 function normalizeFontFamily(val: unknown): string {

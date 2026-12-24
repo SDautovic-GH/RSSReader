@@ -233,14 +233,34 @@
             <div class="settings-row settings-row-stacked">
               <div class="range-head">
                 <label class="settings-item-label" for="app-zoom-slider">App Zoom</label>
-                <span class="settings-value" id="app-zoom-val">{appStore.appZoom}%</span>
+                <div class="zoom-stepper">
+                  <button
+                    type="button"
+                    class="zoom-step-btn"
+                    aria-label="Decrease App Zoom by 1%"
+                    disabled={appStore.appZoom <= 100}
+                    onclick={() => appStore.setAppZoom(appStore.appZoom - 1)}
+                  >
+                    −
+                  </button>
+                  <span class="settings-value zoom-val" id="app-zoom-val">{appStore.appZoom}%</span>
+                  <button
+                    type="button"
+                    class="zoom-step-btn"
+                    aria-label="Increase App Zoom by 1%"
+                    disabled={appStore.appZoom >= 150}
+                    onclick={() => appStore.setAppZoom(appStore.appZoom + 1)}
+                  >
+                    +
+                  </button>
+                </div>
               </div>
               <input
                 id="app-zoom-slider"
                 type="range"
                 min="100"
                 max="150"
-                step="5"
+                step="1"
                 value={appStore.appZoom}
                 class="settings-range"
                 oninput={(e) =>
@@ -955,6 +975,42 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+  }
+
+  .zoom-stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .zoom-step-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    background-color: var(--bg-elevated);
+    color: var(--text-1);
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color 140ms ease, opacity 140ms ease;
+  }
+
+  .zoom-step-btn:hover:not(:disabled) {
+    background-color: var(--card-surface-hover);
+  }
+
+  .zoom-step-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+
+  .zoom-val {
+    min-width: 3.4em;
+    text-align: center;
   }
 
   .settings-value {
