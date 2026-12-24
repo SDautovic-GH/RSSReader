@@ -1,39 +1,26 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import AudioHubView from './components/AudioHubView.svelte';
+  import AudioMiniPlayer from './components/AudioMiniPlayer.svelte';
   import Icon from './components/Icon.svelte';
   import MobileTabBar from './components/MobileTabBar.svelte';
+  import SettingsDialog from './components/SettingsDialog.svelte';
   import Sidebar from './components/Sidebar.svelte';
   import SignInDialog from './components/SignInDialog.svelte';
   import StoryPreviewCard from './components/StoryPreviewCard.svelte';
+  import UndoToast from './components/UndoToast.svelte';
   import { formatTodayHeading } from './lib/sanitize';
   import { appStore } from './state/app.svelte';
+  import { audioStore } from './state/audio.svelte';
   import { applyTheme } from './storage/boot';
 
   const heading = $derived(
     appStore.activeView === 'today' ? formatTodayHeading() : appStore.activeTitle,
   );
 
-  const phaseHint = $derived.by(() => {
-    switch (appStore.activeView) {
-      case 'read-later':
-        return 'Durable Read Later sync arrives in Phase 2.';
-      case 'saved':
-        return 'Saved items sync arrives in Phase 2.';
-      case 'history':
-        return '90-day Reading History arrives in Phase 2.';
-      case 'listen-later':
-        return 'Listen Later Neural TTS queue arrives in Phase 3.';
-      case 'podcasts':
-        return 'Podcast subscriptions & Lock Screen player arrive in Phase 3.';
-      default:
-        return '';
-    }
-  });
-
   const statusText = $derived.by(() => {
     const account = appStore.user?.email ? ` · ${appStore.user.email}` : '';
-    const base = `Brief Preview${account} · ${appStore.feeds.length} feeds · ${appStore.stories.length} stories · ${appStore.unreadCount} unread`;
-    if (appStore.mode === 'local') return `${base} · Local`;
+    const base = `Brief${account} · ${appStore.feeds.length} feeds · ${appStore.unreadCount} unread`;
     if (appStore.syncStatus === 'syncing') return `${base} · Syncing…`;
     if (appStore.syncStatus === 'error') return `${base} · Error`;
     return base;
@@ -82,7 +69,10 @@
     <header class="top-header">
       <div class="header-inner">
         <div class="header-titles">
-          <h1 class="header-title">{heading}</h1>
+          <div class="title-row">
+            <img src="/favicon.svg" alt="" class="mobile-brand-logo" width="24" height="24" />
+            <h1 class="header-title">{heading}</h1>
+          </div>
           <p class="header-meta">{statusText}</p>
         </div>
 
@@ -101,31 +91,71 @@
           </button>
           <button
             type="button"
-            class="header-btn mobile-only"
-            onclick={() => appStore.cycleTheme()}
-            aria-label={`Theme: ${appStore.theme}`}
-            title={`Theme: ${appStore.theme}`}
+            class="header-btn"
+            onclick={() => appStore.openSettings()}
+            aria-label="Settings"
+            title="Settings"
           >
-            <Icon
-              name={appStore.theme === 'dark' ? 'moon' : appStore.theme === 'light' ? 'sun' : 'contrast'}
-              size={18}
-            />
+            <Icon name="settings" size={18} />
           </button>
         </div>
       </div>
     </header>
 
     <main class="content-scroll">
-      <div class="content-inner">
+      <div class={['content-inner', audioStore.track && 'has-player']}>
         {#if appStore.errorMessage}
           <p class="error-banner" role="alert">{appStore.errorMessage}</p>
+        {/if}
+
+        {#if appStore.mobileTab === 'bookmarks'}
+          <nav class="mobile-switcher" aria-label="Bookmarks views">
+            <button
+              type="button"
+              class={['switch-btn', appStore.activeView === 'read-later' && 'active']}
+              onclick={() => appStore.setView('read-later')}
+            >
+              Read Later
+            </button>
+            <button
+              type="button"
+              class={['switch-btn', appStore.activeView === 'saved' && 'active']}
+              onclick={() => appStore.setView('saved')}
+            >
+              Saved
+            </button>
+            <button
+              type="button"
+              class={['switch-btn', appStore.activeView === 'history' && 'active']}
+              onclick={() => appStore.setView('history')}
+            >
+              History
+            </button>
+          </nav>
+        {:else if appStore.mobileTab === 'audio'}
+          <nav class="mobile-switcher" aria-label="Audio views">
+            <button
+              type="button"
+              class={['switch-btn', appStore.activeView === 'listen-later' && 'active']}
+              onclick={() => appStore.setView('listen-later')}
+            >
+              Listen Later
+            </button>
+            <button
+              type="button"
+              class={['switch-btn', appStore.activeView === 'podcasts' && 'active']}
+              onclick={() => appStore.setView('podcasts')}
+            >
+              Podcasts
+            </button>
+          </nav>
         {/if}
 
         {#if appStore.mobileTab === 'library'}
           <section class="mobile-library" aria-label="Following">
             <h2 class="lib-heading">Following</h2>
             {#if appStore.folders.length === 0}
-              <p class="empty-state">No feeds loaded yet.</p>
+              <p class="empty-copy">No feeds loaded yet.</p>
             {:else}
               <ul class="lib-list">
                 {#each appStore.folders as folder (folder.name)}
@@ -143,20 +173,23 @@
               </ul>
             {/if}
           </section>
-        {:else if appStore.isPlaceholderView}
-          <section class="empty-state" aria-label={appStore.activeTitle}>
-            <h2 class="empty-title">{appStore.activeTitle}</h2>
-            <p class="empty-copy">{phaseHint}</p>
-          </section>
+        {:else if appStore.isAudioView}
+          <AudioHubView />
         {:else if appStore.visibleStories.length === 0}
           <section class="empty-state" aria-label="All caught up">
             <h2 class="empty-title">
-              {appStore.syncStatus === 'syncing' ? 'Checking for stories…' : 'All caught up'}
+              {appStore.syncStatus === 'syncing'
+                ? 'Checking for stories…'
+                : appStore.isDurableView
+                  ? `No ${appStore.activeTitle} items yet`
+                  : 'All caught up'}
             </h2>
             <p class="empty-copy">
               {appStore.syncStatus === 'syncing'
-                ? 'Pulling your latest server-polled stories.'
-                : 'No unread stories in this view.'}
+                ? 'Pulling your latest synced items.'
+                : appStore.isDurableView
+                  ? 'Items synced from Today or added here will appear automatically.'
+                  : 'No unread stories in this view.'}
             </p>
           </section>
         {:else}
@@ -166,6 +199,7 @@
                 {story}
                 favicon={appStore.getFavicon(story)}
                 lead={idx === 0}
+                durable={appStore.isDurableView}
               />
             {/each}
           </div>
@@ -175,7 +209,10 @@
   </div>
 </div>
 
+<AudioMiniPlayer />
+<UndoToast />
 <MobileTabBar />
+<SettingsDialog />
 <SignInDialog />
 
 <style>
@@ -228,6 +265,20 @@
     min-width: 0;
   }
 
+  .title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .mobile-brand-logo {
+    display: none;
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+  }
+
   .header-title {
     font-size: 19px;
     font-weight: 700;
@@ -274,10 +325,6 @@
     cursor: default;
   }
 
-  .mobile-only {
-    display: none;
-  }
-
   .content-scroll {
     flex: 1;
     overflow-y: auto;
@@ -287,7 +334,36 @@
   .content-inner {
     max-width: var(--content-max-w);
     margin-inline: auto;
-    padding: 12px 6px 48px;
+    padding: 12px 6px 56px;
+  }
+
+  .content-inner.has-player {
+    padding-block-end: 132px;
+  }
+
+  .mobile-switcher {
+    display: none;
+    gap: 4px;
+    padding: 4px;
+    margin-block-end: 12px;
+    border-radius: var(--radius-md);
+    background-color: var(--bg-elevated);
+    border: 1px solid var(--hairline);
+  }
+
+  .switch-btn {
+    flex: 1;
+    min-height: 34px;
+    border-radius: var(--radius-sm);
+    font-size: 13.5px;
+    font-weight: 550;
+    color: var(--text-3);
+  }
+
+  .switch-btn.active {
+    background-color: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
   }
 
   @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
@@ -300,12 +376,20 @@
       padding: 10px 16px;
     }
 
-    .mobile-only {
-      display: inline-flex;
+    .mobile-brand-logo {
+      display: block;
+    }
+
+    .mobile-switcher {
+      display: flex;
     }
 
     .content-inner {
-      padding: 8px 16px calc(88px + env(safe-area-inset-bottom, 0px));
+      padding: 10px 16px calc(88px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .content-inner.has-player {
+      padding-block-end: calc(184px + env(safe-area-inset-bottom, 0px));
     }
   }
 
@@ -330,7 +414,7 @@
     justify-content: center;
     text-align: center;
     gap: 8px;
-    min-height: 280px;
+    min-height: 260px;
     padding: 32px 16px;
   }
 

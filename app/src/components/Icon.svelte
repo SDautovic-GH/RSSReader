@@ -16,7 +16,15 @@
     | 'log-out'
     | 'library'
     | 'rss'
-    | 'external';
+    | 'external'
+    | 'check'
+    | 'play'
+    | 'pause'
+    | 'skip-back'
+    | 'skip-forward'
+    | 'x'
+    | 'trash'
+    | 'settings';
 </script>
 
 <script lang="ts">
@@ -85,6 +93,26 @@
     <circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none" />
   {:else if name === 'external'}
     <path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" fill="none" />
+  {:else if name === 'check'}
+    <polyline points="20 6 9 17 4 12" fill="none" />
+  {:else if name === 'play'}
+    <polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none" />
+  {:else if name === 'pause'}
+    <rect x="6" y="4" width="4" height="16" rx="1" fill="currentColor" stroke="none" />
+    <rect x="14" y="4" width="4" height="16" rx="1" fill="currentColor" stroke="none" />
+  {:else if name === 'skip-back'}
+    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" fill="none" />
+    <path d="M3 3v5h5" fill="none" />
+  {:else if name === 'skip-forward'}
+    <path d="M21 12a9 9 0 1 1-3-6.7L21 8" fill="none" />
+    <path d="M21 3v5h-5" fill="none" />
+  {:else if name === 'x'}
+    <path d="M18 6 6 18M6 6l12 12" fill="none" />
+  {:else if name === 'trash'}
+    <path d="M3 6h18M8 6V4h8v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" fill="none" />
+  {:else if name === 'settings'}
+    <circle cx="12" cy="12" r="3" fill="none" />
+    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" fill="none" />
   {/if}
 </svg>
 

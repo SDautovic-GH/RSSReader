@@ -11,7 +11,10 @@ import {
   type Auth,
 } from 'firebase/auth';
 import {
+  arrayRemove,
+  arrayUnion,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -20,11 +23,28 @@ import {
   onSnapshot,
   orderBy,
   query,
+  setDoc,
+  Timestamp,
+  updateDoc,
   where,
   type Firestore,
 } from 'firebase/firestore';
-import { cleanExcerpt, decodeEntities } from '../lib/sanitize';
-import type { AuthUser, Feed, ReadStateSnapshot, Story, UiPrefsSnapshot } from '../types';
+import { hashLink, linkToDocId, sha256Hex24 } from '../lib/hash';
+import { cleanExcerpt, decodeEntities, isSafeHttpUrl } from '../lib/sanitize';
+import type {
+  AudioProgressEntry,
+  AuthUser,
+  BucketItem,
+  BucketName,
+  Feed,
+  HistoryItem,
+  PodcastEpisode,
+  PodcastShow,
+  ReadStateSnapshot,
+  Story,
+  UiPrefsSnapshot,
+  VoiceQueueItem,
+} from '../types';
 import type { DataAdapter, Unsubscribe } from './types';
 
 const firebaseConfig = {
@@ -37,6 +57,8 @@ const firebaseConfig = {
 };
 
 const APP_ID = 'rss-reader-fyi';
+const VOICE_SYNTH_URL = 'https://us-central1-rss-reader-fyi.cloudfunctions.net/synthesizeVoice';
+const NINETY_DAYS_MS = 90 * 86_400_000;
 
 export function friendlyAuthError(code?: string): string {
   switch (code) {
@@ -62,9 +84,38 @@ export function friendlyAuthError(code?: string): string {
   }
 }
 
+function toTimestampMs(val: unknown): number {
+  if (typeof val === 'number' && Number.isFinite(val)) return val;
+  if (
+    val &&
+    typeof val === 'object' &&
+    'toMillis' in val &&
+    typeof (val as { toMillis: () => number }).toMillis === 'function'
+  ) {
+    return (val as { toMillis: () => number }).toMillis();
+  }
+  if (typeof val === 'string' && val) {
+    const parsed = Date.parse(val);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return 0;
+}
+
+function normalizeDateLike(val: unknown): string | number | null {
+  if (val == null) return null;
+  if (typeof val === 'number' && Number.isFinite(val) && val >= 0) return val;
+  if (typeof val === 'string') return val.slice(0, 64);
+  const ms = toTimestampMs(val);
+  return ms > 0 ? new Date(ms).toISOString() : null;
+}
+
+function safeAudioUrl(raw: unknown): string {
+  return typeof raw === 'string' && isSafeHttpUrl(raw) ? raw.slice(0, 2000) : '';
+}
+
 /**
- * Read-only Firebase adapter for Phase 0 preview.
- * Reads the live Build 804 Firestore schema without performing any mutations.
+ * Live Firebase adapter sharing the exact Build 804 Firestore schema under
+ * artifacts/rss-reader-fyi/users/{uid}/*.
  */
 export class FirebaseAdapter implements DataAdapter {
   readonly mode = 'cloud' as const;
@@ -77,6 +128,34 @@ export class FirebaseAdapter implements DataAdapter {
     this.app = initializeApp(firebaseConfig);
     this.auth = getAuth(this.app);
     this.firestore = getFirestore(this.app);
+  }
+
+  private userCol(uid: string, name: string) {
+    return collection(this.firestore, 'artifacts', APP_ID, 'users', uid, name);
+  }
+
+  private userDoc(uid: string, ...segments: string[]) {
+    return doc(this.firestore, 'artifacts', APP_ID, 'users', uid, ...segments);
+  }
+
+  private async authedPost(
+    url: string,
+    payload: Record<string, unknown>,
+  ): Promise<Record<string, unknown>> {
+    const token = await this.auth.currentUser?.getIdToken();
+    if (!token) return { ok: false, error: 'Sign in required' };
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    return (await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }))) as Record<
+      string,
+      unknown
+    >;
   }
 
   async initAuth(onChange: (user: AuthUser | null) => void): Promise<void> {
@@ -137,8 +216,7 @@ export class FirebaseAdapter implements DataAdapter {
   }
 
   async fetchFeeds(uid: string): Promise<Feed[]> {
-    const feedsRef = collection(this.firestore, 'artifacts', APP_ID, 'users', uid, 'feeds');
-    const snap = await getDocs(feedsRef);
+    const snap = await getDocs(this.userCol(uid, 'feeds'));
     const list: Feed[] = [];
     snap.forEach((docSnap) => {
       const feed = this.mapFeedDoc(docSnap.id, docSnap.data() as Record<string, unknown>);
@@ -152,9 +230,8 @@ export class FirebaseAdapter implements DataAdapter {
     onUpdate: (feeds: Feed[]) => void,
     onError?: (err: Error) => void,
   ): Unsubscribe {
-    const feedsRef = collection(this.firestore, 'artifacts', APP_ID, 'users', uid, 'feeds');
     return onSnapshot(
-      feedsRef,
+      this.userCol(uid, 'feeds'),
       (snap) => {
         const list: Feed[] = [];
         snap.forEach((docSnap) => {
@@ -172,7 +249,7 @@ export class FirebaseAdapter implements DataAdapter {
     onUpdate: (state: ReadStateSnapshot) => void,
     onError?: (err: Error) => void,
   ): Unsubscribe {
-    const stateRef = doc(this.firestore, 'artifacts', APP_ID, 'users', uid, 'state', 'readState');
+    const stateRef = this.userDoc(uid, 'state', 'readState');
     return onSnapshot(
       stateRef,
       (snap) => {
@@ -191,9 +268,27 @@ export class FirebaseAdapter implements DataAdapter {
     );
   }
 
+  async markReadHash(uid: string, hash: string, isRead: boolean): Promise<void> {
+    if (!hash) return;
+    const stateRef = this.userDoc(uid, 'state', 'readState');
+    const updatedAt = new Date().toISOString();
+    try {
+      await updateDoc(stateRef, {
+        readHashes: isRead ? arrayUnion(hash) : arrayRemove(hash),
+        updatedAt,
+      });
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      if (code === 'not-found' && isRead) {
+        await setDoc(stateRef, { readHashes: [hash], updatedAt });
+      } else {
+        throw err;
+      }
+    }
+  }
+
   async loadUiPrefs(uid: string): Promise<UiPrefsSnapshot | null> {
-    const uiRef = doc(this.firestore, 'artifacts', APP_ID, 'users', uid, 'state', 'uiPrefs');
-    const snap = await getDoc(uiRef);
+    const snap = await getDoc(this.userDoc(uid, 'state', 'uiPrefs'));
     if (!snap.exists()) return null;
     const data = snap.data() as Record<string, unknown>;
     return {
@@ -207,9 +302,8 @@ export class FirebaseAdapter implements DataAdapter {
     uid: string,
     sinceMs: number,
   ): Promise<{ stories: Story[]; maxFetchedAt: number }> {
-    const storiesCol = collection(this.firestore, 'artifacts', APP_ID, 'users', uid, 'stories');
     const q = query(
-      storiesCol,
+      this.userCol(uid, 'stories'),
       where('fetchedAt', '>', sinceMs),
       orderBy('fetchedAt', 'asc'),
       limit(300),
@@ -238,13 +332,417 @@ export class FirebaseAdapter implements DataAdapter {
         body: typeof s.body === 'string' ? s.body : '',
         bodyExtracted: Boolean(s.bodyExtracted),
         image: typeof s.image === 'string' ? s.image : '',
-        audioUrl: typeof s.audioUrl === 'string' ? s.audioUrl : '',
+        audioUrl: safeAudioUrl(s.audioUrl),
         publishedAt,
         fetchedAt,
       });
     });
 
     return { stories, maxFetchedAt };
+  }
+
+  subscribeBucket(
+    uid: string,
+    bucket: BucketName,
+    onUpdate: (items: BucketItem[]) => void,
+    onError?: (err: Error) => void,
+  ): Unsubscribe {
+    return onSnapshot(
+      this.userCol(uid, bucket),
+      (snap) => {
+        const items: BucketItem[] = [];
+        snap.forEach((docSnap) => {
+          const d = docSnap.data() as Record<string, unknown>;
+          const link = typeof d.link === 'string' ? d.link : '';
+          if (!link) return;
+          items.push({
+            link,
+            title: decodeEntities(typeof d.title === 'string' ? d.title : link),
+            source: typeof d.source === 'string' ? d.source : '',
+            feedUrl: typeof d.feedUrl === 'string' ? d.feedUrl : '',
+            excerpt: cleanExcerpt(typeof d.excerpt === 'string' ? d.excerpt : ''),
+            body: typeof d.body === 'string' ? d.body : '',
+            author: decodeEntities(typeof d.author === 'string' ? d.author : ''),
+            image: typeof d.image === 'string' ? d.image : '',
+            timestamp: normalizeDateLike(d.timestamp),
+            addedAt:
+              typeof d.addedAt === 'string'
+                ? d.addedAt
+                : new Date(toTimestampMs(d.addedAt) || Date.now()).toISOString(),
+          });
+        });
+        onUpdate(items);
+      },
+      (err) => onError?.(err),
+    );
+  }
+
+  async addToBucket(uid: string, bucket: BucketName, item: BucketItem): Promise<void> {
+    const docId = linkToDocId(item.link);
+    const payload = {
+      link: item.link.slice(0, 2000),
+      title: String(item.title || '').slice(0, 1000),
+      source: String(item.source || '').slice(0, 300),
+      feedUrl: String(item.feedUrl || '').slice(0, 2000),
+      excerpt: String(item.excerpt || '').slice(0, 5000),
+      body: String(item.body || '').slice(0, 400000),
+      author: String(item.author || '').slice(0, 300),
+      image: String(item.image || '').slice(0, 2000),
+      timestamp: normalizeDateLike(item.timestamp),
+      addedAt: item.addedAt || new Date().toISOString(),
+    };
+    await setDoc(this.userDoc(uid, bucket, docId), payload);
+  }
+
+  async removeFromBucket(uid: string, bucket: BucketName, link: string): Promise<void> {
+    await deleteDoc(this.userDoc(uid, bucket, linkToDocId(link)));
+  }
+
+  subscribeHistory(
+    uid: string,
+    onUpdate: (items: HistoryItem[]) => void,
+    onError?: (err: Error) => void,
+  ): Unsubscribe {
+    const cutoff = Date.now() - NINETY_DAYS_MS;
+    const q = query(
+      this.userCol(uid, 'history'),
+      where('readAt', '>', cutoff),
+      orderBy('readAt', 'asc'),
+      limit(500),
+    );
+    return onSnapshot(
+      q,
+      (snap) => {
+        const items: HistoryItem[] = [];
+        snap.forEach((docSnap) => {
+          const d = docSnap.data() as Record<string, unknown>;
+          const link = typeof d.link === 'string' ? d.link : '';
+          if (!link) return;
+          items.push({
+            link,
+            title: decodeEntities(typeof d.title === 'string' ? d.title : link),
+            source: typeof d.source === 'string' ? d.source : '',
+            feedUrl: typeof d.feedUrl === 'string' ? d.feedUrl : '',
+            excerpt: cleanExcerpt(typeof d.excerpt === 'string' ? d.excerpt : ''),
+            author: decodeEntities(typeof d.author === 'string' ? d.author : ''),
+            timestamp: normalizeDateLike(d.timestamp),
+            readAt: typeof d.readAt === 'number' ? d.readAt : toTimestampMs(d.readAt),
+          });
+        });
+        onUpdate(items);
+      },
+      (err) => onError?.(err),
+    );
+  }
+
+  async saveHistoryItem(uid: string, item: HistoryItem): Promise<void> {
+    const readAt = Number.isFinite(item.readAt) && item.readAt >= 0 ? item.readAt : Date.now();
+    const payload = {
+      link: item.link.slice(0, 2000),
+      title: String(item.title || '').slice(0, 500),
+      source: String(item.source || '').slice(0, 200),
+      feedUrl: String(item.feedUrl || '').slice(0, 2000),
+      excerpt: String(item.excerpt || '').slice(0, 1000),
+      author: String(item.author || '').slice(0, 200),
+      timestamp: normalizeDateLike(item.timestamp),
+      readAt,
+      expireAt: Timestamp.fromMillis(readAt + NINETY_DAYS_MS),
+    };
+    await setDoc(this.userDoc(uid, 'history', hashLink(item.link)), payload, { merge: true });
+  }
+
+  async deleteHistoryItem(uid: string, link: string): Promise<void> {
+    await deleteDoc(this.userDoc(uid, 'history', hashLink(link)));
+  }
+
+  subscribeVoiceQueue(
+    uid: string,
+    onUpdate: (items: VoiceQueueItem[]) => void,
+    onError?: (err: Error) => void,
+  ): Unsubscribe {
+    return onSnapshot(
+      this.userCol(uid, 'voiceQueue'),
+      (snap) => {
+        const items: VoiceQueueItem[] = [];
+        snap.forEach((docSnap) => {
+          const d = docSnap.data() as Record<string, unknown>;
+          const link = typeof d.link === 'string' ? d.link : '';
+          if (!link) return;
+          const dur =
+            typeof d.durationSec === 'number'
+              ? d.durationSec
+              : typeof d.duration === 'number'
+                ? d.duration
+                : 0;
+          items.push({
+            id: typeof d.id === 'string' && d.id ? d.id : docSnap.id,
+            link,
+            title: decodeEntities(typeof d.title === 'string' ? d.title : 'Untitled'),
+            source: typeof d.source === 'string' ? d.source : '',
+            feedUrl: typeof d.feedUrl === 'string' ? d.feedUrl : '',
+            author: decodeEntities(typeof d.author === 'string' ? d.author : ''),
+            excerpt: cleanExcerpt(typeof d.excerpt === 'string' ? d.excerpt : ''),
+            body: typeof d.body === 'string' ? d.body : '',
+            image: typeof d.image === 'string' ? d.image : '',
+            order: typeof d.order === 'number' ? d.order : 0,
+            status: typeof d.status === 'string' ? d.status : 'queued',
+            played: Boolean(d.played),
+            playedAt: d.playedAt ? toTimestampMs(d.playedAt) || null : null,
+            duration: typeof d.duration === 'number' ? d.duration : dur,
+            durationSec: dur,
+            audioUrl: safeAudioUrl(d.audioUrl),
+            audioSource: d.audioSource === 'native' ? 'native' : 'tts',
+            errorMsg:
+              typeof d.errorMsg === 'string'
+                ? d.errorMsg
+                : typeof d.error === 'string'
+                  ? d.error
+                  : '',
+            timestamp: normalizeDateLike(d.timestamp),
+            addedAt:
+              typeof d.addedAt === 'string'
+                ? d.addedAt
+                : new Date(toTimestampMs(d.addedAt) || Date.now()).toISOString(),
+            updatedAt: toTimestampMs(d.updatedAt) || Date.now(),
+          });
+        });
+        onUpdate(items);
+      },
+      (err) => onError?.(err),
+    );
+  }
+
+  async addToVoiceQueue(uid: string, item: VoiceQueueItem): Promise<void> {
+    const docId = item.id || (await sha256Hex24(item.link));
+    const audioUrl = safeAudioUrl(item.audioUrl);
+    const payload = {
+      id: docId,
+      link: item.link.slice(0, 2000),
+      title: String(item.title || 'Untitled').slice(0, 500),
+      source: String(item.source || '').slice(0, 300),
+      feedUrl: String(item.feedUrl || '').slice(0, 2000),
+      author: String(item.author || '').slice(0, 200),
+      excerpt: String(item.excerpt || '').slice(0, 2000),
+      body: String(item.body || '').slice(0, 180000),
+      image: String(item.image || '').slice(0, 2000),
+      order: item.order,
+      status: item.status,
+      audioSource: item.audioSource,
+      audioUrl,
+      played: Boolean(item.played),
+      timestamp: normalizeDateLike(item.timestamp),
+      addedAt: item.addedAt || new Date().toISOString(),
+      updatedAt: Date.now(),
+    };
+    await setDoc(this.userDoc(uid, 'voiceQueue', docId), payload, { merge: true });
+  }
+
+  async markVoiceItemPlayed(uid: string, item: VoiceQueueItem, played: boolean): Promise<void> {
+    const docId = item.id || (await sha256Hex24(item.link));
+    await setDoc(
+      this.userDoc(uid, 'voiceQueue', docId),
+      { played, playedAt: played ? Date.now() : null, updatedAt: Date.now() },
+      { merge: true },
+    );
+  }
+
+  async removeVoiceItem(uid: string, item: VoiceQueueItem): Promise<void> {
+    const docId = item.id || (await sha256Hex24(item.link));
+    await deleteDoc(this.userDoc(uid, 'voiceQueue', docId));
+    if (item.audioSource === 'tts' && docId && item.status !== 'queued') {
+      void this.authedPost(VOICE_SYNTH_URL, { action: 'deleteAudio', id: docId }).catch(() => {});
+    }
+  }
+
+  async triggerVoiceSynthesize(
+    item: VoiceQueueItem,
+  ): Promise<{ ok: boolean; error?: string; patch?: Partial<VoiceQueueItem> }> {
+    const res = await this.authedPost(VOICE_SYNTH_URL, {
+      action: 'synthesize',
+      id: item.id,
+      link: item.link,
+      title: item.title,
+      source: item.source,
+      bodyHtml: item.body || '',
+      bodyText: '',
+      audioUrl: item.audioSource === 'native' ? item.audioUrl : '',
+      voiceTier: 'chirp3',
+      voiceName: 'en-US-Chirp3-HD-Charon',
+      allowSnippet: false,
+      forceResynthesize: false,
+    });
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: typeof res.error === 'string' ? res.error : 'Voice synthesis failed',
+      };
+    }
+    return {
+      ok: true,
+      patch: {
+        status: typeof res.status === 'string' ? res.status : 'ready',
+        audioUrl: safeAudioUrl(res.audioUrl),
+        audioSource: res.audioSource === 'native' ? 'native' : 'tts',
+        durationSec: typeof res.durationSec === 'number' ? res.durationSec : item.durationSec,
+        duration: typeof res.duration === 'number' ? res.duration : item.duration,
+        errorMsg: '',
+      },
+    };
+  }
+
+  subscribePodcasts(
+    uid: string,
+    onShows: (shows: PodcastShow[]) => void,
+    onEpisodes: (podcastId: string, episodes: PodcastEpisode[]) => void,
+    onError?: (err: Error) => void,
+  ): Unsubscribe {
+    const epUnsubs = new Map<string, Unsubscribe>();
+    const showsMap = new Map<string, PodcastShow>();
+
+    const attachShowEpisodes = (showId: string) => {
+      if (epUnsubs.has(showId)) return;
+      const unsub = onSnapshot(
+        this.userCol(uid, `podcasts/${showId}/episodes`),
+        (snap) => {
+          const eps: PodcastEpisode[] = [];
+          snap.forEach((docSnap) => {
+            const d = docSnap.data() as Record<string, unknown>;
+            const durSec =
+              typeof d.durationSec === 'number'
+                ? d.durationSec
+                : typeof d.duration === 'number'
+                  ? d.duration
+                  : 0;
+            eps.push({
+              id: docSnap.id,
+              podcastId: showId,
+              title: decodeEntities(typeof d.title === 'string' ? d.title : 'Untitled Episode'),
+              podcastTitle: typeof d.podcastTitle === 'string' ? d.podcastTitle : '',
+              showTitle: typeof d.showTitle === 'string' ? d.showTitle : '',
+              source: typeof d.source === 'string' ? d.source : '',
+              link: typeof d.link === 'string' ? d.link : '',
+              audioUrl: safeAudioUrl(d.audioUrl),
+              description: typeof d.description === 'string' ? d.description : '',
+              excerpt: cleanExcerpt(
+                typeof d.excerpt === 'string'
+                  ? d.excerpt
+                  : typeof d.summary === 'string'
+                    ? d.summary
+                    : typeof d.description === 'string'
+                      ? d.description
+                      : '',
+              ),
+              image: typeof d.image === 'string' ? d.image : '',
+              duration:
+                typeof d.duration === 'number' || typeof d.duration === 'string'
+                  ? d.duration
+                  : null,
+              durationSec: durSec,
+              played: Boolean(d.played),
+              playedAt: d.playedAt ? toTimestampMs(d.playedAt) || null : null,
+              publishedAt: toTimestampMs(d.publishedAt) || toTimestampMs(d.timestamp) || 0,
+            });
+          });
+          eps.sort((a, b) => b.publishedAt - a.publishedAt);
+          onEpisodes(showId, eps);
+        },
+        (err) => onError?.(err),
+      );
+      epUnsubs.set(showId, unsub);
+    };
+
+    const unsubShows = onSnapshot(
+      this.userCol(uid, 'podcasts'),
+      (snap) => {
+        snap.docChanges().forEach((ch) => {
+          const id = ch.doc.id;
+          if (ch.type === 'removed') {
+            epUnsubs.get(id)?.();
+            epUnsubs.delete(id);
+            showsMap.delete(id);
+            onEpisodes(id, []);
+          } else {
+            const d = ch.doc.data() as Record<string, unknown>;
+            const feedUrl = typeof d.feedUrl === 'string' ? d.feedUrl : '';
+            if (!feedUrl) return;
+            showsMap.set(id, {
+              id,
+              feedUrl,
+              title: decodeEntities(typeof d.title === 'string' ? d.title : 'Podcast'),
+              author: decodeEntities(typeof d.author === 'string' ? d.author : ''),
+              description: cleanExcerpt(typeof d.description === 'string' ? d.description : ''),
+              artwork: typeof d.artwork === 'string' ? d.artwork : '',
+              image: typeof d.image === 'string' ? d.image : '',
+              playbackRate:
+                typeof d.playbackRate === 'number' && d.playbackRate >= 0.5 && d.playbackRate <= 3
+                  ? d.playbackRate
+                  : 1,
+              updatedAt: toTimestampMs(d.updatedAt),
+            });
+            attachShowEpisodes(id);
+          }
+        });
+        onShows(Array.from(showsMap.values()).sort((a, b) => a.title.localeCompare(b.title)));
+      },
+      (err) => onError?.(err),
+    );
+
+    return () => {
+      unsubShows();
+      for (const unsub of epUnsubs.values()) unsub();
+      epUnsubs.clear();
+    };
+  }
+
+  async setEpisodePlayed(
+    uid: string,
+    podcastId: string,
+    episodeId: string,
+    played: boolean,
+  ): Promise<void> {
+    await setDoc(
+      this.userDoc(uid, 'podcasts', podcastId, 'episodes', episodeId),
+      { played, playedAt: played ? Date.now() : null, updatedAt: Date.now() },
+      { merge: true },
+    );
+  }
+
+  subscribeAudioProgress(
+    uid: string,
+    onUpdate: (positions: Record<string, AudioProgressEntry>) => void,
+    onError?: (err: Error) => void,
+  ): Unsubscribe {
+    return onSnapshot(
+      this.userDoc(uid, 'state', 'audioProgress'),
+      (snap) => {
+        if (!snap.exists()) {
+          onUpdate({});
+          return;
+        }
+        const data = snap.data() as Record<string, unknown>;
+        const raw = data.positions;
+        if (raw && typeof raw === 'object') {
+          onUpdate(raw as Record<string, AudioProgressEntry>);
+        } else {
+          onUpdate({});
+        }
+      },
+      (err) => onError?.(err),
+    );
+  }
+
+  async saveAudioProgress(
+    uid: string,
+    positions: Record<string, AudioProgressEntry>,
+  ): Promise<void> {
+    const entries = Object.entries(positions)
+      .sort((a, b) => (b[1]?.at || 0) - (a[1]?.at || 0))
+      .slice(0, 250);
+    await setDoc(
+      this.userDoc(uid, 'state', 'audioProgress'),
+      { positions: Object.fromEntries(entries), updatedAt: Date.now() },
+      { merge: true },
+    );
   }
 
   destroy(): void {

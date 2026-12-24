@@ -1,9 +1,12 @@
 import { FirebaseAdapter } from '../adapters/firebase';
 import { LocalAdapter } from '../adapters/local';
 import type { DataAdapter, Unsubscribe } from '../adapters/types';
-import { hashLink } from '../lib/hash';
+import { hashLink, sha256Hex24 } from '../lib/hash';
+import { audioStore, parseDurationSeconds } from './audio.svelte';
 import {
+  applyBootPrefs,
   applySidebarCollapsed,
+  applyTextScale,
   applyTheme,
   readBootConfig,
   writeBootConfig,
@@ -12,18 +15,29 @@ import { db } from '../storage/db';
 import type {
   ActiveView,
   AppMode,
+  AudioProgressEntry,
+  AudioTrack,
   AuthUser,
+  BucketItem,
+  ExcerptLines,
   Feed,
   FolderGroup,
+  HistoryItem,
+  PodcastEpisode,
+  PodcastShow,
   Story,
   SyncStatus,
+  TextScale,
   ThemeMode,
+  UndoToastState,
+  VoiceQueueItem,
 } from '../types';
 
 const ONE_DAY_MS = 86_400_000;
 const THREE_DAYS_MS = 3 * ONE_DAY_MS;
 const META_CLOUD_TS = 'cloud_stories_ts';
 const META_READ_HASHES = 'read_hashes';
+const META_AUDIO_PROGRESS = 'audio_progress';
 
 export type MobileTab = 'today' | 'library' | 'bookmarks' | 'audio';
 
@@ -41,6 +55,54 @@ function shouldUseLocalMode(): boolean {
   }
 }
 
+function toMs(val: string | number | null | undefined): number {
+  if (typeof val === 'number' && Number.isFinite(val)) return val;
+  if (typeof val === 'string' && val) {
+    const parsed = Date.parse(val);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return Date.now();
+}
+
+function bucketItemToStory(item: BucketItem): Story {
+  const ts = toMs(item.timestamp || item.addedAt);
+  return {
+    id: `b:${item.link}`,
+    link: item.link,
+    title: item.title || item.link,
+    source: item.source,
+    feedUrl: item.feedUrl,
+    category: '',
+    author: item.author,
+    excerpt: item.excerpt,
+    body: item.body,
+    bodyExtracted: Boolean(item.body),
+    image: item.image,
+    audioUrl: '',
+    publishedAt: ts,
+    fetchedAt: toMs(item.addedAt),
+  };
+}
+
+function historyItemToStory(item: HistoryItem): Story {
+  return {
+    id: `h:${item.link}`,
+    link: item.link,
+    title: item.title || item.link,
+    source: item.source,
+    feedUrl: item.feedUrl,
+    category: '',
+    author: item.author,
+    excerpt: item.excerpt,
+    body: '',
+    bodyExtracted: false,
+    image: '',
+    audioUrl: '',
+    publishedAt: item.readAt || toMs(item.timestamp),
+    fetchedAt: item.readAt || Date.now(),
+  };
+}
+
 class AppStore {
   user = $state<AuthUser | null>(null);
   authReady = $state(false);
@@ -55,18 +117,36 @@ class AppStore {
   categoryOrder = $state<string[]>([]);
   todayExcluded = $state<Set<string>>(new Set());
 
+  readLaterRaw = $state<BucketItem[]>([]);
+  savedRaw = $state<BucketItem[]>([]);
+  historyRaw = $state<HistoryItem[]>([]);
+  voiceQueueRaw = $state<VoiceQueueItem[]>([]);
+  podcastShows = $state<PodcastShow[]>([]);
+  private episodesByShow = $state<Record<string, PodcastEpisode[]>>({});
+
   activeView = $state<ActiveView>('today');
   activeFolder = $state<string | null>(null);
   activeFeedUrl = $state<string | null>(null);
   mobileTab = $state<MobileTab>('today');
   expandedFolders = $state<Set<string>>(new Set());
+  selectedPodcastId = $state<string | null>(null);
+  showPlayedAudio = $state(false);
 
   sidebarCollapsed = $state(false);
+  followingCollapsed = $state(true);
   theme = $state<ThemeMode>('system');
+  textScale = $state<TextScale>('default');
+  showImages = $state(true);
+  excerptLines = $state<ExcerptLines>(2);
+  settingsOpen = $state(false);
+  undoToast = $state<UndoToastState | null>(null);
 
   private adapter: DataAdapter | null = null;
-  private feedsUnsub: Unsubscribe | null = null;
-  private readStateUnsub: Unsubscribe | null = null;
+  private unsubs: Unsubscribe[] = [];
+  private secondaryTimer: ReturnType<typeof setTimeout> | null = null;
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
+  private progressSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  private toastSeq = 0;
   private initialized = false;
   private currentUid: string | null = null;
   private storyMap = new Map<string, Story>();
@@ -75,35 +155,83 @@ class AppStore {
     const boot = readBootConfig();
     this.theme = boot.theme;
     this.sidebarCollapsed = boot.sidebarCollapsed;
+    this.followingCollapsed = boot.followingCollapsed;
+    this.textScale = boot.textScale;
+    this.showImages = boot.showImages;
+    this.excerptLines = boot.excerptLines;
   }
 
   private feedByUrl = $derived.by(() => {
     const map = new Map<string, Feed>();
-    for (const f of this.feeds) {
-      map.set(f.url, f);
-    }
+    for (const f of this.feeds) map.set(f.url, f);
     return map;
   });
 
   private feedByName = $derived.by(() => {
     const map = new Map<string, Feed>();
-    for (const f of this.feeds) {
-      map.set(f.name, f);
-    }
+    for (const f of this.feeds) map.set(f.name, f);
     return map;
   });
 
-  private orderedStories = $derived.by(() => {
-    return [...this.stories].sort((a, b) => b.publishedAt - a.publishedAt);
+  private readLaterLinks = $derived.by(() => new Set(this.readLaterRaw.map((i) => i.link)));
+  private savedLinks = $derived.by(() => new Set(this.savedRaw.map((i) => i.link)));
+  private voiceQueueLinks = $derived.by(() => new Set(this.voiceQueueRaw.map((i) => i.link)));
+
+  readLaterItems = $derived.by(() =>
+    [...this.readLaterRaw].sort((a, b) => toMs(b.addedAt) - toMs(a.addedAt)),
+  );
+
+  savedItems = $derived.by(() =>
+    [...this.savedRaw].sort((a, b) => toMs(b.addedAt) - toMs(a.addedAt)),
+  );
+
+  historyItems = $derived.by(() =>
+    [...this.historyRaw].sort((a, b) => (b.readAt || 0) - (a.readAt || 0)),
+  );
+
+  voiceQueueItems = $derived.by(() =>
+    [...this.voiceQueueRaw].sort((a, b) => (a.order || 0) - (b.order || 0)),
+  );
+
+  podcastEpisodes = $derived.by<PodcastEpisode[]>(() => {
+    const list: PodcastEpisode[] = [];
+    if (this.selectedPodcastId) {
+      list.push(...(this.episodesByShow[this.selectedPodcastId] ?? []));
+    } else {
+      for (const eps of Object.values(this.episodesByShow)) {
+        list.push(...eps);
+      }
+    }
+    return list.sort((a, b) => b.publishedAt - a.publishedAt).slice(0, 80);
   });
 
-  private unreadStories = $derived.by(() => {
-    return this.orderedStories.filter((s) => !isStoryRead(s.link, this.readHashes));
+  unplayedVoiceCount = $derived(this.voiceQueueRaw.filter((v) => !v.played).length);
+
+  unplayedPodcastCount = $derived.by(() => {
+    let total = 0;
+    for (const eps of Object.values(this.episodesByShow)) {
+      for (const ep of eps) {
+        if (!ep.played) total++;
+      }
+    }
+    return total;
   });
 
-  unreadCount = $derived.by(() => {
-    return this.unreadStories.filter((s) => !this.todayExcluded.has(s.feedUrl)).length;
-  });
+  unplayedCountForShow(showId: string): number {
+    return (this.episodesByShow[showId] ?? []).filter((e) => !e.played).length;
+  }
+
+  private orderedStories = $derived.by(() =>
+    [...this.stories].sort((a, b) => b.publishedAt - a.publishedAt),
+  );
+
+  private unreadStories = $derived.by(() =>
+    this.orderedStories.filter((s) => !isStoryRead(s.link, this.readHashes)),
+  );
+
+  unreadCount = $derived.by(() =>
+    this.unreadStories.filter((s) => !this.todayExcluded.has(s.feedUrl)).length,
+  );
 
   folders = $derived.by<FolderGroup[]>(() => {
     const unreadByFeed = new Map<string, number>();
@@ -168,8 +296,30 @@ class AppStore {
       return this.unreadStories.filter((s) => s.feedUrl === this.activeFeedUrl);
     }
 
+    if (this.activeView === 'read-later') {
+      return this.readLaterItems.map(bucketItemToStory);
+    }
+
+    if (this.activeView === 'saved') {
+      return this.savedItems.map(bucketItemToStory);
+    }
+
+    if (this.activeView === 'history') {
+      return this.historyItems.map(historyItemToStory);
+    }
+
     return [];
   });
+
+  isDurableView = $derived(
+    this.activeView === 'read-later' ||
+      this.activeView === 'saved' ||
+      this.activeView === 'history',
+  );
+
+  isAudioView = $derived(
+    this.activeView === 'listen-later' || this.activeView === 'podcasts',
+  );
 
   activeTitle = $derived.by(() => {
     switch (this.activeView) {
@@ -194,13 +344,17 @@ class AppStore {
     }
   });
 
-  isPlaceholderView = $derived(
-    this.activeView === 'read-later' ||
-      this.activeView === 'saved' ||
-      this.activeView === 'history' ||
-      this.activeView === 'listen-later' ||
-      this.activeView === 'podcasts',
-  );
+  isReadLater(link: string): boolean {
+    return this.readLaterLinks.has(link);
+  }
+
+  isSaved(link: string): boolean {
+    return this.savedLinks.has(link);
+  }
+
+  isInVoiceQueue(link: string): boolean {
+    return this.voiceQueueLinks.has(link);
+  }
 
   getFavicon(story: Story): string | undefined {
     return this.feedByUrl.get(story.feedUrl)?.favicon ?? this.feedByName.get(story.source)?.favicon;
@@ -210,13 +364,15 @@ class AppStore {
     if (this.initialized) return;
     this.initialized = true;
 
-    applyTheme(this.theme);
-    applySidebarCollapsed(this.sidebarCollapsed);
+    applyBootPrefs(this.currentBootConfig());
+
+    audioStore.setOnProgressSave((positions) => this.scheduleSaveAudioProgress(positions));
+    audioStore.setOnEnded((track) => this.handleTrackEnded(track));
 
     // 1. Hydrate local cache immediately for instant first frame before Auth resolves.
     await this.hydrateLocalCache();
 
-    // 2. Choose adapter (local preview/companion vs live read-only Firebase).
+    // 2. Choose adapter (local preview/companion vs live Firebase).
     const useLocal = shouldUseLocalMode();
     this.mode = useLocal ? 'local' : 'cloud';
     this.adapter = useLocal ? new LocalAdapter() : new FirebaseAdapter();
@@ -230,6 +386,21 @@ class AppStore {
     this.errorMessage = '';
     this.adapter = new LocalAdapter();
     await this.attachAuth();
+  }
+
+  private currentBootConfig() {
+    return {
+      theme: this.theme,
+      sidebarCollapsed: this.sidebarCollapsed,
+      followingCollapsed: this.followingCollapsed,
+      textScale: this.textScale,
+      showImages: this.showImages,
+      excerptLines: this.excerptLines,
+    };
+  }
+
+  private persistBoot(): void {
+    writeBootConfig(this.currentBootConfig());
   }
 
   private async attachAuth(): Promise<void> {
@@ -255,25 +426,53 @@ class AppStore {
   }
 
   private async hydrateLocalCache(): Promise<void> {
-    const [cachedFeeds, cachedStories, cachedHashes] = await Promise.all([
+    const [
+      cachedFeeds,
+      cachedStories,
+      cachedHashes,
+      cachedReadLater,
+      cachedSaved,
+      cachedHistory,
+      cachedVoice,
+      cachedShows,
+      cachedEpisodes,
+      cachedProgress,
+    ] = await Promise.all([
       db.getAll<Feed>('feeds'),
       db.getAll<Story>('stories'),
       db.getMeta<string[]>(META_READ_HASHES),
+      db.getAll<BucketItem>('readLater'),
+      db.getAll<BucketItem>('saved'),
+      db.getAll<HistoryItem>('history'),
+      db.getAll<VoiceQueueItem>('voiceQueue'),
+      db.getAll<PodcastShow>('podcasts'),
+      db.getAll<PodcastEpisode>('podcastEpisodes'),
+      db.getMeta<Record<string, AudioProgressEntry>>(META_AUDIO_PROGRESS),
     ]);
 
-    if (cachedFeeds.length > 0) {
-      this.feeds = cachedFeeds;
-    }
+    if (cachedFeeds.length > 0) this.feeds = cachedFeeds;
     if (cachedStories.length > 0) {
       this.storyMap.clear();
-      for (const s of cachedStories) {
-        this.storyMap.set(s.link, s);
-      }
+      for (const s of cachedStories) this.storyMap.set(s.link, s);
       this.stories = cachedStories;
     }
     if (Array.isArray(cachedHashes) && cachedHashes.length > 0) {
       this.readHashes = new Set(cachedHashes);
     }
+    if (cachedReadLater.length > 0) this.readLaterRaw = cachedReadLater;
+    if (cachedSaved.length > 0) this.savedRaw = cachedSaved;
+    if (cachedHistory.length > 0) this.historyRaw = cachedHistory;
+    if (cachedVoice.length > 0) this.voiceQueueRaw = cachedVoice;
+    if (cachedShows.length > 0) this.podcastShows = cachedShows;
+    if (cachedEpisodes.length > 0) {
+      const map: Record<string, PodcastEpisode[]> = {};
+      for (const ep of cachedEpisodes) {
+        if (!map[ep.podcastId]) map[ep.podcastId] = [];
+        map[ep.podcastId].push(ep);
+      }
+      this.episodesByShow = map;
+    }
+    if (cachedProgress) audioStore.mergeProgress(cachedProgress);
   }
 
   private startSync(uid: string): void {
@@ -281,34 +480,36 @@ class AppStore {
     this.detachListeners();
     this.syncStatus = 'syncing';
 
-    this.feedsUnsub = this.adapter.subscribeFeeds(
-      uid,
-      (remoteFeeds) => {
-        if (remoteFeeds.length > 0) {
-          this.feeds = remoteFeeds;
-          void db.replaceAll('feeds', remoteFeeds);
-        }
-      },
-      (err) => {
-        this.errorMessage = err.message;
-        this.syncStatus = 'error';
-      },
+    this.unsubs.push(
+      this.adapter.subscribeFeeds(
+        uid,
+        (remoteFeeds) => {
+          if (remoteFeeds.length > 0) {
+            this.feeds = remoteFeeds;
+            void db.replaceAll('feeds', remoteFeeds);
+          }
+        },
+        (err) => {
+          this.errorMessage = err.message;
+          this.syncStatus = 'error';
+        },
+      ),
     );
 
-    this.readStateUnsub = this.adapter.subscribeReadState(
-      uid,
-      (state) => {
-        const next = new Set(this.readHashes);
-        for (const h of state.readHashes) next.add(h);
-        for (const url of state.readLinks) next.add(hashLink(url));
-        if (next.size !== this.readHashes.size) {
-          this.readHashes = next;
-          void db.setMeta(META_READ_HASHES, Array.from(next));
-        }
-      },
-      (err) => {
-        console.warn('[readState]', err.message);
-      },
+    this.unsubs.push(
+      this.adapter.subscribeReadState(
+        uid,
+        (state) => {
+          const next = new Set(this.readHashes);
+          for (const h of state.readHashes) next.add(h);
+          for (const url of state.readLinks) next.add(hashLink(url));
+          if (next.size !== this.readHashes.size) {
+            this.readHashes = next;
+            void db.setMeta(META_READ_HASHES, Array.from(next));
+          }
+        },
+        (err) => console.warn('[readState]', err.message),
+      ),
     );
 
     void this.adapter
@@ -323,6 +524,94 @@ class AppStore {
       });
 
     void this.refresh();
+
+    // Defer secondary collection listeners by one macrotask so Today paints first.
+    this.secondaryTimer = setTimeout(() => {
+      if (!this.adapter || this.currentUid !== uid) return;
+      this.attachSecondaryListeners(uid);
+    }, 0);
+  }
+
+  private attachSecondaryListeners(uid: string): void {
+    if (!this.adapter) return;
+
+    this.unsubs.push(
+      this.adapter.subscribeBucket(
+        uid,
+        'readLater',
+        (items) => {
+          this.readLaterRaw = items;
+          void db.replaceAll('readLater', items);
+        },
+        (err) => console.warn('[readLater]', err.message),
+      ),
+    );
+
+    this.unsubs.push(
+      this.adapter.subscribeBucket(
+        uid,
+        'saved',
+        (items) => {
+          this.savedRaw = items;
+          void db.replaceAll('saved', items);
+        },
+        (err) => console.warn('[saved]', err.message),
+      ),
+    );
+
+    this.unsubs.push(
+      this.adapter.subscribeHistory(
+        uid,
+        (items) => {
+          this.historyRaw = items;
+          void db.replaceAll('history', items);
+        },
+        (err) => console.warn('[history]', err.message),
+      ),
+    );
+
+    this.unsubs.push(
+      this.adapter.subscribeVoiceQueue(
+        uid,
+        (items) => {
+          this.voiceQueueRaw = items;
+          void db.replaceAll('voiceQueue', items);
+        },
+        (err) => console.warn('[voiceQueue]', err.message),
+      ),
+    );
+
+    this.unsubs.push(
+      this.adapter.subscribePodcasts(
+        uid,
+        (shows) => {
+          this.podcastShows = shows;
+          void db.replaceAll('podcasts', shows);
+          const activeIds = new Set(shows.map((s) => s.id));
+          const nextEps: Record<string, PodcastEpisode[]> = {};
+          for (const [id, eps] of Object.entries(this.episodesByShow)) {
+            if (activeIds.has(id)) nextEps[id] = eps;
+          }
+          this.episodesByShow = nextEps;
+        },
+        (podcastId, episodes) => {
+          this.episodesByShow = { ...this.episodesByShow, [podcastId]: episodes };
+          if (episodes.length > 0) void db.putMany('podcastEpisodes', episodes);
+        },
+        (err) => console.warn('[podcasts]', err.message),
+      ),
+    );
+
+    this.unsubs.push(
+      this.adapter.subscribeAudioProgress(
+        uid,
+        (positions) => {
+          audioStore.mergeProgress(positions);
+          void db.setMeta(META_AUDIO_PROGRESS, audioStore.progressMap);
+        },
+        (err) => console.warn('[audioProgress]', err.message),
+      ),
+    );
   }
 
   async refresh(): Promise<void> {
@@ -368,6 +657,309 @@ class AppStore {
     }
   }
 
+  private showUndo(message: string, undo: () => void): void {
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.undoToast = { id: ++this.toastSeq, message, undo };
+    this.toastTimer = setTimeout(() => {
+      this.undoToast = null;
+      this.toastTimer = null;
+    }, 5200);
+  }
+
+  dismissUndo(): void {
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.toastTimer = null;
+    this.undoToast = null;
+  }
+
+  async markRead(story: Story): Promise<void> {
+    if (!this.adapter || !this.user || !story.link) return;
+    const h = hashLink(story.link);
+    const next = new Set(this.readHashes);
+    next.add(h);
+    this.readHashes = next;
+    void db.setMeta(META_READ_HASHES, Array.from(next));
+
+    const uid = this.user.uid;
+    const histItem: HistoryItem = {
+      link: story.link,
+      title: story.title,
+      source: story.source,
+      feedUrl: story.feedUrl,
+      excerpt: story.excerpt,
+      author: story.author,
+      timestamp: story.publishedAt ? new Date(story.publishedAt).toISOString() : null,
+      readAt: Date.now(),
+    };
+
+    try {
+      await Promise.all([
+        this.adapter.markReadHash(uid, h, true),
+        this.adapter.saveHistoryItem(uid, histItem),
+      ]);
+    } catch (err) {
+      console.warn('[markRead]', err);
+    }
+
+    this.showUndo('Marked read', () => {
+      void this.unmarkRead(story.link, h);
+    });
+  }
+
+  private async unmarkRead(link: string, hash: string): Promise<void> {
+    if (!this.adapter || !this.user) return;
+    const next = new Set(this.readHashes);
+    next.delete(hash);
+    this.readHashes = next;
+    void db.setMeta(META_READ_HASHES, Array.from(next));
+    const uid = this.user.uid;
+    try {
+      await Promise.all([
+        this.adapter.markReadHash(uid, hash, false),
+        this.adapter.deleteHistoryItem(uid, link),
+      ]);
+    } catch (err) {
+      console.warn('[unmarkRead]', err);
+    }
+  }
+
+  async toggleReadLater(story: Story): Promise<void> {
+    if (!this.adapter || !this.user || !story.link) return;
+    const uid = this.user.uid;
+    if (this.readLaterLinks.has(story.link)) {
+      const prev = this.readLaterRaw.find((i) => i.link === story.link);
+      this.readLaterRaw = this.readLaterRaw.filter((i) => i.link !== story.link);
+      void db.delete('readLater', story.link);
+      await this.adapter.removeFromBucket(uid, 'readLater', story.link).catch((e) => console.warn(e));
+      if (prev) {
+        this.showUndo('Removed from Read Later', () => {
+          this.readLaterRaw = [prev, ...this.readLaterRaw];
+          void db.put('readLater', prev);
+          void this.adapter?.addToBucket(uid, 'readLater', prev).catch(() => {});
+        });
+      }
+      return;
+    }
+
+    const item: BucketItem = {
+      link: story.link,
+      title: story.title,
+      source: story.source,
+      feedUrl: story.feedUrl,
+      excerpt: story.excerpt,
+      body: story.body,
+      author: story.author,
+      image: story.image,
+      timestamp: story.publishedAt ? new Date(story.publishedAt).toISOString() : null,
+      addedAt: new Date().toISOString(),
+    };
+    this.readLaterRaw = [item, ...this.readLaterRaw];
+    void db.put('readLater', item);
+    await this.adapter.addToBucket(uid, 'readLater', item).catch((e) => console.warn(e));
+  }
+
+  async toggleSaved(story: Story): Promise<void> {
+    if (!this.adapter || !this.user || !story.link) return;
+    const uid = this.user.uid;
+    if (this.savedLinks.has(story.link)) {
+      const prev = this.savedRaw.find((i) => i.link === story.link);
+      this.savedRaw = this.savedRaw.filter((i) => i.link !== story.link);
+      void db.delete('saved', story.link);
+      await this.adapter.removeFromBucket(uid, 'saved', story.link).catch((e) => console.warn(e));
+      if (prev) {
+        this.showUndo('Removed from Saved', () => {
+          this.savedRaw = [prev, ...this.savedRaw];
+          void db.put('saved', prev);
+          void this.adapter?.addToBucket(uid, 'saved', prev).catch(() => {});
+        });
+      }
+      return;
+    }
+
+    const item: BucketItem = {
+      link: story.link,
+      title: story.title,
+      source: story.source,
+      feedUrl: story.feedUrl,
+      excerpt: story.excerpt,
+      body: story.body,
+      author: story.author,
+      image: story.image,
+      timestamp: story.publishedAt ? new Date(story.publishedAt).toISOString() : null,
+      addedAt: new Date().toISOString(),
+    };
+    this.savedRaw = [item, ...this.savedRaw];
+    void db.put('saved', item);
+    await this.adapter.addToBucket(uid, 'saved', item).catch((e) => console.warn(e));
+  }
+
+  async toggleListenLater(story: Story): Promise<void> {
+    if (!this.adapter || !this.user || !story.link) return;
+    const uid = this.user.uid;
+    const existing = this.voiceQueueRaw.find((v) => v.link === story.link);
+    if (existing) {
+      await this.removeVoiceItem(existing);
+      return;
+    }
+
+    const id = await sha256Hex24(story.link);
+    const maxOrder = this.voiceQueueRaw.reduce((m, it) => Math.max(m, Number(it.order) || 0), 0);
+    const hasNative = /^https?:\/\//i.test(story.audioUrl || '');
+    const item: VoiceQueueItem = {
+      id,
+      link: story.link,
+      title: story.title,
+      source: story.source,
+      feedUrl: story.feedUrl,
+      author: story.author,
+      excerpt: story.excerpt,
+      body: story.body,
+      image: story.image,
+      order: maxOrder + 1,
+      status: hasNative ? 'ready' : 'queued',
+      played: false,
+      playedAt: null,
+      duration: 0,
+      durationSec: 0,
+      audioUrl: hasNative ? story.audioUrl : '',
+      audioSource: hasNative ? 'native' : 'tts',
+      errorMsg: '',
+      timestamp: story.publishedAt ? new Date(story.publishedAt).toISOString() : null,
+      addedAt: new Date().toISOString(),
+      updatedAt: Date.now(),
+    };
+
+    this.voiceQueueRaw = [...this.voiceQueueRaw, item];
+    void db.put('voiceQueue', item);
+    await this.adapter.addToVoiceQueue(uid, item).catch((e) => console.warn(e));
+
+    if (!hasNative && this.mode === 'cloud') {
+      this.voiceQueueRaw = this.voiceQueueRaw.map((v) =>
+        v.link === item.link ? { ...v, status: 'generating' } : v,
+      );
+      void this.adapter.triggerVoiceSynthesize(item).then((res) => {
+        if (!res.ok) {
+          this.voiceQueueRaw = this.voiceQueueRaw.map((v) =>
+            v.link === item.link
+              ? { ...v, status: 'error', errorMsg: res.error || 'Voice synthesis failed' }
+              : v,
+          );
+          return;
+        }
+        if (res.patch) {
+          this.voiceQueueRaw = this.voiceQueueRaw.map((v) =>
+            v.link === item.link ? { ...v, ...res.patch } : v,
+          );
+        }
+      });
+    }
+  }
+
+  async markVoicePlayed(item: VoiceQueueItem, played: boolean): Promise<void> {
+    if (!this.adapter || !this.user) return;
+    const uid = this.user.uid;
+    this.voiceQueueRaw = this.voiceQueueRaw.map((v) =>
+      v.link === item.link ? { ...v, played, playedAt: played ? Date.now() : null } : v,
+    );
+    await this.adapter.markVoiceItemPlayed(uid, item, played).catch((e) => console.warn(e));
+    if (played) {
+      this.showUndo('Marked played', () => {
+        void this.markVoicePlayed(item, false);
+      });
+    }
+  }
+
+  async removeVoiceItem(item: VoiceQueueItem): Promise<void> {
+    if (!this.adapter || !this.user) return;
+    const uid = this.user.uid;
+    this.voiceQueueRaw = this.voiceQueueRaw.filter((v) => v.link !== item.link);
+    void db.delete('voiceQueue', item.link);
+    await this.adapter.removeVoiceItem(uid, item).catch((e) => console.warn(e));
+    this.showUndo('Removed from Listen Later', () => {
+      this.voiceQueueRaw = [...this.voiceQueueRaw, item];
+      void db.put('voiceQueue', item);
+      void this.adapter?.addToVoiceQueue(uid, item).catch(() => {});
+    });
+  }
+
+  async markEpisodePlayed(ep: PodcastEpisode, played: boolean): Promise<void> {
+    if (!this.adapter || !this.user) return;
+    const uid = this.user.uid;
+    const list = this.episodesByShow[ep.podcastId] ?? [];
+    this.episodesByShow = {
+      ...this.episodesByShow,
+      [ep.podcastId]: list.map((x) =>
+        x.id === ep.id ? { ...x, played, playedAt: played ? Date.now() : null } : x,
+      ),
+    };
+    await this.adapter
+      .setEpisodePlayed(uid, ep.podcastId, ep.id, played)
+      .catch((e) => console.warn(e));
+    if (played) {
+      this.showUndo('Marked played', () => {
+        void this.markEpisodePlayed(ep, false);
+      });
+    }
+  }
+
+  playVoiceItem(item: VoiceQueueItem): void {
+    const dur = parseDurationSeconds(item.duration, item.durationSec);
+    audioStore.togglePlay({
+      key: `v:${item.id}`,
+      kind: 'voice',
+      title: item.title,
+      subtitle: item.source || 'Listen Later',
+      audioUrl: item.audioUrl,
+      artwork: item.image,
+      duration: dur,
+      link: item.link,
+    });
+  }
+
+  playEpisode(ep: PodcastEpisode): void {
+    const show = this.podcastShows.find((s) => s.id === ep.podcastId);
+    const dur = parseDurationSeconds(ep.duration, ep.durationSec);
+    audioStore.togglePlay({
+      key: `p:${ep.podcastId}:${ep.id}`,
+      kind: 'podcast',
+      title: ep.title,
+      subtitle: ep.showTitle || ep.podcastTitle || show?.title || 'Podcast',
+      audioUrl: ep.audioUrl,
+      artwork: ep.image || show?.artwork || show?.image || '',
+      duration: dur,
+      link: ep.link,
+      podcastId: ep.podcastId,
+      episodeId: ep.id,
+    });
+  }
+
+  private scheduleSaveAudioProgress(positions: Record<string, AudioProgressEntry>): void {
+    void db.setMeta(META_AUDIO_PROGRESS, positions);
+    if (!this.adapter || !this.user) return;
+    if (this.progressSaveTimer) clearTimeout(this.progressSaveTimer);
+    const uid = this.user.uid;
+    this.progressSaveTimer = setTimeout(() => {
+      this.progressSaveTimer = null;
+      void this.adapter?.saveAudioProgress(uid, positions).catch(() => {});
+    }, 4000);
+  }
+
+  private handleTrackEnded(track: AudioTrack): void {
+    if (track.kind === 'voice') {
+      const item = this.voiceQueueRaw.find((v) => v.link === track.link);
+      if (item && !item.played) void this.markVoicePlayed(item, true);
+    } else if (track.kind === 'podcast' && track.podcastId && track.episodeId) {
+      const ep = (this.episodesByShow[track.podcastId] ?? []).find((e) => e.id === track.episodeId);
+      if (ep && !ep.played) void this.markEpisodePlayed(ep, true);
+      // Continuous playback in displayed order across unplayed episodes.
+      const visible = this.podcastEpisodes.filter((e) => !e.played && Boolean(e.audioUrl));
+      const idx = visible.findIndex((e) => e.id === track.episodeId);
+      if (idx >= 0 && idx + 1 < visible.length) {
+        this.playEpisode(visible[idx + 1]);
+      }
+    }
+  }
+
   async signIn(email: string, password: string): Promise<void> {
     if (!this.adapter) return;
     await this.adapter.signIn(email, password);
@@ -385,6 +977,8 @@ class AppStore {
 
   async signOut(): Promise<void> {
     if (!this.adapter) return;
+    audioStore.close();
+    this.settingsOpen = false;
     await this.adapter.signOut();
   }
 
@@ -415,7 +1009,11 @@ class AppStore {
     if (tab === 'today') {
       this.setView('today');
     } else if (tab === 'bookmarks') {
-      if (this.activeView !== 'read-later' && this.activeView !== 'saved' && this.activeView !== 'history') {
+      if (
+        this.activeView !== 'read-later' &&
+        this.activeView !== 'saved' &&
+        this.activeView !== 'history'
+      ) {
         this.activeView = 'read-later';
       }
     } else if (tab === 'audio') {
@@ -435,29 +1033,61 @@ class AppStore {
   toggleSidebar(): void {
     this.sidebarCollapsed = !this.sidebarCollapsed;
     applySidebarCollapsed(this.sidebarCollapsed);
-    writeBootConfig({ theme: this.theme, sidebarCollapsed: this.sidebarCollapsed });
+    this.persistBoot();
+  }
+
+  toggleFollowingSection(): void {
+    this.followingCollapsed = !this.followingCollapsed;
+    this.persistBoot();
   }
 
   cycleTheme(): void {
     const order: ThemeMode[] = ['system', 'dark', 'light'];
-    const next = order[(order.indexOf(this.theme) + 1) % order.length];
-    this.setTheme(next);
+    this.setTheme(order[(order.indexOf(this.theme) + 1) % order.length]);
   }
 
   setTheme(mode: ThemeMode): void {
     this.theme = mode;
     applyTheme(mode);
-    writeBootConfig({ theme: this.theme, sidebarCollapsed: this.sidebarCollapsed });
+    this.persistBoot();
+  }
+
+  setTextScale(scale: TextScale): void {
+    this.textScale = scale;
+    applyTextScale(scale);
+    this.persistBoot();
+  }
+
+  setShowImages(show: boolean): void {
+    this.showImages = show;
+    this.persistBoot();
+  }
+
+  setExcerptLines(lines: ExcerptLines): void {
+    this.excerptLines = lines;
+    this.persistBoot();
+  }
+
+  openSettings(): void {
+    this.settingsOpen = true;
+  }
+
+  closeSettings(): void {
+    this.settingsOpen = false;
   }
 
   private detachListeners(): void {
-    this.feedsUnsub?.();
-    this.feedsUnsub = null;
-    this.readStateUnsub?.();
-    this.readStateUnsub = null;
+    if (this.secondaryTimer) {
+      clearTimeout(this.secondaryTimer);
+      this.secondaryTimer = null;
+    }
+    for (const unsub of this.unsubs) unsub();
+    this.unsubs = [];
   }
 
   destroy(): void {
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    if (this.progressSaveTimer) clearTimeout(this.progressSaveTimer);
     this.detachListeners();
     this.adapter?.destroy();
     this.adapter = null;

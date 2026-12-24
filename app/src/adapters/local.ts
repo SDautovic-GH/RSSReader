@@ -1,5 +1,18 @@
 import { db } from '../storage/db';
-import type { AuthUser, Feed, ReadStateSnapshot, Story, UiPrefsSnapshot } from '../types';
+import type {
+  AudioProgressEntry,
+  AuthUser,
+  BucketItem,
+  BucketName,
+  Feed,
+  HistoryItem,
+  PodcastEpisode,
+  PodcastShow,
+  ReadStateSnapshot,
+  Story,
+  UiPrefsSnapshot,
+  VoiceQueueItem,
+} from '../types';
 import type { DataAdapter, Unsubscribe } from './types';
 
 function createSampleFeeds(): Feed[] {
@@ -58,7 +71,7 @@ function createSampleStories(now: number): Story[] {
     {
       id: 'sample_2',
       link: 'https://www.theverge.com/example/dedicated-subdomain-isolation',
-      title: 'Why running the v2 preview on its own subdomain protects offline caches',
+      title: 'Why running Brief on its own subdomain protects offline caches',
       source: 'The Verge',
       feedUrl: 'https://www.theverge.com/rss/index.xml',
       category: 'Technology',
@@ -109,12 +122,143 @@ function createSampleStories(now: number): Story[] {
   ];
 }
 
+function createSampleCollections(now: number) {
+  const iso = (ms: number) => new Date(ms).toISOString();
+  return {
+    readLater: [
+      {
+        link: 'https://arstechnica.com/example/read-later-deep-dive',
+        title: 'Long-form systems architecture read queued for tonight',
+        source: 'Ars Technica',
+        feedUrl: 'https://feeds.arstechnica.com/arstechnica/index',
+        excerpt:
+          'Durable Read Later items stay visible across devices even after you mark them read or unsubscribe.',
+        body: '',
+        author: 'Local Preview',
+        image: '',
+        timestamp: iso(now - 3 * 3600_000),
+        addedAt: iso(now - 3600_000),
+      },
+    ] as BucketItem[],
+    saved: [
+      {
+        link: 'https://www.theverge.com/example/saved-reference-guide',
+        title: 'Permanent reference guide saved in your personal archive',
+        source: 'The Verge',
+        feedUrl: 'https://www.theverge.com/rss/index.xml',
+        excerpt:
+          'Saved bookmarks sync directly with Firestore and remain safe beyond 7-day story retention.',
+        body: '',
+        author: 'Local Preview',
+        image: '',
+        timestamp: iso(now - 12 * 3600_000),
+        addedAt: iso(now - 2 * 3600_000),
+      },
+    ] as BucketItem[],
+    history: [
+      {
+        link: 'https://feeds.npr.org/example/history-morning-brief',
+        title: 'Morning headlines you already opened on another device',
+        source: 'NPR News',
+        feedUrl: 'https://feeds.npr.org/1001/rss.xml',
+        excerpt: 'Lightweight 90-day reading history stays in sync across Brief and Today.',
+        author: 'Local Preview',
+        timestamp: iso(now - 20 * 3600_000),
+        readAt: now - 4 * 3600_000,
+      },
+    ] as HistoryItem[],
+    voiceQueue: [
+      {
+        id: 'sample_voice_1',
+        link: 'https://feeds.bbci.co.uk/example/listen-later-essay',
+        title: 'Weekend audio briefing queued for the commute',
+        source: 'BBC News',
+        feedUrl: 'https://feeds.bbci.co.uk/news/world/rss.xml',
+        author: 'Local Preview',
+        excerpt:
+          'Synthesized Listen Later stories play right in the persistent mini-player with synced resume progress.',
+        body: '',
+        image: '',
+        order: 1,
+        status: 'ready',
+        played: false,
+        playedAt: null,
+        duration: 420,
+        durationSec: 420,
+        audioUrl: '',
+        audioSource: 'tts',
+        errorMsg: '',
+        timestamp: iso(now - 6 * 3600_000),
+        addedAt: iso(now - 2 * 3600_000),
+        updatedAt: now - 2 * 3600_000,
+      },
+    ] as VoiceQueueItem[],
+    shows: [
+      {
+        id: 'sample_show_1',
+        feedUrl: 'https://feeds.example.com/brief-podcast.xml',
+        title: 'The Morning Briefing Show',
+        author: 'Sample Network',
+        description: 'Daily technology and world news podcast preview.',
+        artwork: '',
+        image: '',
+        playbackRate: 1,
+        updatedAt: now - 3600_000,
+      },
+    ] as PodcastShow[],
+    episodes: [
+      {
+        id: 'sample_ep_1',
+        podcastId: 'sample_show_1',
+        title: 'Episode 42: Designing calmer daily media apps',
+        podcastTitle: 'The Morning Briefing Show',
+        showTitle: 'The Morning Briefing Show',
+        source: 'The Morning Briefing Show',
+        link: 'https://feeds.example.com/brief-podcast/ep-42',
+        audioUrl: '',
+        description: 'Why calm visual rhythm, zero layout shifts, and fast audio controls matter.',
+        excerpt: 'Why calm visual rhythm, zero layout shifts, and fast audio controls matter.',
+        image: '',
+        duration: 1845,
+        durationSec: 1845,
+        played: false,
+        playedAt: null,
+        publishedAt: now - 5 * 3600_000,
+      },
+    ] as PodcastEpisode[],
+  };
+}
+
 /**
  * Fully local IndexedDB adapter for offline development, smoke testing,
  * and the future Windows Desktop Companion build target.
  */
 export class LocalAdapter implements DataAdapter {
   readonly mode = 'local' as const;
+  private seedPromise: Promise<void> | null = null;
+
+  private ensureSeeded(): Promise<void> {
+    this.seedPromise ??= (async () => {
+      const samples = createSampleCollections(Date.now());
+      const [rl, sv, hi, vq, ps, pe] = await Promise.all([
+        db.getAll<BucketItem>('readLater'),
+        db.getAll<BucketItem>('saved'),
+        db.getAll<HistoryItem>('history'),
+        db.getAll<VoiceQueueItem>('voiceQueue'),
+        db.getAll<PodcastShow>('podcasts'),
+        db.getAll<PodcastEpisode>('podcastEpisodes'),
+      ]);
+      await Promise.all([
+        rl.length === 0 ? db.putMany('readLater', samples.readLater) : Promise.resolve(),
+        sv.length === 0 ? db.putMany('saved', samples.saved) : Promise.resolve(),
+        hi.length === 0 ? db.putMany('history', samples.history) : Promise.resolve(),
+        vq.length === 0 ? db.putMany('voiceQueue', samples.voiceQueue) : Promise.resolve(),
+        ps.length === 0 ? db.putMany('podcasts', samples.shows) : Promise.resolve(),
+        pe.length === 0 ? db.putMany('podcastEpisodes', samples.episodes) : Promise.resolve(),
+      ]);
+    })();
+    return this.seedPromise;
+  }
 
   async initAuth(onChange: (user: AuthUser | null) => void): Promise<void> {
     onChange({ uid: 'local-preview', email: 'Local Preview' });
@@ -144,6 +288,8 @@ export class LocalAdapter implements DataAdapter {
     return () => {};
   }
 
+  async markReadHash(): Promise<void> {}
+
   async loadUiPrefs(): Promise<UiPrefsSnapshot | null> {
     return { categoryOrder: ['Technology', 'World'], todayExcluded: [], muteWords: [] };
   }
@@ -158,6 +304,125 @@ export class LocalAdapter implements DataAdapter {
     const samples = createSampleStories(now);
     await db.putMany('stories', samples);
     return { stories: samples, maxFetchedAt: now };
+  }
+
+  subscribeBucket(
+    _uid: string,
+    bucket: BucketName,
+    onUpdate: (items: BucketItem[]) => void,
+  ): Unsubscribe {
+    void this.ensureSeeded()
+      .then(() => db.getAll<BucketItem>(bucket))
+      .then(onUpdate);
+    return () => {};
+  }
+
+  async addToBucket(_uid: string, bucket: BucketName, item: BucketItem): Promise<void> {
+    await db.put(bucket, item);
+  }
+
+  async removeFromBucket(_uid: string, bucket: BucketName, link: string): Promise<void> {
+    await db.delete(bucket, link);
+  }
+
+  subscribeHistory(_uid: string, onUpdate: (items: HistoryItem[]) => void): Unsubscribe {
+    void this.ensureSeeded()
+      .then(() => db.getAll<HistoryItem>('history'))
+      .then(onUpdate);
+    return () => {};
+  }
+
+  async saveHistoryItem(_uid: string, item: HistoryItem): Promise<void> {
+    await db.put('history', item);
+  }
+
+  async deleteHistoryItem(_uid: string, link: string): Promise<void> {
+    await db.delete('history', link);
+  }
+
+  subscribeVoiceQueue(_uid: string, onUpdate: (items: VoiceQueueItem[]) => void): Unsubscribe {
+    void this.ensureSeeded()
+      .then(() => db.getAll<VoiceQueueItem>('voiceQueue'))
+      .then(onUpdate);
+    return () => {};
+  }
+
+  async addToVoiceQueue(_uid: string, item: VoiceQueueItem): Promise<void> {
+    await db.put('voiceQueue', item);
+  }
+
+  async markVoiceItemPlayed(_uid: string, item: VoiceQueueItem, played: boolean): Promise<void> {
+    await db.put('voiceQueue', {
+      ...item,
+      played,
+      playedAt: played ? Date.now() : null,
+      updatedAt: Date.now(),
+    });
+  }
+
+  async removeVoiceItem(_uid: string, item: VoiceQueueItem): Promise<void> {
+    await db.delete('voiceQueue', item.link);
+  }
+
+  async triggerVoiceSynthesize(): Promise<{ ok: boolean; error?: string }> {
+    return { ok: false, error: 'Voice synthesis unavailable in local preview.' };
+  }
+
+  subscribePodcasts(
+    _uid: string,
+    onShows: (shows: PodcastShow[]) => void,
+    onEpisodes: (podcastId: string, episodes: PodcastEpisode[]) => void,
+  ): Unsubscribe {
+    void this.ensureSeeded().then(async () => {
+      const [shows, eps] = await Promise.all([
+        db.getAll<PodcastShow>('podcasts'),
+        db.getAll<PodcastEpisode>('podcastEpisodes'),
+      ]);
+      onShows(shows);
+      const byShow = new Map<string, PodcastEpisode[]>();
+      for (const ep of eps) {
+        const list = byShow.get(ep.podcastId) ?? [];
+        list.push(ep);
+        byShow.set(ep.podcastId, list);
+      }
+      for (const [id, list] of byShow) {
+        onEpisodes(
+          id,
+          list.sort((a, b) => b.publishedAt - a.publishedAt),
+        );
+      }
+    });
+    return () => {};
+  }
+
+  async setEpisodePlayed(
+    _uid: string,
+    _podcastId: string,
+    episodeId: string,
+    played: boolean,
+  ): Promise<void> {
+    const eps = await db.getAll<PodcastEpisode>('podcastEpisodes');
+    const match = eps.find((e) => e.id === episodeId);
+    if (match) {
+      await db.put('podcastEpisodes', { ...match, played, playedAt: played ? Date.now() : null });
+    }
+  }
+
+  subscribeAudioProgress(
+    _uid: string,
+    onUpdate: (positions: Record<string, AudioProgressEntry>) => void,
+  ): Unsubscribe {
+    void db.getMeta<Record<string, AudioProgressEntry>>('audio_progress').then((p) => {
+      onUpdate(p ?? {});
+    });
+    return () => {};
+  }
+
+  async saveAudioProgress(
+    _uid: string,
+    positions: Record<string, AudioProgressEntry>,
+  ): Promise<void> {
+    await db.setMeta('audio_progress', positions);
   }
 
   destroy(): void {}

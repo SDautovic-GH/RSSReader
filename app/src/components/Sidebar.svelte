@@ -19,12 +19,22 @@
     { view: 'podcasts', label: 'Podcasts', shortLabel: 'Podcasts', icon: 'podcast' },
   ];
 
-  const themeIcon = $derived<IconName>(
-    appStore.theme === 'dark' ? 'moon' : appStore.theme === 'light' ? 'sun' : 'contrast',
-  );
-  const themeLabel = $derived(
-    appStore.theme === 'dark' ? 'Dark' : appStore.theme === 'light' ? 'Light' : 'Auto',
-  );
+  function countFor(view: ActiveView): number {
+    switch (view) {
+      case 'today':
+        return appStore.unreadCount;
+      case 'read-later':
+        return appStore.readLaterRaw.length;
+      case 'saved':
+        return appStore.savedRaw.length;
+      case 'listen-later':
+        return appStore.unplayedVoiceCount;
+      case 'podcasts':
+        return appStore.unplayedPodcastCount;
+      default:
+        return 0;
+    }
+  }
 </script>
 
 <aside
@@ -41,7 +51,7 @@
       aria-label={appStore.sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
     >
       <span class="brand-mark" aria-hidden="true">
-        <span class="brand-dot"></span>
+        <img src="/favicon.svg" alt="" class="brand-logo" width="22" height="22" />
         <span class="brand-panel-icon"><Icon name="panel-left" size={18} /></span>
       </span>
       {#if !appStore.sidebarCollapsed}
@@ -80,14 +90,16 @@
                 filled={appStore.activeView === item.view}
               />
               {#if appStore.sidebarCollapsed && item.view === 'today' && appStore.unreadCount > 0}
-                <span class="rail-badge">{appStore.unreadCount > 99 ? '99+' : appStore.unreadCount}</span>
+                <span class="rail-badge">
+                  {appStore.unreadCount > 99 ? '99+' : appStore.unreadCount}
+                </span>
               {/if}
             </span>
             <span class="smart-label">
               {appStore.sidebarCollapsed ? item.shortLabel : item.label}
             </span>
-            {#if !appStore.sidebarCollapsed && item.view === 'today' && appStore.unreadCount > 0}
-              <span class="row-count">{appStore.unreadCount}</span>
+            {#if !appStore.sidebarCollapsed && countFor(item.view) > 0}
+              <span class="row-count">{countFor(item.view)}</span>
             {/if}
           </button>
         </li>
@@ -95,82 +107,95 @@
     </ul>
 
     {#if !appStore.sidebarCollapsed}
-      <div class="section-heading">Following</div>
-      {#if appStore.folders.length === 0}
-        <p class="empty-hint">
-          {appStore.syncStatus === 'syncing' ? 'Loading feeds…' : 'No feeds yet'}
-        </p>
-      {:else}
-        <ul class="folder-list">
-          {#each appStore.folders as folder (folder.name)}
-            <li>
-              <div
-                class={[
-                  'folder-row',
-                  appStore.activeView === 'folder' && appStore.activeFolder === folder.name && 'active',
-                ]}
-              >
-                <button
-                  type="button"
-                  class="chevron-btn"
-                  onclick={() => appStore.toggleFolder(folder.name)}
-                  aria-label={appStore.expandedFolders.has(folder.name)
-                    ? `Collapse ${folder.name}`
-                    : `Expand ${folder.name}`}
-                  aria-expanded={appStore.expandedFolders.has(folder.name)}
+      <button
+        type="button"
+        class="section-toggle"
+        aria-expanded={!appStore.followingCollapsed}
+        onclick={() => appStore.toggleFollowingSection()}
+      >
+        <Icon name={appStore.followingCollapsed ? 'chevron-right' : 'chevron-down'} size={14} />
+        <span class="section-heading-text">Following</span>
+        {#if appStore.folders.length > 0}
+          <span class="row-count">{appStore.folders.length}</span>
+        {/if}
+      </button>
+      {#if !appStore.followingCollapsed}
+        {#if appStore.folders.length === 0}
+          <p class="empty-hint">
+            {appStore.syncStatus === 'syncing' ? 'Loading feeds…' : 'No feeds yet'}
+          </p>
+        {:else}
+          <ul class="folder-list">
+            {#each appStore.folders as folder (folder.name)}
+              <li>
+                <div
+                  class={[
+                    'folder-row',
+                    appStore.activeView === 'folder' && appStore.activeFolder === folder.name && 'active',
+                  ]}
                 >
-                  <Icon
-                    name={appStore.expandedFolders.has(folder.name) ? 'chevron-down' : 'chevron-right'}
-                    size={15}
-                  />
-                </button>
-                <button
-                  type="button"
-                  class="folder-btn"
-                  onclick={() => appStore.setView('folder', folder.name)}
-                >
-                  <span class="truncate">{folder.name}</span>
-                  {#if folder.unreadCount > 0}
-                    <span class="row-count">{folder.unreadCount}</span>
-                  {/if}
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    class="chevron-btn"
+                    onclick={() => appStore.toggleFolder(folder.name)}
+                    aria-label={appStore.expandedFolders.has(folder.name)
+                      ? `Collapse ${folder.name}`
+                      : `Expand ${folder.name}`}
+                    aria-expanded={appStore.expandedFolders.has(folder.name)}
+                  >
+                    <Icon
+                      name={appStore.expandedFolders.has(folder.name) ? 'chevron-down' : 'chevron-right'}
+                      size={15}
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    class="folder-btn"
+                    onclick={() => appStore.setView('folder', folder.name)}
+                  >
+                    <span class="truncate">{folder.name}</span>
+                    {#if folder.unreadCount > 0}
+                      <span class="row-count">{folder.unreadCount}</span>
+                    {/if}
+                  </button>
+                </div>
 
-              {#if appStore.expandedFolders.has(folder.name)}
-                <ul class="feed-list">
-                  {#each folder.feeds as feed (feed.url)}
-                    <li>
-                      <button
-                        type="button"
-                        class={[
-                          'feed-btn',
-                          appStore.activeView === 'feed' && appStore.activeFeedUrl === feed.url && 'active',
-                        ]}
-                        onclick={() => appStore.setView('feed', feed.url)}
-                      >
-                        {#if feed.favicon}
-                          <img
-                            src={feed.favicon}
-                            alt=""
-                            class="feed-favicon"
-                            loading="lazy"
-                            referrerpolicy="no-referrer"
-                          />
-                        {:else}
-                          <span class="feed-fallback-icon"><Icon name="rss" size={14} /></span>
-                        {/if}
-                        <span class="truncate">{feed.name}</span>
-                        {#if (folder.feedUnreadCounts[feed.url] ?? 0) > 0}
-                          <span class="row-count">{folder.feedUnreadCounts[feed.url]}</span>
-                        {/if}
-                      </button>
-                    </li>
-                  {/each}
-                </ul>
-              {/if}
-            </li>
-          {/each}
-        </ul>
+                {#if appStore.expandedFolders.has(folder.name)}
+                  <ul class="feed-list">
+                    {#each folder.feeds as feed (feed.url)}
+                      <li>
+                        <button
+                          type="button"
+                          class={[
+                            'feed-btn',
+                            appStore.activeView === 'feed' && appStore.activeFeedUrl === feed.url && 'active',
+                          ]}
+                          onclick={() => appStore.setView('feed', feed.url)}
+                        >
+                          {#if feed.favicon}
+                            <img
+                              src={feed.favicon}
+                              alt=""
+                              class="feed-favicon"
+                              loading="lazy"
+                              referrerpolicy="no-referrer"
+                            />
+                          {:else}
+                            <span class="feed-fallback-icon"><Icon name="rss" size={14} /></span>
+                          {/if}
+                          <span class="truncate">{feed.name}</span>
+                          {#if (folder.feedUnreadCounts[feed.url] ?? 0) > 0}
+                            <span class="row-count">{folder.feedUnreadCounts[feed.url]}</span>
+                          {/if}
+                        </button>
+                      </li>
+                    {/each}
+                  </ul>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+        {/if}
       {/if}
     {/if}
   </nav>
@@ -193,26 +218,13 @@
     <button
       type="button"
       class="dock-btn"
-      onclick={() => appStore.cycleTheme()}
-      title={`Theme: ${themeLabel} (click to switch)`}
-      aria-label={`Theme: ${themeLabel}`}
+      onclick={() => appStore.openSettings()}
+      title="Settings"
+      aria-label="Settings"
     >
-      <Icon name={themeIcon} size={18} />
-      <span class="dock-label">{themeLabel}</span>
+      <Icon name="settings" size={18} />
+      <span class="dock-label">Settings</span>
     </button>
-
-    {#if appStore.user && appStore.mode === 'cloud'}
-      <button
-        type="button"
-        class="dock-btn"
-        onclick={() => appStore.signOut()}
-        title={`Sign out (${appStore.user.email})`}
-        aria-label="Sign out"
-      >
-        <Icon name="log-out" size={18} />
-        <span class="dock-label">{appStore.sidebarCollapsed ? 'Out' : 'Sign Out'}</span>
-      </button>
-    {/if}
   </div>
 </aside>
 
@@ -279,11 +291,10 @@
     height: 22px;
   }
 
-  .brand-dot {
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    background-color: var(--accent);
+  .brand-logo {
+    width: 22px;
+    height: 22px;
+    display: block;
   }
 
   .brand-panel-icon {
@@ -296,7 +307,7 @@
     color: var(--text-2);
   }
 
-  .sidebar.collapsed .brand-btn:hover .brand-dot {
+  .sidebar.collapsed .brand-btn:hover .brand-logo {
     opacity: 0;
   }
 
@@ -429,13 +440,29 @@
     color: var(--accent);
   }
 
-  .section-heading {
-    margin: 22px 12px 8px;
+  .section-toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-height: 32px;
+    margin-block: 18px 6px;
+    padding: 4px 10px 4px 8px;
+    border-radius: var(--radius-sm);
+    color: var(--text-3);
+    text-align: start;
+  }
+
+  .section-toggle:hover {
+    background-color: var(--bg-subtle);
+    color: var(--text-1);
+  }
+
+  .section-heading-text {
     font-size: 11.5px;
     font-weight: 600;
     letter-spacing: 0.05em;
     text-transform: uppercase;
-    color: var(--text-3);
   }
 
   .empty-hint {

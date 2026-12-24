@@ -1,12 +1,36 @@
-import type { BootConfig, ThemeMode } from '../types';
+import type { BootConfig, ExcerptLines, TextScale, ThemeMode } from '../types';
 
 const BOOT_KEY = 'today_v2_boot';
 const DESKTOP_MQ = '(min-width: 901px), (hover: hover) and (pointer: fine)';
 
+const TEXT_SCALE_VALUES: Record<TextScale, number> = {
+  compact: 0.92,
+  default: 1,
+  comfortable: 1.08,
+  large: 1.16,
+};
+
+function normalizeTextScale(val: unknown): TextScale {
+  return val === 'compact' || val === 'comfortable' || val === 'large' ? val : 'default';
+}
+
+function normalizeExcerptLines(val: unknown): ExcerptLines {
+  return val === 0 || val === 4 ? val : 2;
+}
+
 export function readBootConfig(): BootConfig {
   try {
     const raw = localStorage.getItem(BOOT_KEY);
-    if (!raw) return { theme: 'system', sidebarCollapsed: false };
+    if (!raw) {
+      return {
+        theme: 'system',
+        sidebarCollapsed: false,
+        followingCollapsed: true,
+        textScale: 'default',
+        showImages: true,
+        excerptLines: 2,
+      };
+    }
     const parsed = JSON.parse(raw) as Partial<BootConfig>;
     const theme: ThemeMode =
       parsed.theme === 'dark' || parsed.theme === 'light' || parsed.theme === 'system'
@@ -15,9 +39,20 @@ export function readBootConfig(): BootConfig {
     return {
       theme,
       sidebarCollapsed: Boolean(parsed.sidebarCollapsed),
+      followingCollapsed: parsed.followingCollapsed !== false,
+      textScale: normalizeTextScale(parsed.textScale),
+      showImages: parsed.showImages !== false,
+      excerptLines: normalizeExcerptLines(parsed.excerptLines),
     };
   } catch {
-    return { theme: 'system', sidebarCollapsed: false };
+    return {
+      theme: 'system',
+      sidebarCollapsed: false,
+      followingCollapsed: true,
+      textScale: 'default',
+      showImages: true,
+      excerptLines: 2,
+    };
   }
 }
 
@@ -31,6 +66,11 @@ export function writeBootConfig(config: BootConfig): void {
 
 export function isDesktopDevice(): boolean {
   return window.matchMedia(DESKTOP_MQ).matches;
+}
+
+export function applyTextScale(scale: TextScale): void {
+  const num = TEXT_SCALE_VALUES[scale] ?? 1;
+  document.documentElement.style.setProperty('--app-scale', String(num));
 }
 
 export function applyTheme(theme: ThemeMode): void {
@@ -48,7 +88,9 @@ export function applyTheme(theme: ThemeMode): void {
 
   const metas = document.querySelectorAll('meta[name="theme-color"]');
   if (theme === 'system' && metas.length >= 2) {
-    document.querySelector('meta[name="theme-color"][media*="dark"]')?.setAttribute('content', isDesktopDevice() ? '#0a0a0a' : '#000000');
+    document
+      .querySelector('meta[name="theme-color"][media*="dark"]')
+      ?.setAttribute('content', isDesktopDevice() ? '#0a0a0a' : '#000000');
     document.querySelector('meta[name="theme-color"][media*="light"]')?.setAttribute('content', '#ffffff');
     return;
   }
@@ -57,4 +99,10 @@ export function applyTheme(theme: ThemeMode): void {
 
 export function applySidebarCollapsed(collapsed: boolean): void {
   document.body.classList.toggle('sidebar-collapsed', isDesktopDevice() && collapsed);
+}
+
+export function applyBootPrefs(config: BootConfig): void {
+  applyTheme(config.theme);
+  applyTextScale(config.textScale);
+  applySidebarCollapsed(config.sidebarCollapsed);
 }

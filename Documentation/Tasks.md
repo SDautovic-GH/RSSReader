@@ -16,9 +16,9 @@
 
 - [ ] **Brief clean rebuild (`brief.dautovic.com`, `app/`):**
   - [x] **Phase 0:** Scaffold self-contained Svelte 5 + TypeScript + Vite app in `app/` as **Brief** (`brief.dautovic.com`; pure 2-pane + single-column layout, layered CSS tokens with 0 `!important`, dual `FirebaseAdapter`/`LocalAdapter`, read-only Firestore sync, `TodayV2DB`, root SW/manifest, native `<dialog>` sign-in). *(Completed: 2026-12-24)*
-  - [ ] **Phase 1:** Media Cards + focused Reader (`tidyArticle` / `tidyEmail` reflow, lightbox, `safeSetHTML`), Read/Unread tombstone sync + Undo bar, keyboard triage (`j`/`k`/`Enter`/`r`/`s`/`l`/`o`/`[`/`Esc`), mobile swipe gestures.
-  - [ ] **Phase 2:** Durable `Read Later`, `Saved`, 90-day `History`, Search, Bluesky rich rendering, Feed Manager/OPML, consolidated Settings.
-  - [ ] **Phase 3:** Audio Hub (`Listen Later` Neural TTS + private `voiceFeed`, `Podcasts`, shared persistent mini-player with Lock Screen `MediaSession`).
+  - [ ] **Phase 1:** Focused in-app Reader (`tidyArticle` / `tidyEmail` reflow, lightbox, `safeSetHTML`), keyboard triage (`j`/`k`/`Enter`/`r`/`s`/`l`/`o`/`[`/`Esc`), and mobile swipe gestures. *(Live Firestore sync + write parity for `Read Later`, `Saved`, 90-day `History`, `Listen Later`, `Podcasts`, persistent Audio Mini-Player, Mark Read/Undo, consolidated Settings `<dialog>`, collapsible `Following`, and app logo shipped 2026-12-24.)*
+  - [ ] **Phase 2:** Search, Bluesky rich rendering, Feed Manager / OPML, and Podcast add/manage controls.
+  - [ ] **Phase 3:** Audio Hub polish (queue reorder, paste-article TTS, private `voiceFeed` RSS link in Settings, per-show speed & intro-skip).
   - [ ] **Phase 4:** Add `discoverFeed` Cloud Function, retire `allorigins`/`still-shadow`/`translate_tts`, verify Windows Companion local target, soak test, and cut over.
 - [ ] **Firebase Blaze billing sanity check:** Confirm spend at https://console.firebase.google.com/project/rss-reader-fyi/usage/details stays at ~\$0.00/mo under 15-minute `pollFeeds` + `304` `ETag`/`If-Modified-Since` caching.
 - [ ] **Optional Firestore backups / PITR:** Decide whether to enable scheduled Firestore backups or Point-in-Time Recovery (~\$0.05–\$0.15/mo for `feeds`, `saved`, and `readLater`).

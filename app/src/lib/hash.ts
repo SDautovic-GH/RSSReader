@@ -14,3 +14,24 @@ export function hashLink(str: string): string {
   }
   return (h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0');
 }
+
+/**
+ * Firestore document ID for saved and readLater buckets (matches Build 804).
+ */
+export function linkToDocId(link: string): string {
+  return String(link || '')
+    .replace(/[^a-zA-Z0-9]/g, '_')
+    .substring(0, 200);
+}
+
+/**
+ * SHA-256 24-hex-char document ID for voiceQueue items (matches Build 804).
+ */
+export async function sha256Hex24(input: string): Promise<string> {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(input || '')));
+  return Array.from(new Uint8Array(buf))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
+    .slice(0, 24);
+}
+

@@ -14,9 +14,16 @@ export type SyncStatus = 'idle' | 'hydrating' | 'syncing' | 'synced' | 'offline'
 
 export type AppMode = 'cloud' | 'local';
 
+export type TextScale = 'compact' | 'default' | 'comfortable' | 'large';
+export type ExcerptLines = 0 | 2 | 4;
+
 export interface BootConfig {
   theme: ThemeMode;
   sidebarCollapsed: boolean;
+  followingCollapsed: boolean;
+  textScale: TextScale;
+  showImages: boolean;
+  excerptLines: ExcerptLines;
 }
 
 export interface AuthUser {
@@ -71,3 +78,110 @@ export interface FolderGroup {
   unreadCount: number;
   feedUnreadCounts: Record<string, number>;
 }
+
+export type BucketName = 'saved' | 'readLater';
+
+export interface BucketItem {
+  link: string;
+  title: string;
+  source: string;
+  feedUrl: string;
+  excerpt: string;
+  body: string;
+  author: string;
+  image: string;
+  timestamp: string | number | null;
+  addedAt: string;
+}
+
+export interface HistoryItem {
+  link: string;
+  title: string;
+  source: string;
+  feedUrl: string;
+  excerpt: string;
+  author: string;
+  timestamp: string | number | null;
+  readAt: number;
+}
+
+export interface VoiceQueueItem {
+  id: string;
+  link: string;
+  title: string;
+  source: string;
+  feedUrl: string;
+  author: string;
+  excerpt: string;
+  body: string;
+  image: string;
+  order: number;
+  status: string;
+  played: boolean;
+  playedAt: number | null;
+  duration: number;
+  durationSec: number;
+  audioUrl: string;
+  audioSource: 'tts' | 'native';
+  errorMsg: string;
+  timestamp: string | number | null;
+  addedAt: string;
+  updatedAt: number;
+}
+
+export interface PodcastShow {
+  id: string;
+  feedUrl: string;
+  title: string;
+  author: string;
+  description: string;
+  artwork: string;
+  image: string;
+  playbackRate: number;
+  updatedAt: number;
+}
+
+export interface PodcastEpisode {
+  id: string;
+  podcastId: string;
+  title: string;
+  podcastTitle: string;
+  showTitle: string;
+  source: string;
+  link: string;
+  audioUrl: string;
+  description: string;
+  excerpt: string;
+  image: string;
+  duration: number | string | null;
+  durationSec: number;
+  played: boolean;
+  playedAt: number | null;
+  publishedAt: number;
+}
+
+export interface AudioProgressEntry {
+  pos: number;
+  dur: number;
+  at: number;
+}
+
+export interface AudioTrack {
+  key: string;
+  kind: 'voice' | 'podcast';
+  title: string;
+  subtitle: string;
+  audioUrl: string;
+  artwork: string;
+  duration: number;
+  link: string;
+  podcastId?: string;
+  episodeId?: string;
+}
+
+export interface UndoToastState {
+  id: number;
+  message: string;
+  undo: () => void;
+}
+

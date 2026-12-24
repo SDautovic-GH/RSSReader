@@ -1,31 +1,37 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import { formatRelativeTime, getHostname, isSafeHttpUrl } from '../lib/sanitize';
+  import { appStore } from '../state/app.svelte';
   import type { Story } from '../types';
 
   interface Props {
     story: Story;
     favicon?: string;
     lead?: boolean;
+    durable?: boolean;
   }
 
-  let { story, favicon, lead = false }: Props = $props();
+  let { story, favicon, lead = false, durable = false }: Props = $props();
 
   const href = $derived(isSafeHttpUrl(story.link) ? story.link : '#');
   const timeLabel = $derived(formatRelativeTime(story.publishedAt));
   const fallbackHost = $derived(getHostname(story.link || story.feedUrl));
-  const showImage = $derived(isSafeHttpUrl(story.image));
+  const showImage = $derived(appStore.showImages && isSafeHttpUrl(story.image));
+  const inLater = $derived(appStore.isReadLater(story.link));
+  const isSaved = $derived(appStore.isSaved(story.link));
+  const inVoice = $derived(appStore.isInVoiceQueue(story.link));
   let imageFailed = $state(false);
+
+  function stopAndRun(event: MouseEvent, fn: () => void): void {
+    event.preventDefault();
+    event.stopPropagation();
+    fn();
+  }
 </script>
 
 <article class="media-card">
-  <a
-    {href}
-    target="_blank"
-    rel="noopener noreferrer"
-    class="card-link"
-  >
-    <div class="source-row">
+  <div class="source-row">
+    <div class="source-meta">
       {#if favicon}
         <img
           src={favicon}
@@ -41,13 +47,58 @@
       {#if timeLabel}
         <span class="source-time">{timeLabel}</span>
       {/if}
-      <span class="open-hint" aria-hidden="true"><Icon name="external" size={14} /></span>
     </div>
 
+    <div class="triage-actions">
+      {#if !durable}
+        <button
+          type="button"
+          class="act-btn"
+          aria-label="Mark read"
+          title="Mark read"
+          onclick={(e) => stopAndRun(e, () => void appStore.markRead(story))}
+        >
+          <Icon name="check" size={16} />
+        </button>
+      {/if}
+      <button
+        type="button"
+        class={['act-btn', inLater && 'active']}
+        aria-label={inLater ? 'Remove from Read Later' : 'Add to Read Later'}
+        aria-pressed={inLater}
+        title={inLater ? 'Remove from Read Later' : 'Read Later'}
+        onclick={(e) => stopAndRun(e, () => void appStore.toggleReadLater(story))}
+      >
+        <Icon name="bookmark" size={15} filled={inLater} />
+      </button>
+      <button
+        type="button"
+        class={['act-btn', inVoice && 'active']}
+        aria-label={inVoice ? 'Remove from Listen Later' : 'Add to Listen Later'}
+        aria-pressed={inVoice}
+        title={inVoice ? 'Remove from Listen Later' : 'Listen Later'}
+        onclick={(e) => stopAndRun(e, () => void appStore.toggleListenLater(story))}
+      >
+        <Icon name="headphones" size={15} filled={inVoice} />
+      </button>
+      <button
+        type="button"
+        class={['act-btn', isSaved && 'active']}
+        aria-label={isSaved ? 'Unsave' : 'Save'}
+        aria-pressed={isSaved}
+        title={isSaved ? 'Unsave' : 'Save'}
+        onclick={(e) => stopAndRun(e, () => void appStore.toggleSaved(story))}
+      >
+        <Icon name="star" size={15} filled={isSaved} />
+      </button>
+    </div>
+  </div>
+
+  <a {href} target="_blank" rel="noopener noreferrer" class="card-body-link">
     <h2 class="card-title">{story.title}</h2>
 
-    {#if story.excerpt}
-      <p class="card-excerpt">{story.excerpt}</p>
+    {#if story.excerpt && appStore.excerptLines > 0}
+      <p class={['card-excerpt', appStore.excerptLines === 4 && 'clamp-4']}>{story.excerpt}</p>
     {/if}
 
     {#if showImage && !imageFailed}
@@ -68,29 +119,26 @@
 
 <style>
   .media-card {
-    border-block-end: 1px solid var(--hairline);
-  }
-
-  .card-link {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 18px 14px;
+    gap: 6px;
+    padding: 16px 14px;
     border-radius: var(--radius-md);
+    border-block-end: 1px solid var(--hairline);
     transition: background-color 120ms ease;
   }
 
-  .card-link:hover {
+  .media-card:hover {
     background-color: var(--bg-subtle);
   }
 
   @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
-    .card-link {
-      padding: 16px 0;
+    .media-card {
+      padding: 15px 0;
       border-radius: 0;
     }
 
-    .card-link:hover {
+    .media-card:hover {
       background-color: transparent;
     }
   }
@@ -98,8 +146,16 @@
   .source-row {
     display: flex;
     align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .source-meta {
+    display: flex;
+    align-items: center;
     gap: 7px;
-    font-size: 13px;
+    font-size: calc(13px * var(--app-scale));
     color: var(--text-3);
     min-width: 0;
   }
@@ -133,15 +189,41 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .open-hint {
-    margin-inline-start: auto;
+  .triage-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+
+  .act-btn {
     display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: var(--radius-pill);
     color: var(--text-3);
-    opacity: 0.65;
+  }
+
+  .act-btn:hover {
+    background-color: var(--bg-elevated);
+    color: var(--text-1);
+  }
+
+  .act-btn.active {
+    color: var(--accent);
+  }
+
+  .card-body-link {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
   }
 
   .card-title {
-    font-size: 18px;
+    font-size: calc(18px * var(--app-scale));
     line-height: 1.32;
     font-weight: 650;
     letter-spacing: -0.012em;
@@ -150,7 +232,7 @@
   }
 
   .card-excerpt {
-    font-size: 15px;
+    font-size: calc(15px * var(--app-scale));
     line-height: 1.48;
     color: var(--text-2);
     display: -webkit-box;
@@ -158,6 +240,11 @@
     line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
+  }
+
+  .card-excerpt.clamp-4 {
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
   }
 
   .card-media {

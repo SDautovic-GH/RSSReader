@@ -89,7 +89,7 @@
 >
   <form class="signin-form" onsubmit={handleSubmit}>
     <div class="heading-row">
-      <span class="brand-dot" aria-hidden="true"></span>
+      <img src="/favicon.svg" alt="" class="brand-logo" width="24" height="24" />
       <h1 id="signin-title" class="title">Brief</h1>
     </div>
     <p class="subtitle">
@@ -202,11 +202,11 @@
     gap: 10px;
   }
 
-  .brand-dot {
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    background-color: var(--accent);
+  .brand-logo {
+    width: 24px;
+    height: 24px;
+    display: block;
+    flex-shrink: 0;
   }
 
   .title {

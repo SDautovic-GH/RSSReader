@@ -102,6 +102,34 @@ class TodayDatabase {
     }
   }
 
+  async put<T>(store: StoreName, item: T): Promise<void> {
+    try {
+      const db = await this.open();
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(store, 'readwrite');
+        tx.objectStore(store).put(item);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    } catch {
+      // Non-fatal cache write failure.
+    }
+  }
+
+  async delete(store: StoreName, key: IDBValidKey): Promise<void> {
+    try {
+      const db = await this.open();
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(store, 'readwrite');
+        tx.objectStore(store).delete(key);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    } catch {
+      // Non-fatal cache delete failure.
+    }
+  }
+
   async putMany<T>(store: StoreName, items: T[]): Promise<void> {
     if (items.length === 0) return;
     try {
