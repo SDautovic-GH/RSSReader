@@ -318,7 +318,9 @@ class AppStore {
         this.categoryOrder = prefs.categoryOrder;
         this.todayExcluded = new Set(prefs.todayExcluded);
       })
-      .catch(() => {});
+      .catch((err) => {
+        console.warn('[uiPrefs]', err instanceof Error ? err.message : err);
+      });
 
     void this.refresh();
   }
@@ -328,13 +330,19 @@ class AppStore {
     this.syncStatus = 'syncing';
     this.errorMessage = '';
     try {
+      const uid = this.user.uid;
       const storedTs = await db.getMeta<number>(META_CLOUD_TS);
       const fallbackTs = Date.now() - THREE_DAYS_MS;
       const sinceMs = storedTs && storedTs >= fallbackTs ? storedTs : fallbackTs;
-      const { stories: incoming, maxFetchedAt } = await this.adapter.pullCloudStories(
-        this.user.uid,
-        sinceMs,
-      );
+      const [remoteFeeds, { stories: incoming, maxFetchedAt }] = await Promise.all([
+        this.adapter.fetchFeeds(uid),
+        this.adapter.pullCloudStories(uid, sinceMs),
+      ]);
+
+      if (remoteFeeds.length > 0) {
+        this.feeds = remoteFeeds;
+        await db.replaceAll('feeds', remoteFeeds);
+      }
 
       if (incoming.length > 0) {
         for (const s of incoming) {
@@ -453,6 +461,7 @@ class AppStore {
     this.detachListeners();
     this.adapter?.destroy();
     this.adapter = null;
+    this.initialized = false;
   }
 }
 

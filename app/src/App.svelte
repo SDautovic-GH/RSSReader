@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import Icon from './components/Icon.svelte';
   import MobileTabBar from './components/MobileTabBar.svelte';
   import Sidebar from './components/Sidebar.svelte';
@@ -30,14 +31,15 @@
   });
 
   const statusText = $derived.by(() => {
-    const base = `Brief Preview · ${appStore.feeds.length} feeds · ${appStore.stories.length} stories · ${appStore.unreadCount} unread`;
+    const account = appStore.user?.email ? ` · ${appStore.user.email}` : '';
+    const base = `Brief Preview${account} · ${appStore.feeds.length} feeds · ${appStore.stories.length} stories · ${appStore.unreadCount} unread`;
     if (appStore.mode === 'local') return `${base} · Local`;
     if (appStore.syncStatus === 'syncing') return `${base} · Syncing…`;
     if (appStore.syncStatus === 'error') return `${base} · Error`;
     return base;
   });
 
-  $effect(() => {
+  onMount(() => {
     void appStore.init();
 
     const mq = window.matchMedia('(prefers-color-scheme: dark)');

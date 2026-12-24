@@ -125,15 +125,17 @@ export class LocalAdapter implements DataAdapter {
   async resetPassword(): Promise<void> {}
   async signOut(): Promise<void> {}
 
+  async fetchFeeds(): Promise<Feed[]> {
+    let feeds = await db.getAll<Feed>('feeds');
+    if (feeds.length === 0) {
+      feeds = createSampleFeeds();
+      await db.putMany('feeds', feeds);
+    }
+    return feeds;
+  }
+
   subscribeFeeds(_uid: string, onUpdate: (feeds: Feed[]) => void): Unsubscribe {
-    void (async () => {
-      let feeds = await db.getAll<Feed>('feeds');
-      if (feeds.length === 0) {
-        feeds = createSampleFeeds();
-        await db.putMany('feeds', feeds);
-      }
-      onUpdate(feeds);
-    })();
+    void this.fetchFeeds().then(onUpdate);
     return () => {};
   }
 

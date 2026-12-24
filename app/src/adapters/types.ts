@@ -9,6 +9,7 @@ export interface DataAdapter {
   register(email: string, password: string): Promise<void>;
   resetPassword(email: string): Promise<void>;
   signOut(): Promise<void>;
+  fetchFeeds(uid: string): Promise<Feed[]>;
   subscribeFeeds(uid: string, onUpdate: (feeds: Feed[]) => void, onError?: (err: Error) => void): Unsubscribe;
   subscribeReadState(
     uid: string,

@@ -108,6 +108,45 @@ export class FirebaseAdapter implements DataAdapter {
     await firebaseSignOut(this.auth);
   }
 
+  private mapFeedDoc(docId: string, data: Record<string, unknown>): Feed | null {
+    const url = typeof data.url === 'string' ? data.url : '';
+    if (!url) return null;
+    const name =
+      typeof data.name === 'string' && data.name.trim()
+        ? data.name.trim()
+        : typeof data.title === 'string' && data.title.trim()
+          ? data.title.trim()
+          : url;
+    const category =
+      typeof data.category === 'string' && data.category.trim()
+        ? data.category.trim()
+        : typeof data.folder === 'string' && data.folder.trim()
+          ? data.folder.trim()
+          : 'General';
+    return {
+      id: typeof data.id === 'string' ? data.id : docId,
+      docId,
+      url,
+      name,
+      title: typeof data.title === 'string' ? data.title : name,
+      category,
+      folder: typeof data.folder === 'string' ? data.folder : category,
+      favicon: typeof data.favicon === 'string' ? data.favicon : undefined,
+      preExtract: data.preExtract !== false,
+    };
+  }
+
+  async fetchFeeds(uid: string): Promise<Feed[]> {
+    const feedsRef = collection(this.firestore, 'artifacts', APP_ID, 'users', uid, 'feeds');
+    const snap = await getDocs(feedsRef);
+    const list: Feed[] = [];
+    snap.forEach((docSnap) => {
+      const feed = this.mapFeedDoc(docSnap.id, docSnap.data() as Record<string, unknown>);
+      if (feed) list.push(feed);
+    });
+    return list;
+  }
+
   subscribeFeeds(
     uid: string,
     onUpdate: (feeds: Feed[]) => void,
@@ -119,32 +158,8 @@ export class FirebaseAdapter implements DataAdapter {
       (snap) => {
         const list: Feed[] = [];
         snap.forEach((docSnap) => {
-          const data = docSnap.data() as Record<string, unknown>;
-          const url = typeof data.url === 'string' ? data.url : '';
-          if (!url) return;
-          const name =
-            typeof data.name === 'string' && data.name.trim()
-              ? data.name.trim()
-              : typeof data.title === 'string' && data.title.trim()
-                ? data.title.trim()
-                : url;
-          const category =
-            typeof data.category === 'string' && data.category.trim()
-              ? data.category.trim()
-              : typeof data.folder === 'string' && data.folder.trim()
-                ? data.folder.trim()
-                : 'General';
-          list.push({
-            id: typeof data.id === 'string' ? data.id : docSnap.id,
-            docId: docSnap.id,
-            url,
-            name,
-            title: typeof data.title === 'string' ? data.title : name,
-            category,
-            folder: typeof data.folder === 'string' ? data.folder : category,
-            favicon: typeof data.favicon === 'string' ? data.favicon : undefined,
-            preExtract: data.preExtract !== false,
-          });
+          const feed = this.mapFeedDoc(docSnap.id, docSnap.data() as Record<string, unknown>);
+          if (feed) list.push(feed);
         });
         onUpdate(list);
       },
