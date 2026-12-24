@@ -748,6 +748,13 @@
     color: var(--accent);
   }
 
+  @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
+    .icon-act:not(.is-accent):not(.play-circle) {
+      color: var(--text-2);
+      opacity: 0.85;
+    }
+  }
+
   .play-circle {
     background-color: var(--accent-soft);
     color: var(--accent);

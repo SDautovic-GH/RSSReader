@@ -281,7 +281,7 @@
     }
 
     .triage-actions .act-btn:not(.active) {
-      opacity: 0.25;
+      opacity: 0.38;
       transition: opacity 150ms ease, background-color 150ms ease, color 150ms ease;
     }
 
@@ -289,15 +289,22 @@
       opacity: 1;
     }
 
-    .media-card:hover .triage-actions .act-btn,
-    .media-card:focus-within .triage-actions .act-btn {
+    .media-card:hover .triage-actions .act-btn:not(.active),
+    .media-card:focus-within .triage-actions .act-btn:not(.active) {
+      color: var(--text-2);
+      opacity: 1;
+    }
+
+    .media-card:hover .triage-actions .act-btn.active,
+    .media-card:focus-within .triage-actions .act-btn.active {
       opacity: 1;
     }
   }
 
   @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
     .triage-actions .act-btn:not(.active) {
-      opacity: 0.62;
+      color: var(--text-2);
+      opacity: 0.85;
     }
   }
 
