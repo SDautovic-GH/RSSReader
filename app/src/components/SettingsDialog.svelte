@@ -2,7 +2,7 @@
   import Icon from './Icon.svelte';
   import { exportFeedsToOpml, parseOpmlFeeds } from '../lib/feedShortcuts';
   import { appStore } from '../state/app.svelte';
-  import type { ExcerptLines, Feed, PodcastShow, TextScale, ThemeMode } from '../types';
+  import type { Feed, PodcastShow, TextScale, ThemeMode } from '../types';
 
   let dialogEl: HTMLDialogElement | undefined = $state();
   let fileInputEl: HTMLInputElement | undefined = $state();
@@ -264,6 +264,22 @@
             </div>
 
             <div class="settings-row">
+              <label class="settings-item-label" for="pref-title-scale">Title Size</label>
+              <select
+                id="pref-title-scale"
+                class="settings-select"
+                value={appStore.titleScale}
+                onchange={(e) =>
+                  appStore.setTitleScale((e.currentTarget as HTMLSelectElement).value as TextScale)}
+              >
+                <option value="compact">Compact</option>
+                <option value="default">Default</option>
+                <option value="comfortable">Large</option>
+                <option value="large">XL</option>
+              </select>
+            </div>
+
+            <div class="settings-row">
               <label class="settings-item-label" for="pref-text-scale">Text Size</label>
               <select
                 id="pref-text-scale"
@@ -312,20 +328,69 @@
             </div>
 
             <div class="settings-row">
-              <label class="settings-item-label" for="pref-excerpt-lines">Preview excerpt</label>
-              <select
-                id="pref-excerpt-lines"
-                class="settings-select"
-                value={String(appStore.excerptLines)}
-                onchange={(e) =>
-                  appStore.setExcerptLines(
-                    Number((e.currentTarget as HTMLSelectElement).value) as ExcerptLines,
+              <div class="settings-row-copy">
+                <span class="settings-item-label">Merge heading with text</span>
+                <p class="settings-hint">Flow headline inline with preview text</p>
+              </div>
+              <button
+                type="button"
+                class="toggle-switch"
+                data-on={appStore.mergeTitlePreview ? 'true' : 'false'}
+                role="switch"
+                aria-checked={appStore.mergeTitlePreview}
+                aria-label="Merge heading with text"
+                onclick={() => appStore.setMergeTitlePreview(!appStore.mergeTitlePreview)}
+              ></button>
+            </div>
+
+            <div class="settings-row settings-row-stacked">
+              <div class="range-head">
+                <label class="settings-item-label" for="feed-lines-slider">Feed preview lines</label>
+                <span class="settings-value" id="feed-lines-val">
+                  {appStore.excerptLines === 0
+                    ? 'Off'
+                    : appStore.excerptLines === 1
+                      ? '1 line'
+                      : `${appStore.excerptLines} lines`}
+                </span>
+              </div>
+              <input
+                id="feed-lines-slider"
+                type="range"
+                min="0"
+                max="10"
+                step="1"
+                value={appStore.excerptLines}
+                class="settings-range"
+                oninput={(e) =>
+                  appStore.setExcerptLines(Number((e.currentTarget as HTMLInputElement).value))}
+              />
+            </div>
+
+            <div class="settings-row settings-row-stacked">
+              <div class="range-head">
+                <label class="settings-item-label" for="social-lines-slider">Social preview lines</label>
+                <span class="settings-value" id="social-lines-val">
+                  {appStore.socialExcerptLines === 0
+                    ? 'Off'
+                    : appStore.socialExcerptLines === 1
+                      ? '1 line'
+                      : `${appStore.socialExcerptLines} lines`}
+                </span>
+              </div>
+              <input
+                id="social-lines-slider"
+                type="range"
+                min="0"
+                max="15"
+                step="1"
+                value={appStore.socialExcerptLines}
+                class="settings-range"
+                oninput={(e) =>
+                  appStore.setSocialExcerptLines(
+                    Number((e.currentTarget as HTMLInputElement).value),
                   )}
-              >
-                <option value="0">Off</option>
-                <option value="2">2 lines</option>
-                <option value="4">4 lines</option>
-              </select>
+              />
             </div>
 
             <div class="settings-row">

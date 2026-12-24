@@ -15,20 +15,24 @@ export type SyncStatus = 'idle' | 'hydrating' | 'syncing' | 'synced' | 'offline'
 export type AppMode = 'cloud' | 'local';
 
 export type TextScale = 'compact' | 'default' | 'comfortable' | 'large';
-export type ExcerptLines = 0 | 2 | 4;
+export type ExcerptLines = number;
 export type PodcastSortMode = 'newest' | 'oldest' | 'by-show';
 export type IntroSkipSeconds = 0 | 15 | 30 | 60;
 
 export interface BootConfig {
+  prefsVersion?: number;
   theme: ThemeMode;
   sidebarCollapsed: boolean;
   followingCollapsed: boolean;
+  titleScale: TextScale;
   textScale: TextScale;
   appZoom: number;
   fontFamily: string;
   showSourceIcons: boolean;
   showImages: boolean;
   excerptLines: ExcerptLines;
+  socialExcerptLines: number;
+  mergeTitlePreview: boolean;
   sortOrder: 'desc' | 'asc';
   dedupTitles: boolean;
   podcastSort: PodcastSortMode;

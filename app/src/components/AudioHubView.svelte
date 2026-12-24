@@ -214,7 +214,7 @@
             </a>
 
             {#if item.excerpt && appStore.excerptLines > 0}
-              <p class={['card-excerpt', appStore.excerptLines === 4 && 'clamp-4']}>{item.excerpt}</p>
+              <p class="card-excerpt">{item.excerpt}</p>
             {/if}
 
             {#if item.errorMsg}
@@ -333,7 +333,7 @@
               <div class="episode-copy">
                 <h2 class="card-title">{ep.title}</h2>
                 {#if ep.excerpt && appStore.excerptLines > 0}
-                  <p class={['card-excerpt', appStore.excerptLines === 4 && 'clamp-4']}>
+                  <p class="card-excerpt">
                     {ep.excerpt}
                   </p>
                 {/if}
@@ -651,7 +651,7 @@
     gap: 8px;
     min-width: 0;
     flex-wrap: wrap;
-    font-size: calc(12.5px * var(--app-scale) * var(--app-zoom, 1));
+    font-size: calc(12.5px * var(--text-scale, 1) * var(--app-zoom, 1));
     color: var(--text-3);
   }
 
@@ -719,7 +719,7 @@
 
   .card-title {
     font-family: var(--font-reading);
-    font-size: calc(16.5px * var(--app-scale) * var(--app-zoom, 1));
+    font-size: calc(16.5px * var(--title-scale, 1) * var(--app-zoom, 1));
     line-height: 1.32;
     font-weight: 650;
     color: var(--text-1);
@@ -727,19 +727,14 @@
 
   .card-excerpt {
     font-family: var(--font-reading);
-    font-size: calc(14.5px * var(--app-scale) * var(--app-zoom, 1));
+    font-size: calc(14.5px * var(--text-scale, 1) * var(--app-zoom, 1));
     line-height: 1.46;
     color: var(--text-2);
     display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    -webkit-line-clamp: var(--excerpt-lines, 4);
+    line-clamp: var(--excerpt-lines, 4);
     -webkit-box-orient: vertical;
     overflow: hidden;
-  }
-
-  .card-excerpt.clamp-4 {
-    -webkit-line-clamp: 4;
-    line-clamp: 4;
   }
 
   .error-note {

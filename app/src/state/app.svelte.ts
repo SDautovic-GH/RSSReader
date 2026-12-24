@@ -10,10 +10,13 @@ import { audioStore, parseDurationSeconds } from './audio.svelte';
 import {
   applyAppZoom,
   applyBootPrefs,
+  applyExcerptLines,
   applyFontFamily,
   applySidebarCollapsed,
+  applySocialExcerptLines,
   applyTextScale,
   applyTheme,
+  applyTitleScale,
   defaultBootConfig,
   isDesktopDevice,
   readBootConfig,
@@ -158,12 +161,15 @@ class AppStore {
   sidebarCollapsed = $state(false);
   followingCollapsed = $state(true);
   theme = $state<ThemeMode>('system');
+  titleScale = $state<TextScale>('default');
   textScale = $state<TextScale>('default');
-  appZoom = $state(100);
+  appZoom = $state(110);
   fontFamily = $state('system');
   showSourceIcons = $state(true);
   showImages = $state(true);
-  excerptLines = $state<ExcerptLines>(2);
+  excerptLines = $state<ExcerptLines>(4);
+  socialExcerptLines = $state<number>(10);
+  mergeTitlePreview = $state<boolean>(false);
   sortOrder = $state<'desc' | 'asc'>('desc');
   dedupTitles = $state(true);
   autoRefresh = $state(30);
@@ -182,6 +188,7 @@ class AppStore {
   undoToast = $state<UndoToastState | null>(null);
 
   private savedScrollTop = 0;
+  private lastMobileTabTap: { tab: MobileTab; at: number } | null = null;
   private adapter: DataAdapter | null = null;
   private unsubs: Unsubscribe[] = [];
   private secondaryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -198,12 +205,15 @@ class AppStore {
     this.theme = boot.theme;
     this.sidebarCollapsed = boot.sidebarCollapsed;
     this.followingCollapsed = boot.followingCollapsed;
+    this.titleScale = boot.titleScale;
     this.textScale = boot.textScale;
     this.appZoom = boot.appZoom;
     this.fontFamily = boot.fontFamily;
     this.showSourceIcons = boot.showSourceIcons;
     this.showImages = boot.showImages;
     this.excerptLines = boot.excerptLines;
+    this.socialExcerptLines = boot.socialExcerptLines;
+    this.mergeTitlePreview = boot.mergeTitlePreview;
     this.sortOrder = boot.sortOrder;
     this.dedupTitles = boot.dedupTitles;
     this.podcastSort = boot.podcastSort;
@@ -489,6 +499,11 @@ class AppStore {
     return resolveFaviconUrl(feed?.favicon, story.link, story.feedUrl || feed?.url);
   }
 
+  getFeedCategory(story: Story): string {
+    const feed = this.feedByUrl.get(story.feedUrl) ?? this.feedByName.get(story.source);
+    return (feed?.category || feed?.folder || story.category || '').trim();
+  }
+
   async init(): Promise<void> {
     if (this.initialized) return;
     this.initialized = true;
@@ -520,15 +535,19 @@ class AppStore {
 
   private currentBootConfig() {
     return {
+      prefsVersion: 2,
       theme: this.theme,
       sidebarCollapsed: this.sidebarCollapsed,
       followingCollapsed: this.followingCollapsed,
+      titleScale: this.titleScale,
       textScale: this.textScale,
       appZoom: this.appZoom,
       fontFamily: this.fontFamily,
       showSourceIcons: this.showSourceIcons,
       showImages: this.showImages,
       excerptLines: this.excerptLines,
+      socialExcerptLines: this.socialExcerptLines,
+      mergeTitlePreview: this.mergeTitlePreview,
       sortOrder: this.sortOrder,
       dedupTitles: this.dedupTitles,
       podcastSort: this.podcastSort,
@@ -1610,12 +1629,59 @@ class AppStore {
   }
 
   setMobileTab(tab: MobileTab): void {
+    const now = Date.now();
+    const isDoubleTap = Boolean(
+      this.lastMobileTabTap &&
+        this.lastMobileTabTap.tab === tab &&
+        now - this.lastMobileTabTap.at <= 380,
+    );
+    this.lastMobileTabTap = { tab, at: now };
+
+    if (this.searchOpen) {
+      this.searchOpen = false;
+    }
+
+    const wasReading = Boolean(this.activeStory);
     this.activeStory = null;
     this.extractingStory = false;
-    if (tab === 'today' && this.mobileTab === 'today' && this.activeView === 'today') {
+
+    if (wasReading && tab === this.mobileTab) {
+      return;
+    }
+
+    if (tab === this.mobileTab) {
+      if (tab === 'audio') {
+        if (isDoubleTap || this.getScrollTop() <= 60) {
+          this.activeView = this.activeView === 'podcasts' ? 'listen-later' : 'podcasts';
+          this.setScrollTop(0);
+        } else {
+          this.setScrollTop(0, true);
+        }
+        return;
+      }
+      if (tab === 'bookmarks') {
+        if (isDoubleTap || this.getScrollTop() <= 60) {
+          const order: ActiveView[] = ['read-later', 'saved', 'history'];
+          const idx = order.indexOf(this.activeView);
+          this.activeView = order[(idx + 1) % order.length];
+          this.setScrollTop(0);
+        } else {
+          this.setScrollTop(0, true);
+        }
+        return;
+      }
+      if (tab === 'today') {
+        if (this.activeView !== 'today') {
+          this.setView('today');
+        } else {
+          this.setScrollTop(0, true);
+        }
+        return;
+      }
       this.setScrollTop(0, true);
       return;
     }
+
     this.mobileTab = tab;
     if (tab === 'today') {
       this.setView('today');
@@ -1627,10 +1693,14 @@ class AppStore {
       ) {
         this.activeView = 'read-later';
       }
+      this.setScrollTop(0);
     } else if (tab === 'audio') {
       if (this.activeView !== 'listen-later' && this.activeView !== 'podcasts') {
         this.activeView = 'listen-later';
       }
+      this.setScrollTop(0);
+    } else {
+      this.setScrollTop(0);
     }
   }
 
@@ -1660,6 +1730,12 @@ class AppStore {
   setTheme(mode: ThemeMode): void {
     this.theme = mode;
     applyTheme(mode);
+    this.persistBoot();
+  }
+
+  setTitleScale(scale: TextScale): void {
+    this.titleScale = scale;
+    applyTitleScale(scale);
     this.persistBoot();
   }
 
@@ -1693,7 +1769,21 @@ class AppStore {
   }
 
   setExcerptLines(lines: ExcerptLines): void {
-    this.excerptLines = lines;
+    const clamped = Math.max(0, Math.min(10, Math.round(Number(lines) || 0)));
+    this.excerptLines = clamped;
+    applyExcerptLines(clamped);
+    this.persistBoot();
+  }
+
+  setSocialExcerptLines(lines: number): void {
+    const clamped = Math.max(0, Math.min(15, Math.round(Number(lines) || 0)));
+    this.socialExcerptLines = clamped;
+    applySocialExcerptLines(clamped);
+    this.persistBoot();
+  }
+
+  setMergeTitlePreview(enabled: boolean): void {
+    this.mergeTitlePreview = Boolean(enabled);
     this.persistBoot();
   }
 
@@ -1777,12 +1867,15 @@ class AppStore {
 
   resetDisplayDefaults(): void {
     const d = defaultBootConfig();
+    this.titleScale = d.titleScale;
     this.textScale = d.textScale;
     this.appZoom = d.appZoom;
     this.fontFamily = d.fontFamily;
     this.showSourceIcons = d.showSourceIcons;
     this.showImages = d.showImages;
     this.excerptLines = d.excerptLines;
+    this.socialExcerptLines = d.socialExcerptLines;
+    this.mergeTitlePreview = d.mergeTitlePreview;
     this.sortOrder = d.sortOrder;
     this.dedupTitles = d.dedupTitles;
     applyBootPrefs(this.currentBootConfig());

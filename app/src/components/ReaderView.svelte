@@ -486,7 +486,7 @@
 
   .reader-title {
     font-family: var(--font-reading);
-    font-size: calc(26px * var(--app-scale) * var(--app-zoom, 1));
+    font-size: calc(26px * var(--title-scale, 1) * var(--app-zoom, 1));
     line-height: 1.24;
     font-weight: 720;
     letter-spacing: -0.025em;
@@ -537,7 +537,7 @@
 
   .reader-prose {
     font-family: var(--font-reading);
-    font-size: calc(17px * var(--app-scale) * var(--app-zoom, 1));
+    font-size: calc(17px * var(--text-scale, 1) * var(--app-zoom, 1));
     line-height: 1.68;
     color: var(--text-2);
     overflow-wrap: break-word;

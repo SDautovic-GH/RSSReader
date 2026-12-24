@@ -36,13 +36,19 @@
             root.classList.add('light');
           }
           var scales = { compact: 0.92, default: 1, comfortable: 1.08, large: 1.16 };
-          if (cfg.textScale && scales[cfg.textScale]) {
-            root.style.setProperty('--app-scale', String(scales[cfg.textScale]));
-          }
-          var z = Number(cfg.appZoom);
-          if (z >= 100 && z <= 150) {
-            root.style.setProperty('--app-zoom', String(z / 100));
-          }
+          var isV2 = cfg.prefsVersion === 2;
+          var titleScaleVal = isV2 && cfg.titleScale && scales[cfg.titleScale] ? scales[cfg.titleScale] : 1;
+          var textScaleVal = isV2 && cfg.textScale && scales[cfg.textScale] ? scales[cfg.textScale] : 1;
+          root.style.setProperty('--title-scale', String(titleScaleVal));
+          root.style.setProperty('--text-scale', String(textScaleVal));
+          root.style.setProperty('--app-scale', String(textScaleVal));
+          var z = isV2 ? Number(cfg.appZoom) : NaN;
+          if (!(z >= 100 && z <= 150)) z = 110;
+          root.style.setProperty('--app-zoom', String(z / 100));
+          var exLines = isV2 && Number.isFinite(Number(cfg.excerptLines)) ? Math.max(1, Math.min(10, Math.round(Number(cfg.excerptLines)))) : 4;
+          var socLines = isV2 && Number.isFinite(Number(cfg.socialExcerptLines)) ? Math.max(1, Math.min(15, Math.round(Number(cfg.socialExcerptLines)))) : 10;
+          root.style.setProperty('--excerpt-lines', String(exLines));
+          root.style.setProperty('--social-excerpt-lines', String(socLines));
           var fonts = {
             system: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
             serif: 'Georgia, "Iowan Old Style", "Palatino Linotype", serif',

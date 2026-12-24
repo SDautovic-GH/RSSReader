@@ -1,6 +1,7 @@
 import type { BootConfig, ExcerptLines, PodcastSortMode, TextScale, ThemeMode } from '../types';
 
 const BOOT_KEY = 'today_v2_boot';
+const PREFS_VERSION = 2;
 const DESKTOP_MQ = '(min-width: 901px), (hover: hover) and (pointer: fine)';
 
 const TEXT_SCALE_VALUES: Record<TextScale, number> = {
@@ -23,7 +24,15 @@ function normalizeTextScale(val: unknown): TextScale {
 }
 
 function normalizeExcerptLines(val: unknown): ExcerptLines {
-  return val === 0 || val === 4 ? val : 2;
+  const n = Number(val);
+  if (!Number.isFinite(n)) return 4;
+  return Math.max(0, Math.min(10, Math.round(n)));
+}
+
+function normalizeSocialExcerptLines(val: unknown): number {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return 10;
+  return Math.max(0, Math.min(15, Math.round(n)));
 }
 
 function normalizePodcastSort(val: unknown): PodcastSortMode {
@@ -32,7 +41,7 @@ function normalizePodcastSort(val: unknown): PodcastSortMode {
 
 function normalizeAppZoom(val: unknown): number {
   const n = Number(val);
-  if (!Number.isFinite(n)) return 100;
+  if (!Number.isFinite(n)) return 110;
   return Math.max(100, Math.min(150, Math.round(n / 5) * 5));
 }
 
@@ -46,15 +55,19 @@ function normalizeSortOrder(val: unknown): 'desc' | 'asc' {
 
 export function defaultBootConfig(): BootConfig {
   return {
+    prefsVersion: PREFS_VERSION,
     theme: 'system',
     sidebarCollapsed: false,
     followingCollapsed: true,
+    titleScale: 'default',
     textScale: 'default',
-    appZoom: 100,
+    appZoom: 110,
     fontFamily: 'system',
     showSourceIcons: true,
     showImages: true,
-    excerptLines: 2,
+    excerptLines: 4,
+    socialExcerptLines: 10,
+    mergeTitlePreview: false,
     sortOrder: 'desc',
     dedupTitles: true,
     podcastSort: 'newest',
@@ -70,20 +83,31 @@ export function readBootConfig(): BootConfig {
       parsed.theme === 'dark' || parsed.theme === 'light' || parsed.theme === 'system'
         ? parsed.theme
         : 'system';
-    return {
+    const needsMigration = parsed.prefsVersion !== PREFS_VERSION;
+    const config: BootConfig = {
+      prefsVersion: PREFS_VERSION,
       theme,
       sidebarCollapsed: Boolean(parsed.sidebarCollapsed),
       followingCollapsed: parsed.followingCollapsed !== false,
-      textScale: normalizeTextScale(parsed.textScale),
-      appZoom: normalizeAppZoom(parsed.appZoom),
+      titleScale: needsMigration ? 'default' : normalizeTextScale(parsed.titleScale),
+      textScale: needsMigration ? 'default' : normalizeTextScale(parsed.textScale),
+      appZoom: needsMigration ? 110 : normalizeAppZoom(parsed.appZoom),
       fontFamily: normalizeFontFamily(parsed.fontFamily),
       showSourceIcons: parsed.showSourceIcons !== false,
       showImages: parsed.showImages !== false,
-      excerptLines: normalizeExcerptLines(parsed.excerptLines),
+      excerptLines: needsMigration ? 4 : normalizeExcerptLines(parsed.excerptLines),
+      socialExcerptLines: needsMigration
+        ? 10
+        : normalizeSocialExcerptLines(parsed.socialExcerptLines),
+      mergeTitlePreview: Boolean(parsed.mergeTitlePreview),
       sortOrder: normalizeSortOrder(parsed.sortOrder),
       dedupTitles: parsed.dedupTitles !== false,
       podcastSort: normalizePodcastSort(parsed.podcastSort),
     };
+    if (needsMigration) {
+      writeBootConfig(config);
+    }
+    return config;
   } catch {
     return defaultBootConfig();
   }
@@ -101,9 +125,29 @@ export function isDesktopDevice(): boolean {
   return window.matchMedia(DESKTOP_MQ).matches;
 }
 
+export function applyTitleScale(scale: TextScale): void {
+  const num = TEXT_SCALE_VALUES[scale] ?? 1;
+  document.documentElement.style.setProperty('--title-scale', String(num));
+}
+
 export function applyTextScale(scale: TextScale): void {
   const num = TEXT_SCALE_VALUES[scale] ?? 1;
+  document.documentElement.style.setProperty('--text-scale', String(num));
   document.documentElement.style.setProperty('--app-scale', String(num));
+}
+
+export function applyExcerptLines(lines: number): void {
+  document.documentElement.style.setProperty(
+    '--excerpt-lines',
+    String(Math.max(1, normalizeExcerptLines(lines))),
+  );
+}
+
+export function applySocialExcerptLines(lines: number): void {
+  document.documentElement.style.setProperty(
+    '--social-excerpt-lines',
+    String(Math.max(1, normalizeSocialExcerptLines(lines))),
+  );
 }
 
 export function applyAppZoom(pct: number): void {
@@ -146,7 +190,10 @@ export function applySidebarCollapsed(collapsed: boolean): void {
 
 export function applyBootPrefs(config: BootConfig): void {
   applyTheme(config.theme);
+  applyTitleScale(config.titleScale);
   applyTextScale(config.textScale);
+  applyExcerptLines(config.excerptLines);
+  applySocialExcerptLines(config.socialExcerptLines);
   applyAppZoom(config.appZoom);
   applyFontFamily(config.fontFamily);
   applySidebarCollapsed(config.sidebarCollapsed);

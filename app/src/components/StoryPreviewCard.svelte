@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import { isBlueskyFeed } from '../engine/clientFeeds';
   import { formatRelativeTime, getGoogleFaviconUrl, getHostname, isSafeHttpUrl } from '../lib/sanitize';
   import { appStore } from '../state/app.svelte';
   import type { Story } from '../types';
@@ -20,6 +21,38 @@
   const inLater = $derived(appStore.isReadLater(story.link));
   const isSaved = $derived(appStore.isSaved(story.link));
   const inVoice = $derived(appStore.isInVoiceQueue(story.link));
+  const feedCategory = $derived(appStore.getFeedCategory(story));
+  const isSocial = $derived(
+    isBlueskyFeed(story.feedUrl) ||
+      isBlueskyFeed(story.link) ||
+      /mastodon\.|\/@[^/]+\/\d+|threads\.net|micro\.blog/i.test(story.link || '') ||
+      /fediverse|mastodon|bluesky|social/i.test(`${story.category || ''} ${feedCategory}`),
+  );
+  const socialBody = $derived.by(() => {
+    const t = (story.title || '').trim().replace(/\s+/g, ' ');
+    const e = (story.excerpt || '').trim().replace(/\s+/g, ' ');
+    if (!isSocial) return null;
+    if (!t) return e || null;
+    if (!e) return t;
+    const prefix = Math.min(30, t.length, e.length);
+    if (
+      t === e ||
+      e.startsWith(t.slice(0, prefix)) ||
+      t.startsWith(e.slice(0, prefix))
+    ) {
+      return e.length >= t.length ? e : t;
+    }
+    return null;
+  });
+  const clampLines = $derived(isSocial ? appStore.socialExcerptLines : appStore.excerptLines);
+  const shouldMerge = $derived(
+    !isSocial && appStore.mergeTitlePreview && clampLines > 0 && Boolean(story.excerpt),
+  );
+  const mergedHeading = $derived.by(() => {
+    const t = (story.title || '').trim();
+    if (!t) return '';
+    return /[.?!:…]["'”’)]?$/.test(t) ? t : `${t}.`;
+  });
   let imageFailed = $state(false);
   let faviconFailed = $state(false);
   let triedFallbackFavicon = $state(false);
@@ -76,9 +109,22 @@
   {/if}
 
   <a {href} onclick={openInReader} class="card-copy">
-    <h2 class="card-title">{story.title}</h2>
-    {#if story.excerpt && appStore.excerptLines > 0}
-      <p class={['card-excerpt', appStore.excerptLines === 4 && 'clamp-4']}>{story.excerpt}</p>
+    {#if socialBody !== null}
+      {#if clampLines > 0}
+        <p class="card-excerpt is-social">{socialBody}</p>
+      {:else}
+        <h2 class="card-title">{socialBody}</h2>
+      {/if}
+    {:else if shouldMerge}
+      <div class="card-merged-copy">
+        <span class="merged-title">{mergedHeading}</span>{' '}
+        <span class="merged-excerpt">{story.excerpt}</span>
+      </div>
+    {:else}
+      <h2 class="card-title">{story.title}</h2>
+      {#if story.excerpt && clampLines > 0}
+        <p class={['card-excerpt', isSocial && 'is-social']}>{story.excerpt}</p>
+      {/if}
     {/if}
   </a>
 
@@ -275,7 +321,7 @@
 
   .card-title {
     font-family: var(--font-reading);
-    font-size: calc(18px * var(--app-scale) * var(--app-zoom, 1));
+    font-size: calc(18px * var(--title-scale, 1) * var(--app-zoom, 1));
     line-height: 1.32;
     font-weight: 650;
     letter-spacing: -0.012em;
@@ -286,19 +332,42 @@
 
   .card-excerpt {
     font-family: var(--font-reading);
-    font-size: calc(15px * var(--app-scale) * var(--app-zoom, 1));
+    font-size: calc(15px * var(--text-scale, 1) * var(--app-zoom, 1));
     line-height: 1.48;
     color: var(--text-2);
     display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    -webkit-line-clamp: var(--excerpt-lines, 4);
+    line-clamp: var(--excerpt-lines, 4);
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
 
-  .card-excerpt.clamp-4 {
-    -webkit-line-clamp: 4;
-    line-clamp: 4;
+  .card-excerpt.is-social {
+    -webkit-line-clamp: var(--social-excerpt-lines, 10);
+    line-clamp: var(--social-excerpt-lines, 10);
+  }
+
+  .card-merged-copy {
+    font-family: var(--font-reading);
+    font-size: calc(15px * var(--text-scale, 1) * var(--app-zoom, 1));
+    line-height: 1.48;
+    color: var(--text-2);
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--excerpt-lines, 4);
+    line-clamp: var(--excerpt-lines, 4);
+    overflow: hidden;
+  }
+
+  .merged-title {
+    font-size: calc(15px * var(--title-scale, 1) * var(--app-zoom, 1));
+    font-weight: 650;
+    color: var(--text-1);
+  }
+
+  .merged-excerpt {
+    font-weight: 400;
+    color: var(--text-2);
   }
 
   /* 3. Bottom attribution & triage bar */
@@ -318,7 +387,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    font-size: calc(13px * var(--app-scale) * var(--app-zoom, 1));
+    font-size: calc(13px * var(--text-scale, 1) * var(--app-zoom, 1));
     color: var(--text-3);
     min-width: 0;
   }
