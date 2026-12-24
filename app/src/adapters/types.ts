@@ -6,6 +6,7 @@ import type {
   Feed,
   HistoryItem,
   PodcastEpisode,
+  PodcastSearchResult,
   PodcastShow,
   ReadStateSnapshot,
   Story,
@@ -24,14 +25,28 @@ export interface DataAdapter {
   signOut(): Promise<void>;
   fetchFeeds(uid: string): Promise<Feed[]>;
   subscribeFeeds(uid: string, onUpdate: (feeds: Feed[]) => void, onError?: (err: Error) => void): Unsubscribe;
+  addFeed(uid: string, feed: Feed): Promise<Feed>;
+  deleteFeed(uid: string, docId: string): Promise<void>;
   subscribeReadState(
     uid: string,
     onUpdate: (state: ReadStateSnapshot) => void,
     onError?: (err: Error) => void,
   ): Unsubscribe;
   markReadHash(uid: string, hash: string, isRead: boolean): Promise<void>;
+  markReadHashes(uid: string, hashes: string[], isRead: boolean): Promise<void>;
   loadUiPrefs(uid: string): Promise<UiPrefsSnapshot | null>;
-  pullCloudStories(uid: string, sinceMs: number): Promise<{ stories: Story[]; maxFetchedAt: number }>;
+  pullCloudStories(
+    uid: string,
+    sinceMs: number,
+    cold?: boolean,
+  ): Promise<{ stories: Story[]; maxFetchedAt: number }>;
+  extractArticle(url: string): Promise<{
+    ok: boolean;
+    content?: string;
+    wordCount?: number;
+    ogImage?: string;
+    error?: string;
+  }>;
   subscribeBucket(
     uid: string,
     bucket: BucketName,
@@ -62,6 +77,10 @@ export interface DataAdapter {
     onEpisodes: (podcastId: string, episodes: PodcastEpisode[]) => void,
     onError?: (err: Error) => void,
   ): Unsubscribe;
+  searchPodcasts(term: string): Promise<{ ok: boolean; results?: PodcastSearchResult[]; error?: string }>;
+  subscribePodcast(feedUrl: string): Promise<{ ok: boolean; podcast?: PodcastShow; error?: string }>;
+  refreshPodcasts(podcastId?: string | null, force?: boolean): Promise<{ ok: boolean; newEpisodes?: number; error?: string }>;
+  unsubscribePodcast(podcastId: string): Promise<{ ok: boolean; error?: string }>;
   setEpisodePlayed(uid: string, podcastId: string, episodeId: string, played: boolean): Promise<void>;
   fetchPodcastArt(url: string): Promise<string | null>;
   subscribeAudioProgress(

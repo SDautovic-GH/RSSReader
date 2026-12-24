@@ -1,8 +1,11 @@
 import { FirebaseAdapter } from '../adapters/firebase';
 import { LocalAdapter } from '../adapters/local';
 import type { DataAdapter, Unsubscribe } from '../adapters/types';
+import { fetchAllClientFeeds, isClientOnlyFeed } from '../engine/clientFeeds';
+import { feedDocIdFromUrl, normalizeFeedInput } from '../lib/feedShortcuts';
 import { hashLink, sha256Hex24 } from '../lib/hash';
-import { resolveFaviconUrl } from '../lib/sanitize';
+import { getGoogleFaviconUrl, resolveFaviconUrl } from '../lib/sanitize';
+import { countWords, isNewsletterStory } from '../lib/tidyArticle';
 import { audioStore, parseDurationSeconds } from './audio.svelte';
 import {
   applyBootPrefs,
@@ -25,23 +28,31 @@ import type {
   FolderGroup,
   HistoryItem,
   PodcastEpisode,
+  PodcastSearchResult,
   PodcastShow,
   PodcastSortMode,
   Story,
   SyncStatus,
   TextScale,
   ThemeMode,
+  TodaySection,
   UndoToastState,
   VoiceQueueItem,
 } from '../types';
 
 const ONE_DAY_MS = 86_400_000;
+const TWELVE_HOURS_MS = 12 * 3_600_000;
 const THREE_DAYS_MS = 3 * ONE_DAY_MS;
 const META_CLOUD_TS = 'cloud_stories_ts';
+const META_CLOUD_V = 'cloud_stories_v2';
 const META_READ_HASHES = 'read_hashes';
 const META_AUDIO_PROGRESS = 'audio_progress';
 
-export type MobileTab = 'today' | 'library' | 'bookmarks' | 'audio';
+export type MobileTab = 'today' | 'bookmarks' | 'audio' | 'library';
+
+function slugify(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'general';
+}
 
 function isStoryRead(link: string, readHashes: Set<string>): boolean {
   if (!link || readHashes.size === 0) return false;
@@ -143,8 +154,15 @@ class AppStore {
   showImages = $state(true);
   excerptLines = $state<ExcerptLines>(2);
   settingsOpen = $state(false);
+  addFeedOpen = $state(false);
+  addPodcastOpen = $state(false);
+  addPodcastPrefill = $state<{ query?: string; url?: string } | null>(null);
+  searchOpen = $state(false);
+  activeStory = $state<Story | null>(null);
+  extractingStory = $state(false);
   undoToast = $state<UndoToastState | null>(null);
 
+  private savedScrollTop = 0;
   private adapter: DataAdapter | null = null;
   private unsubs: Unsubscribe[] = [];
   private secondaryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -366,6 +384,43 @@ class AppStore {
   isReadLater(link: string): boolean {
     return this.readLaterLinks.has(link);
   }
+
+  isStoryReadLink(link: string): boolean {
+    return isStoryRead(link, this.readHashes);
+  }
+
+  todaySections = $derived.by<TodaySection[]>(() => {
+    if (this.activeView !== 'today') return [];
+    const groups = new Map<string, Story[]>();
+    for (const s of this.visibleStories) {
+      const feed = this.feedByUrl.get(s.feedUrl);
+      const folder = (feed?.category || s.category || 'General').trim() || 'General';
+      let bucket = groups.get(folder);
+      if (!bucket) {
+        bucket = [];
+        groups.set(folder, bucket);
+      }
+      bucket.push(s);
+    }
+
+    const orderIndex = new Map<string, number>();
+    this.categoryOrder.forEach((name, idx) => orderIndex.set(name, idx));
+
+    const names = Array.from(groups.keys()).sort((a, b) => {
+      const ai = orderIndex.get(a);
+      const bi = orderIndex.get(b);
+      if (ai !== undefined && bi !== undefined) return ai - bi;
+      if (ai !== undefined) return -1;
+      if (bi !== undefined) return 1;
+      return a.localeCompare(b);
+    });
+
+    return names.map((name) => ({
+      id: slugify(name),
+      name,
+      stories: groups.get(name) ?? [],
+    }));
+  });
 
   isSaved(link: string): boolean {
     return this.savedLinks.has(link);
@@ -641,19 +696,37 @@ class AppStore {
     this.errorMessage = '';
     try {
       const uid = this.user.uid;
-      const storedTs = await db.getMeta<number>(META_CLOUD_TS);
-      const fallbackTs = Date.now() - THREE_DAYS_MS;
-      const sinceMs = storedTs && storedTs >= fallbackTs ? storedTs : fallbackTs;
-      const [remoteFeeds, { stories: incoming, maxFetchedAt }] = await Promise.all([
-        this.adapter.fetchFeeds(uid),
-        this.adapter.pullCloudStories(uid, sinceMs),
+      const [storedTs, storedVersion] = await Promise.all([
+        db.getMeta<number>(META_CLOUD_TS),
+        db.getMeta<number>(META_CLOUD_V),
       ]);
+      const fallbackTs = Date.now() - THREE_DAYS_MS;
+      const isCold =
+        !storedTs ||
+        storedVersion !== 2 ||
+        Date.now() - storedTs > TWELVE_HOURS_MS;
+      const sinceMs = !isCold && storedTs && storedTs >= fallbackTs ? storedTs : fallbackTs;
+
+      const feedsPromise = this.adapter.fetchFeeds(uid);
+      const cloudPromise = this.adapter.pullCloudStories(uid, sinceMs, isCold);
+      const knownFeeds = this.feeds.length > 0 ? this.feeds : await feedsPromise;
+      const clientPromise = fetchAllClientFeeds(knownFeeds);
+
+      const [remoteFeeds, { stories: cloudIncoming, maxFetchedAt }, clientIncoming] =
+        await Promise.all([feedsPromise, cloudPromise, clientPromise]);
 
       if (remoteFeeds.length > 0) {
         this.feeds = remoteFeeds;
         await db.replaceAll('feeds', remoteFeeds);
       }
 
+      // If feeds were initially empty and remoteFeeds includes client-only feeds not yet fetched, pull them now.
+      const extraClient =
+        knownFeeds.length === 0 && remoteFeeds.some((f) => isClientOnlyFeed(f.url))
+          ? await fetchAllClientFeeds(remoteFeeds)
+          : [];
+
+      const incoming = [...cloudIncoming, ...clientIncoming, ...extraClient];
       if (incoming.length > 0) {
         for (const s of incoming) {
           const prev = this.storyMap.get(s.link);
@@ -661,12 +734,18 @@ class AppStore {
             this.storyMap.set(s.link, s);
           }
         }
+        // Single state assignment so Today never reshuffles mid-refresh.
         this.stories = Array.from(this.storyMap.values());
         await db.putMany('stories', incoming);
       }
 
-      if (maxFetchedAt > sinceMs) {
-        await db.setMeta(META_CLOUD_TS, maxFetchedAt);
+      if (maxFetchedAt > 0 && (isCold || maxFetchedAt > sinceMs)) {
+        await Promise.all([
+          db.setMeta(META_CLOUD_TS, maxFetchedAt),
+          db.setMeta(META_CLOUD_V, 2),
+        ]);
+      } else if (isCold && storedVersion !== 2) {
+        await db.setMeta(META_CLOUD_V, 2);
       }
 
       this.lastSyncedAt = Date.now();
@@ -676,6 +755,10 @@ class AppStore {
       this.errorMessage = msg;
       this.syncStatus = 'error';
     }
+  }
+
+  notify(message: string): void {
+    this.showUndo(message, () => {});
   }
 
   private showUndo(message: string, undo: () => void): void {
@@ -693,9 +776,10 @@ class AppStore {
     this.undoToast = null;
   }
 
-  async markRead(story: Story): Promise<void> {
+  async markRead(story: Story, silent = false): Promise<void> {
     if (!this.adapter || !this.user || !story.link) return;
     const h = hashLink(story.link);
+    if (this.readHashes.has(h) && silent) return;
     const next = new Set(this.readHashes);
     next.add(h);
     this.readHashes = next;
@@ -722,9 +806,69 @@ class AppStore {
       console.warn('[markRead]', err);
     }
 
-    this.showUndo('Marked read', () => {
-      void this.unmarkRead(story.link, h);
+    if (!silent) {
+      this.showUndo('Marked read', () => {
+        void this.unmarkRead(story.link, h);
+      });
+    }
+  }
+
+  async toggleStoryRead(story: Story): Promise<void> {
+    if (!story.link) return;
+    const h = hashLink(story.link);
+    if (this.readHashes.has(h)) {
+      await this.unmarkRead(story.link, h);
+    } else {
+      await this.markRead(story, true);
+    }
+  }
+
+  async markManyRead(stories: Story[], label?: string): Promise<void> {
+    if (!this.adapter || !this.user || stories.length === 0) return;
+    const targets = stories.filter((s) => s.link && !isStoryRead(s.link, this.readHashes));
+    if (targets.length === 0) return;
+
+    const uid = this.user.uid;
+    const hashes = targets.map((s) => hashLink(s.link));
+    const next = new Set(this.readHashes);
+    for (const h of hashes) next.add(h);
+    this.readHashes = next;
+    void db.setMeta(META_READ_HASHES, Array.from(next));
+
+    try {
+      await this.adapter.markReadHashes(uid, hashes, true);
+      const now = Date.now();
+      // Save history for up to 50 items to stay snappy.
+      await Promise.all(
+        targets.slice(0, 50).map((s) =>
+          this.adapter?.saveHistoryItem(uid, {
+            link: s.link,
+            title: s.title,
+            source: s.source,
+            feedUrl: s.feedUrl,
+            excerpt: s.excerpt,
+            author: s.author,
+            timestamp: s.publishedAt ? new Date(s.publishedAt).toISOString() : null,
+            readAt: now,
+          }),
+        ),
+      );
+    } catch (err) {
+      console.warn('[markManyRead]', err);
+    }
+
+    this.showUndo(label || `Marked ${targets.length} read`, () => {
+      void this.unmarkManyRead(hashes);
     });
+  }
+
+  private async unmarkManyRead(hashes: string[]): Promise<void> {
+    if (!this.adapter || !this.user || hashes.length === 0) return;
+    const next = new Set(this.readHashes);
+    for (const h of hashes) next.delete(h);
+    this.readHashes = next;
+    void db.setMeta(META_READ_HASHES, Array.from(next));
+    await this.adapter.markReadHashes(this.user.uid, hashes, false).catch((e) => console.warn(e));
   }
 
   private async unmarkRead(link: string, hash: string): Promise<void> {
@@ -1036,7 +1180,206 @@ class AppStore {
     await this.adapter.signOut();
   }
 
+  async addFeed(rawUrl: string, title?: string, category?: string): Promise<{ ok: boolean; error?: string; feed?: Feed }> {
+    if (!this.adapter || !this.user) return { ok: false, error: 'Sign in required' };
+    const { url, suggestedTitle } = normalizeFeedInput(rawUrl);
+    if (!url) return { ok: false, error: 'Enter a valid feed URL or @handle.' };
+    if (this.feeds.some((f) => f.url === url)) {
+      return { ok: false, error: 'You are already subscribed to this feed.' };
+    }
+    const cleanName = (title || '').trim() || suggestedTitle || url;
+    const cleanCat = (category || '').trim() || 'General';
+    const feed: Feed = {
+      id: crypto.randomUUID(),
+      docId: feedDocIdFromUrl(url),
+      url,
+      name: cleanName,
+      title: cleanName,
+      category: cleanCat,
+      folder: cleanCat,
+      favicon: getGoogleFaviconUrl(url, 64),
+      preExtract: true,
+    };
+    try {
+      const saved = await this.adapter.addFeed(this.user.uid, feed);
+      this.feeds = [...this.feeds, saved];
+      void db.put('feeds', saved);
+      this.showUndo(`Added ${saved.name}`, () => {
+        void this.deleteFeed(saved);
+      });
+      if (isClientOnlyFeed(saved.url)) {
+        void fetchAllClientFeeds([saved]).then((items) => {
+          if (items.length === 0) return;
+          for (const s of items) this.storyMap.set(s.link, s);
+          this.stories = Array.from(this.storyMap.values());
+          void db.putMany('stories', items);
+        });
+      }
+      return { ok: true, feed: saved };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Could not add feed.' };
+    }
+  }
+
+  async deleteFeed(feed: Feed): Promise<void> {
+    if (!this.adapter || !this.user) return;
+    const docId = feed.docId || feedDocIdFromUrl(feed.url);
+    this.feeds = this.feeds.filter((f) => f.url !== feed.url);
+    for (const [link, s] of this.storyMap) {
+      if (s.feedUrl === feed.url) this.storyMap.delete(link);
+    }
+    this.stories = Array.from(this.storyMap.values());
+    void db.delete('feeds', feed.url);
+    if (this.activeView === 'feed' && this.activeFeedUrl === feed.url) {
+      this.setView('today');
+    }
+    await this.adapter.deleteFeed(this.user.uid, docId).catch((e) => console.warn('[deleteFeed]', e));
+    this.showUndo(`Removed ${feed.name}`, () => {
+      void this.addFeed(feed.url, feed.name, feed.category);
+    });
+  }
+
+  async importOpmlFeeds(entries: Array<{ url: string; name: string; category: string }>): Promise<number> {
+    if (!this.adapter || !this.user) return 0;
+    const existing = new Set(this.feeds.map((f) => f.url));
+    let added = 0;
+    for (const entry of entries) {
+      const { url, suggestedTitle } = normalizeFeedInput(entry.url);
+      if (!url || existing.has(url)) continue;
+      existing.add(url);
+      const feed: Feed = {
+        id: crypto.randomUUID(),
+        docId: feedDocIdFromUrl(url),
+        url,
+        name: entry.name || suggestedTitle || url,
+        title: entry.name || suggestedTitle || url,
+        category: entry.category || 'General',
+        folder: entry.category || 'General',
+        favicon: getGoogleFaviconUrl(url, 64),
+        preExtract: true,
+      };
+      try {
+        const saved = await this.adapter.addFeed(this.user.uid, feed);
+        this.feeds = [...this.feeds, saved];
+        void db.put('feeds', saved);
+        added++;
+      } catch (err) {
+        console.warn('[importOpml]', url, err);
+      }
+    }
+    if (added > 0) this.notify(`Imported ${added} feed${added === 1 ? '' : 's'}`);
+    return added;
+  }
+
+  async searchPodcasts(
+    term: string,
+  ): Promise<{ ok: boolean; results?: PodcastSearchResult[]; error?: string }> {
+    if (!this.adapter) return { ok: false, error: 'Not ready' };
+    return this.adapter.searchPodcasts(term);
+  }
+
+  async subscribePodcast(
+    feedUrl: string,
+  ): Promise<{ ok: boolean; podcast?: PodcastShow; error?: string }> {
+    if (!this.adapter) return { ok: false, error: 'Not ready' };
+    const res = await this.adapter.subscribePodcast(feedUrl);
+    if (res.ok) {
+      this.notify(`Subscribed to ${res.podcast?.title || 'podcast'}`);
+    }
+    return res;
+  }
+
+  async refreshPodcasts(force = true): Promise<{ ok: boolean; newEpisodes?: number; error?: string }> {
+    if (!this.adapter) return { ok: false, error: 'Not ready' };
+    this.syncStatus = 'syncing';
+    const res = await this.adapter.refreshPodcasts(this.selectedPodcastId, force);
+    this.syncStatus = res.ok ? 'synced' : 'error';
+    if (res.ok) {
+      const n = res.newEpisodes ?? 0;
+      this.notify(n > 0 ? `${n} new episode${n === 1 ? '' : 's'}` : 'Podcasts are up to date');
+    } else if (res.error) {
+      this.errorMessage = res.error;
+    }
+    return res;
+  }
+
+  async unsubscribePodcast(show: PodcastShow): Promise<void> {
+    if (!this.adapter) return;
+    const res = await this.adapter.unsubscribePodcast(show.id);
+    if (res.ok) {
+      if (this.selectedPodcastId === show.id) this.selectedPodcastId = null;
+      this.podcastShows = this.podcastShows.filter((s) => s.id !== show.id);
+      const nextEps = { ...this.episodesByShow };
+      delete nextEps[show.id];
+      this.episodesByShow = nextEps;
+      void db.delete('podcasts', show.id);
+      this.notify(`Unsubscribed from ${show.title}`);
+    }
+  }
+
+  openStory(story: Story): void {
+    const scroller = document.querySelector<HTMLElement>('.content-scroll');
+    if (scroller && !this.activeStory) {
+      this.savedScrollTop = scroller.scrollTop;
+    }
+    this.activeStory = story;
+    if (!this.isDurableView && story.link && !isStoryRead(story.link, this.readHashes)) {
+      void this.markRead(story, true);
+    }
+    if (scroller) scroller.scrollTop = 0;
+    if (
+      this.mode === 'cloud' &&
+      !story.bodyExtracted &&
+      countWords(story.body) < 120 &&
+      !isNewsletterStory(story) &&
+      !isClientOnlyFeed(story.feedUrl)
+    ) {
+      void this.extractFullArticle(story);
+    }
+  }
+
+  closeStory(): void {
+    if (!this.activeStory) return;
+    this.activeStory = null;
+    this.extractingStory = false;
+    const y = this.savedScrollTop;
+    requestAnimationFrame(() => {
+      const scroller = document.querySelector<HTMLElement>('.content-scroll');
+      if (scroller) scroller.scrollTop = y;
+    });
+  }
+
+  async extractFullArticle(story: Story): Promise<void> {
+    if (!this.adapter || !story.link) return;
+    const targetLink = story.link;
+    this.extractingStory = true;
+    try {
+      const rssWords = countWords(story.body);
+      const res = await this.adapter.extractArticle(targetLink);
+      if (res.ok && res.content && (res.wordCount ?? countWords(res.content)) > rssWords + 40) {
+        const updated: Story = {
+          ...story,
+          body: res.content,
+          bodyExtracted: true,
+          image: story.image || res.ogImage || '',
+        };
+        this.storyMap.set(updated.link, updated);
+        this.stories = Array.from(this.storyMap.values());
+        void db.put('stories', updated);
+        if (this.activeStory?.link === targetLink) {
+          this.activeStory = updated;
+        }
+      }
+    } finally {
+      if (this.activeStory?.link === targetLink) {
+        this.extractingStory = false;
+      }
+    }
+  }
+
   setView(view: ActiveView, target?: string): void {
+    this.activeStory = null;
+    this.extractingStory = false;
     this.activeView = view;
     if (view === 'folder') {
       this.activeFolder = target ?? null;
@@ -1056,9 +1399,17 @@ class AppStore {
     } else if (view === 'listen-later' || view === 'podcasts') {
       this.mobileTab = 'audio';
     }
+    const scroller = document.querySelector<HTMLElement>('.content-scroll');
+    if (scroller) scroller.scrollTop = 0;
   }
 
   setMobileTab(tab: MobileTab): void {
+    this.activeStory = null;
+    this.extractingStory = false;
+    if (tab === 'today' && this.mobileTab === 'today' && this.activeView === 'today') {
+      document.querySelector<HTMLElement>('.content-scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     this.mobileTab = tab;
     if (tab === 'today') {
       this.setView('today');
@@ -1128,6 +1479,32 @@ class AppStore {
 
   closeSettings(): void {
     this.settingsOpen = false;
+  }
+
+  openAddFeed(): void {
+    this.addFeedOpen = true;
+  }
+
+  closeAddFeed(): void {
+    this.addFeedOpen = false;
+  }
+
+  openAddPodcast(prefill?: { query?: string; url?: string }): void {
+    this.addPodcastPrefill = prefill ?? null;
+    this.addPodcastOpen = true;
+  }
+
+  closeAddPodcast(): void {
+    this.addPodcastOpen = false;
+    this.addPodcastPrefill = null;
+  }
+
+  openSearch(): void {
+    this.searchOpen = true;
+  }
+
+  closeSearch(): void {
+    this.searchOpen = false;
   }
 
   private detachListeners(): void {

@@ -1,4 +1,5 @@
 import { db } from '../storage/db';
+import { feedDocIdFromUrl } from '../lib/feedShortcuts';
 import type {
   AudioProgressEntry,
   AuthUser,
@@ -7,6 +8,7 @@ import type {
   Feed,
   HistoryItem,
   PodcastEpisode,
+  PodcastSearchResult,
   PodcastShow,
   ReadStateSnapshot,
   Story,
@@ -283,18 +285,43 @@ export class LocalAdapter implements DataAdapter {
     return () => {};
   }
 
+  async addFeed(_uid: string, feed: Feed): Promise<Feed> {
+    const docId = feed.docId || feedDocIdFromUrl(feed.url);
+    const saved: Feed = {
+      ...feed,
+      id: feed.id || crypto.randomUUID(),
+      docId,
+      category: feed.category || 'General',
+      folder: feed.category || 'General',
+      preExtract: feed.preExtract !== false,
+    };
+    await db.put('feeds', saved);
+    return saved;
+  }
+
+  async deleteFeed(_uid: string, docId: string): Promise<void> {
+    const feeds = await db.getAll<Feed>('feeds');
+    const match = feeds.find((f) => (f.docId || feedDocIdFromUrl(f.url)) === docId);
+    if (match) await db.delete('feeds', match.url);
+  }
+
   subscribeReadState(_uid: string, onUpdate: (state: ReadStateSnapshot) => void): Unsubscribe {
     onUpdate({ readHashes: [], readLinks: [], readLaterLinks: [] });
     return () => {};
   }
 
   async markReadHash(): Promise<void> {}
+  async markReadHashes(): Promise<void> {}
 
   async loadUiPrefs(): Promise<UiPrefsSnapshot | null> {
     return { categoryOrder: ['Technology', 'World'], todayExcluded: [], muteWords: [] };
   }
 
-  async pullCloudStories(_uid: string, sinceMs: number): Promise<{ stories: Story[]; maxFetchedAt: number }> {
+  async pullCloudStories(
+    _uid: string,
+    sinceMs: number,
+    _cold = false,
+  ): Promise<{ stories: Story[]; maxFetchedAt: number }> {
     const existing = await db.getAll<Story>('stories');
     if (existing.length > 0) {
       const maxFetchedAt = existing.reduce((max, s) => Math.max(max, s.fetchedAt), sinceMs);
@@ -304,6 +331,10 @@ export class LocalAdapter implements DataAdapter {
     const samples = createSampleStories(now);
     await db.putMany('stories', samples);
     return { stories: samples, maxFetchedAt: now };
+  }
+
+  async extractArticle(): Promise<{ ok: boolean; error?: string }> {
+    return { ok: false, error: 'Full-text extraction unavailable in local preview.' };
   }
 
   subscribeBucket(
@@ -393,6 +424,23 @@ export class LocalAdapter implements DataAdapter {
       }
     });
     return () => {};
+  }
+
+  async searchPodcasts(): Promise<{ ok: boolean; results?: PodcastSearchResult[]; error?: string }> {
+    return { ok: false, error: 'Podcast search unavailable in local preview.' };
+  }
+
+  async subscribePodcast(_feedUrl: string): Promise<{ ok: boolean; podcast?: PodcastShow; error?: string }> {
+    return { ok: false, error: 'Podcast subscribe unavailable in local preview.' };
+  }
+
+  async refreshPodcasts(): Promise<{ ok: boolean; newEpisodes?: number; error?: string }> {
+    return { ok: true, newEpisodes: 0 };
+  }
+
+  async unsubscribePodcast(podcastId: string): Promise<{ ok: boolean; error?: string }> {
+    await db.delete('podcasts', podcastId);
+    return { ok: true };
   }
 
   async setEpisodePlayed(

@@ -255,15 +255,34 @@
         </select>
       </div>
 
-      {#if hasPlayedPodcasts}
+      <div class="podcast-right-actions">
         <button
           type="button"
-          class="pill-btn"
-          onclick={() => (appStore.showPlayedAudio = !appStore.showPlayedAudio)}
+          class="pill-btn primary-pill"
+          onclick={() => appStore.openAddPodcast()}
         >
-          {appStore.showPlayedAudio ? 'Hide played' : 'Show played'}
+          <Icon name="plus" size={14} />
+          <span>Add</span>
         </button>
-      {/if}
+        <button
+          type="button"
+          class="pill-btn icon-only-pill"
+          aria-label="Refresh podcasts"
+          title="Refresh podcasts"
+          onclick={() => void appStore.refreshPodcasts(true)}
+        >
+          <Icon name="refresh" size={14} />
+        </button>
+        {#if hasPlayedPodcasts}
+          <button
+            type="button"
+            class="pill-btn"
+            onclick={() => (appStore.showPlayedAudio = !appStore.showPlayedAudio)}
+          >
+            {appStore.showPlayedAudio ? 'Hide played' : 'Show played'}
+          </button>
+        {/if}
+      </div>
     </div>
 
     {#if filteredEpisodes.length === 0}
@@ -435,7 +454,17 @@
     }
   }
 
+  .podcast-right-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
   .pill-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     min-height: 32px;
     padding-inline: 12px;
     border-radius: var(--radius-pill);
@@ -445,6 +474,17 @@
     font-size: 12.5px;
     font-weight: 500;
     flex-shrink: 0;
+  }
+
+  .pill-btn.primary-pill {
+    background-color: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .pill-btn.icon-only-pill {
+    padding-inline: 8px;
   }
 
   .pill-btn:hover {

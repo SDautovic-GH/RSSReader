@@ -1,35 +1,102 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import AddFeedDialog from './components/AddFeedDialog.svelte';
+  import AddPodcastDialog from './components/AddPodcastDialog.svelte';
   import AudioHubView from './components/AudioHubView.svelte';
   import AudioMiniPlayer from './components/AudioMiniPlayer.svelte';
   import Icon from './components/Icon.svelte';
   import MobileTabBar from './components/MobileTabBar.svelte';
+  import ReaderView from './components/ReaderView.svelte';
+  import SearchSheet from './components/SearchSheet.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
   import Sidebar from './components/Sidebar.svelte';
   import SignInDialog from './components/SignInDialog.svelte';
   import StoryPreviewCard from './components/StoryPreviewCard.svelte';
   import UndoToast from './components/UndoToast.svelte';
-  import { formatTodayHeading } from './lib/sanitize';
+  import { formatRelativeTime, formatTodayHeading, resolveFaviconUrl } from './lib/sanitize';
   import { appStore } from './state/app.svelte';
   import { audioStore } from './state/audio.svelte';
   import { applyTheme } from './storage/boot';
+  import type { Feed, PodcastShow } from './types';
 
   const heading = $derived(
-    appStore.activeView === 'today' ? formatTodayHeading() : appStore.activeTitle,
+    appStore.mobileTab === 'library'
+      ? 'Library'
+      : appStore.activeView === 'today'
+        ? formatTodayHeading()
+        : appStore.activeTitle,
   );
 
   const statusText = $derived.by(() => {
-    const account = appStore.user?.email ? ` · ${appStore.user.email}` : '';
-    const base = `Brief${account} · ${appStore.feeds.length} feeds · ${appStore.unreadCount} unread`;
-    if (appStore.syncStatus === 'syncing') return `${base} · Syncing…`;
-    if (appStore.syncStatus === 'error') return `${base} · Error`;
-    return base;
+    if (appStore.syncStatus === 'syncing') return 'Syncing…';
+    if (appStore.syncStatus === 'error') return 'Sync issue';
+    if (appStore.mobileTab === 'library') {
+      return `${appStore.feeds.length} feeds · ${appStore.podcastShows.length} podcasts`;
+    }
+    switch (appStore.activeView) {
+      case 'today': {
+        if (appStore.unreadCount === 0) return 'All caught up';
+        const ago = appStore.lastSyncedAt ? formatRelativeTime(appStore.lastSyncedAt) : '';
+        return ago ? `${appStore.unreadCount} unread · Updated ${ago === 'now' ? 'just now' : `${ago} ago`}` : `${appStore.unreadCount} unread`;
+      }
+      case 'folder':
+      case 'feed':
+        return `${appStore.visibleStories.length} unread`;
+      case 'read-later':
+      case 'saved':
+      case 'history':
+        return `${appStore.visibleStories.length} item${appStore.visibleStories.length === 1 ? '' : 's'}`;
+      case 'listen-later':
+        return `${appStore.unplayedVoiceCount} unplayed`;
+      case 'podcasts':
+        return `${appStore.unplayedPodcastCount} unplayed`;
+    }
   });
 
   $effect(() => {
     const count = appStore.unreadCount;
     document.title = count > 0 ? `(${count}) Brief` : 'Brief';
   });
+
+  function scrollToSection(id: string): void {
+    const target = document.getElementById(`sec-${id}`);
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  function handleHeaderRefresh(): void {
+    if (appStore.activeView === 'podcasts') {
+      void appStore.refreshPodcasts(true);
+    } else {
+      void appStore.refresh();
+    }
+  }
+
+  function handleHeaderAdd(): void {
+    if (appStore.activeView === 'podcasts') {
+      appStore.openAddPodcast();
+    } else {
+      appStore.openAddFeed();
+    }
+  }
+
+  function confirmDeleteFeed(feed: Feed): void {
+    if (confirm(`Remove "${feed.name}"?`)) {
+      void appStore.deleteFeed(feed);
+    }
+  }
+
+  function confirmUnsubscribePodcast(show: PodcastShow): void {
+    if (confirm(`Unsubscribe from "${show.title}"?`)) {
+      void appStore.unsubscribePodcast(show);
+    }
+  }
+
+  function openPodcastShow(showId: string): void {
+    appStore.selectedPodcastId = showId;
+    appStore.setView('podcasts');
+  }
 
   onMount(() => {
     void appStore.init();
@@ -55,6 +122,11 @@
       if (event.key === '[') {
         event.preventDefault();
         appStore.toggleSidebar();
+      } else if (event.key === '/' && !appStore.searchOpen) {
+        event.preventDefault();
+        appStore.openSearch();
+      } else if (event.key === 'Escape' && appStore.activeStory) {
+        appStore.closeStory();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -70,7 +142,7 @@
 <div class={['shell', appStore.sidebarCollapsed && 'sidebar-is-collapsed']}>
   <Sidebar />
 
-  <div class="main-pane">
+  <div class={['main-pane', appStore.activeStory && 'is-reading']}>
     <header class="top-header">
       <div class="header-inner">
         <div class="header-titles">
@@ -84,11 +156,30 @@
         <div class="header-actions">
           <button
             type="button"
+            class="header-btn desk-only"
+            onclick={() => appStore.openSearch()}
+            aria-label="Search"
+            title="Search (/)"
+          >
+            <Icon name="search" size={18} />
+          </button>
+          <button
+            type="button"
             class="header-btn"
-            onclick={() => appStore.refresh()}
+            onclick={handleHeaderAdd}
+            disabled={!appStore.user}
+            aria-label={appStore.activeView === 'podcasts' ? 'Add podcast' : 'Add feed'}
+            title={appStore.activeView === 'podcasts' ? 'Add podcast' : 'Add feed'}
+          >
+            <Icon name="plus" size={19} />
+          </button>
+          <button
+            type="button"
+            class="header-btn"
+            onclick={handleHeaderRefresh}
             disabled={appStore.syncStatus === 'syncing' || !appStore.user}
-            aria-label="Refresh stories"
-            title="Refresh stories"
+            aria-label="Refresh"
+            title="Refresh"
           >
             <span class={[appStore.syncStatus === 'syncing' && 'spinning']}>
               <Icon name="refresh" size={18} />
@@ -109,105 +200,295 @@
 
     <main class="content-scroll">
       <div class={['content-inner', audioStore.track && 'has-player']}>
-        {#if appStore.errorMessage}
+        {#if appStore.errorMessage && !appStore.activeStory}
           <p class="error-banner" role="alert">{appStore.errorMessage}</p>
         {/if}
 
-        {#if appStore.mobileTab === 'bookmarks'}
-          <nav class="mobile-switcher" aria-label="Bookmarks views">
-            <button
-              type="button"
-              class={['switch-btn', appStore.activeView === 'read-later' && 'active']}
-              onclick={() => appStore.setView('read-later')}
-            >
-              Read Later
-            </button>
-            <button
-              type="button"
-              class={['switch-btn', appStore.activeView === 'saved' && 'active']}
-              onclick={() => appStore.setView('saved')}
-            >
-              Saved
-            </button>
-            <button
-              type="button"
-              class={['switch-btn', appStore.activeView === 'history' && 'active']}
-              onclick={() => appStore.setView('history')}
-            >
-              History
-            </button>
-          </nav>
-        {:else if appStore.mobileTab === 'audio'}
-          <nav class="mobile-switcher" aria-label="Audio views">
-            <button
-              type="button"
-              class={['switch-btn', appStore.activeView === 'listen-later' && 'active']}
-              onclick={() => appStore.setView('listen-later')}
-            >
-              Listen Later
-            </button>
-            <button
-              type="button"
-              class={['switch-btn', appStore.activeView === 'podcasts' && 'active']}
-              onclick={() => appStore.setView('podcasts')}
-            >
-              Podcasts
-            </button>
-          </nav>
-        {/if}
+        {#if appStore.activeStory}
+          <ReaderView story={appStore.activeStory} />
+        {:else}
+          {#if appStore.mobileTab === 'bookmarks'}
+            <nav class="mobile-switcher" aria-label="Bookmarks views">
+              <button
+                type="button"
+                class={['switch-btn', appStore.activeView === 'read-later' && 'active']}
+                onclick={() => appStore.setView('read-later')}
+              >
+                Read Later
+              </button>
+              <button
+                type="button"
+                class={['switch-btn', appStore.activeView === 'saved' && 'active']}
+                onclick={() => appStore.setView('saved')}
+              >
+                Saved
+              </button>
+              <button
+                type="button"
+                class={['switch-btn', appStore.activeView === 'history' && 'active']}
+                onclick={() => appStore.setView('history')}
+              >
+                History
+              </button>
+            </nav>
+          {:else if appStore.mobileTab === 'audio'}
+            <nav class="mobile-switcher" aria-label="Audio views">
+              <button
+                type="button"
+                class={['switch-btn', appStore.activeView === 'listen-later' && 'active']}
+                onclick={() => appStore.setView('listen-later')}
+              >
+                Listen Later
+              </button>
+              <button
+                type="button"
+                class={['switch-btn', appStore.activeView === 'podcasts' && 'active']}
+                onclick={() => appStore.setView('podcasts')}
+              >
+                Podcasts
+              </button>
+            </nav>
+          {/if}
 
-        {#if appStore.mobileTab === 'library'}
-          <section class="mobile-library" aria-label="Following">
-            <h2 class="lib-heading">Following</h2>
-            {#if appStore.folders.length === 0}
-              <p class="empty-copy">No feeds loaded yet.</p>
-            {:else}
-              <ul class="lib-list">
-                {#each appStore.folders as folder (folder.name)}
-                  <li>
+          {#if appStore.mobileTab === 'library'}
+            <section class="mobile-library" aria-label="Library">
+              <div class="lib-quick-actions">
+                <button
+                  type="button"
+                  class="lib-action-pill is-primary"
+                  onclick={() => appStore.openAddFeed()}
+                >
+                  <Icon name="plus" size={15} />
+                  <span>Add Feed</span>
+                </button>
+                <button
+                  type="button"
+                  class="lib-action-pill"
+                  onclick={() => appStore.openAddPodcast()}
+                >
+                  <Icon name="podcast" size={15} />
+                  <span>Add Podcast</span>
+                </button>
+              </div>
+
+              <h2 class="lib-heading">Following</h2>
+              {#if appStore.folders.length === 0}
+                <p class="empty-copy">No feeds yet. Tap Add Feed to subscribe.</p>
+              {:else}
+                <ul class="lib-list">
+                  {#each appStore.folders as folder (folder.name)}
+                    <li class="lib-folder-item">
+                      <div class="lib-folder-row">
+                        <button
+                          type="button"
+                          class="lib-chevron"
+                          aria-label={appStore.expandedFolders.has(folder.name)
+                            ? `Collapse ${folder.name}`
+                            : `Expand ${folder.name}`}
+                          aria-expanded={appStore.expandedFolders.has(folder.name)}
+                          onclick={() => appStore.toggleFolder(folder.name)}
+                        >
+                          <Icon
+                            name={appStore.expandedFolders.has(folder.name)
+                              ? 'chevron-down'
+                              : 'chevron-right'}
+                            size={16}
+                          />
+                        </button>
+                        <button
+                          type="button"
+                          class="lib-folder-btn"
+                          onclick={() => appStore.setView('folder', folder.name)}
+                        >
+                          <span>{folder.name}</span>
+                          <span class="lib-count">{folder.unreadCount}</span>
+                        </button>
+                      </div>
+
+                      {#if appStore.expandedFolders.has(folder.name)}
+                        <ul class="lib-feeds">
+                          {#each folder.feeds as feed (feed.url)}
+                            <li class="lib-feed-row">
+                              <button
+                                type="button"
+                                class="lib-feed-btn"
+                                onclick={() => appStore.setView('feed', feed.url)}
+                              >
+                                {#if resolveFaviconUrl(feed.favicon, undefined, feed.url)}
+                                  <img
+                                    src={resolveFaviconUrl(feed.favicon, undefined, feed.url)}
+                                    alt=""
+                                    class="lib-favicon"
+                                    loading="lazy"
+                                    referrerpolicy="no-referrer"
+                                  />
+                                {:else}
+                                  <Icon name="rss" size={14} />
+                                {/if}
+                                <span class="lib-feed-name">{feed.name}</span>
+                                {#if (folder.feedUnreadCounts[feed.url] ?? 0) > 0}
+                                  <span class="lib-count">{folder.feedUnreadCounts[feed.url]}</span>
+                                {/if}
+                              </button>
+                              <button
+                                type="button"
+                                class="lib-del-btn"
+                                aria-label={`Remove ${feed.name}`}
+                                onclick={() => confirmDeleteFeed(feed)}
+                              >
+                                <Icon name="trash" size={14} />
+                              </button>
+                            </li>
+                          {/each}
+                        </ul>
+                      {/if}
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
+
+              <h2 class="lib-heading lib-heading-gap">Podcasts</h2>
+              {#if appStore.podcastShows.length === 0}
+                <p class="empty-copy">No podcasts subscribed yet.</p>
+              {:else}
+                <ul class="lib-list">
+                  {#each appStore.podcastShows as show (show.id)}
+                    <li class="lib-feed-row">
+                      <button
+                        type="button"
+                        class="lib-feed-btn"
+                        onclick={() => openPodcastShow(show.id)}
+                      >
+                        <Icon name="podcast" size={16} />
+                        <span class="lib-feed-name">{show.title}</span>
+                        {#if appStore.unplayedCountForShow(show.id) > 0}
+                          <span class="lib-count">{appStore.unplayedCountForShow(show.id)}</span>
+                        {/if}
+                      </button>
+                      <button
+                        type="button"
+                        class="lib-del-btn"
+                        aria-label={`Unsubscribe from ${show.title}`}
+                        onclick={() => confirmUnsubscribePodcast(show)}
+                      >
+                        <Icon name="trash" size={14} />
+                      </button>
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
+            </section>
+          {:else if appStore.isAudioView}
+            <AudioHubView />
+          {:else if appStore.visibleStories.length === 0}
+            <section class="empty-state" aria-label="All caught up">
+              <h2 class="empty-title">
+                {appStore.syncStatus === 'syncing'
+                  ? 'Checking for stories…'
+                  : appStore.isDurableView
+                    ? `No ${appStore.activeTitle} items yet`
+                    : 'All caught up'}
+              </h2>
+              <p class="empty-copy">
+                {appStore.syncStatus === 'syncing'
+                  ? 'Pulling your latest synced items.'
+                  : appStore.isDurableView
+                    ? 'Items synced from Today or added here will appear automatically.'
+                    : 'No unread stories in this view.'}
+              </p>
+            </section>
+          {:else if appStore.activeView === 'today'}
+            {#if appStore.todaySections.length > 1}
+              <nav class="jump-bar" aria-label="Jump to folder">
+                {#each appStore.todaySections as sec (sec.id)}
+                  <button
+                    type="button"
+                    class="jump-pill"
+                    onclick={() => scrollToSection(sec.id)}
+                  >
+                    <span>{sec.name}</span>
+                    <span class="jump-count">{sec.stories.length}</span>
+                  </button>
+                {/each}
+              </nav>
+            {/if}
+
+            <div class="today-sections">
+              {#each appStore.todaySections as sec, secIdx (sec.id)}
+                <section id={`sec-${sec.id}`} class="cat-section">
+                  <header class="cat-header">
+                    <h2 class="cat-title">{sec.name}</h2>
+                    <span class="cat-count">{sec.stories.length}</span>
+                  </header>
+
+                  <div class="story-stream">
+                    {#each sec.stories as story, idx (story.link)}
+                      <StoryPreviewCard
+                        {story}
+                        favicon={appStore.getFavicon(story)}
+                        lead={secIdx === 0 && idx === 0}
+                        durable={false}
+                      />
+                    {/each}
+                  </div>
+
+                  <div class="cat-end">
                     <button
                       type="button"
-                      class="lib-folder-btn"
-                      onclick={() => appStore.setView('folder', folder.name)}
+                      class="mark-section-btn"
+                      onclick={() =>
+                        void appStore.markManyRead(
+                          sec.stories,
+                          `Marked ${sec.name} read`,
+                        )}
                     >
-                      <span>{folder.name}</span>
-                      <span class="lib-count">{folder.unreadCount}</span>
+                      <Icon name="check" size={14} />
+                      <span>Mark {sec.stories.length} read</span>
                     </button>
-                  </li>
-                {/each}
-              </ul>
+                  </div>
+                </section>
+              {/each}
+            </div>
+
+            <div class="today-footer">
+              <button
+                type="button"
+                class="mark-all-btn"
+                onclick={() => void appStore.markManyRead(appStore.visibleStories, 'Marked all read')}
+              >
+                <Icon name="check" size={15} />
+                <span>Mark All Read ({appStore.visibleStories.length})</span>
+              </button>
+            </div>
+          {:else}
+            <div class="story-stream">
+              {#each appStore.visibleStories as story, idx (story.link)}
+                <StoryPreviewCard
+                  {story}
+                  favicon={appStore.getFavicon(story)}
+                  lead={idx === 0}
+                  durable={appStore.isDurableView}
+                />
+              {/each}
+            </div>
+
+            {#if !appStore.isDurableView && appStore.visibleStories.length > 0}
+              <div class="today-footer">
+                <button
+                  type="button"
+                  class="mark-all-btn"
+                  onclick={() =>
+                    void appStore.markManyRead(
+                      appStore.visibleStories,
+                      `Marked ${appStore.visibleStories.length} read`,
+                    )}
+                >
+                  <Icon name="check" size={15} />
+                  <span>Mark {appStore.visibleStories.length} read</span>
+                </button>
+              </div>
             {/if}
-          </section>
-        {:else if appStore.isAudioView}
-          <AudioHubView />
-        {:else if appStore.visibleStories.length === 0}
-          <section class="empty-state" aria-label="All caught up">
-            <h2 class="empty-title">
-              {appStore.syncStatus === 'syncing'
-                ? 'Checking for stories…'
-                : appStore.isDurableView
-                  ? `No ${appStore.activeTitle} items yet`
-                  : 'All caught up'}
-            </h2>
-            <p class="empty-copy">
-              {appStore.syncStatus === 'syncing'
-                ? 'Pulling your latest synced items.'
-                : appStore.isDurableView
-                  ? 'Items synced from Today or added here will appear automatically.'
-                  : 'No unread stories in this view.'}
-            </p>
-          </section>
-        {:else}
-          <div class="story-stream">
-            {#each appStore.visibleStories as story, idx (story.link)}
-              <StoryPreviewCard
-                {story}
-                favicon={appStore.getFavicon(story)}
-                lead={idx === 0}
-                durable={appStore.isDurableView}
-              />
-            {/each}
-          </div>
+          {/if}
         {/if}
       </div>
     </main>
@@ -217,6 +498,9 @@
 <AudioMiniPlayer />
 <UndoToast />
 <MobileTabBar />
+<SearchSheet />
+<AddFeedDialog />
+<AddPodcastDialog />
 <SettingsDialog />
 <SignInDialog />
 
@@ -240,7 +524,6 @@
       grid-template-columns: var(--sidebar-rail-w) minmax(0, var(--content-max-w));
     }
 
-    /* Full-bleed edge-to-edge header divider spanning 100vw even when columns are centered */
     .shell::before {
       content: '';
       position: fixed;
@@ -273,7 +556,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: 12px;
     height: 100%;
     max-width: var(--content-max-w);
     margin-inline: auto;
@@ -320,7 +603,7 @@
   .header-actions {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 2px;
     flex-shrink: 0;
   }
 
@@ -328,8 +611,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 36px;
-    height: 36px;
+    width: 34px;
+    height: 34px;
     border-radius: var(--radius-pill);
     color: var(--text-2);
   }
@@ -353,11 +636,137 @@
   .content-inner {
     max-width: var(--content-max-w);
     margin-inline: auto;
-    padding: 18px 14px 56px;
+    padding: 14px 14px 56px;
   }
 
   .content-inner.has-player {
     padding-block-end: 132px;
+  }
+
+  .jump-bar {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 10;
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 6px 0 12px;
+    margin-block-end: 6px;
+    background-color: var(--bg-canvas);
+  }
+
+  .jump-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .jump-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 30px;
+    padding-inline: 12px;
+    border-radius: var(--radius-pill);
+    background-color: var(--bg-elevated);
+    border: 1px solid var(--hairline);
+    font-size: 12.5px;
+    font-weight: 550;
+    color: var(--text-2);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .jump-pill:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .jump-count {
+    font-size: 11.5px;
+    color: var(--text-3);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .today-sections {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .cat-section {
+    scroll-margin-block-start: 56px;
+  }
+
+  .cat-header {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-block-end: 10px;
+  }
+
+  .cat-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--text-2);
+  }
+
+  .cat-count {
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-3);
+  }
+
+  .cat-end {
+    display: flex;
+    justify-content: flex-end;
+    padding-block-start: 2px;
+  }
+
+  .mark-section-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 30px;
+    padding-inline: 12px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--hairline);
+    background-color: var(--bg-elevated);
+    color: var(--text-3);
+    font-size: 12.5px;
+    font-weight: 550;
+  }
+
+  .mark-section-btn:hover {
+    color: var(--text-1);
+    border-color: var(--border);
+  }
+
+  .today-footer {
+    display: flex;
+    justify-content: center;
+    padding-block: 26px 8px;
+  }
+
+  .mark-all-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 38px;
+    padding-inline: 18px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border);
+    background-color: var(--bg-elevated);
+    color: var(--text-1);
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+
+  .mark-all-btn:hover {
+    background-color: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
   }
 
   .mobile-switcher {
@@ -386,13 +795,21 @@
   }
 
   @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
+    .desk-only {
+      display: none;
+    }
+
+    .main-pane.is-reading .top-header {
+      display: none;
+    }
+
     .top-header {
       height: auto;
       min-height: 58px;
     }
 
     .header-inner {
-      padding: 10px 16px;
+      padding: 10px 14px;
     }
 
     .mobile-brand-logo {
@@ -405,7 +822,23 @@
     }
 
     .content-inner {
-      padding: 10px 0 calc(88px + env(safe-area-inset-bottom, 0px));
+      padding: 8px 0 calc(92px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .main-pane.is-reading .content-inner {
+      padding: env(safe-area-inset-top, 0px) 0 40px;
+    }
+
+    .jump-bar {
+      padding-inline: 14px;
+    }
+
+    .cat-header {
+      padding-inline: 14px;
+    }
+
+    .cat-end {
+      padding-inline: 14px;
     }
 
     .mobile-library {
@@ -456,16 +889,47 @@
   }
 
   .mobile-library {
-    padding-block: 8px;
+    padding-block: 6px 18px;
+  }
+
+  .lib-quick-actions {
+    display: flex;
+    gap: 8px;
+    margin-block-end: 18px;
+  }
+
+  .lib-action-pill {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 40px;
+    border-radius: var(--radius-pill);
+    background-color: var(--bg-elevated);
+    border: 1px solid var(--border);
+    color: var(--text-1);
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .lib-action-pill.is-primary {
+    background-color: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
   }
 
   .lib-heading {
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 650;
     letter-spacing: 0.05em;
     text-transform: uppercase;
     color: var(--text-3);
-    margin-block-end: 10px;
+    margin-block-end: 8px;
+  }
+
+  .lib-heading-gap {
+    margin-block-start: 22px;
   }
 
   .lib-list {
@@ -473,21 +937,99 @@
     flex-direction: column;
   }
 
+  .lib-folder-item {
+    border-block-end: 1px solid var(--hairline);
+  }
+
+  .lib-folder-row {
+    display: flex;
+    align-items: center;
+    min-height: 46px;
+  }
+
+  .lib-chevron {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 36px;
+    color: var(--text-3);
+    flex-shrink: 0;
+  }
+
   .lib-folder-btn {
+    flex: 1;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    width: 100%;
-    min-height: 46px;
-    padding-inline: 4px;
-    border-block-end: 1px solid var(--hairline);
-    font-size: 16px;
-    font-weight: 500;
+    min-height: 44px;
+    padding-inline: 2px 6px;
+    font-size: 15.5px;
+    font-weight: 550;
     color: var(--text-1);
+    text-align: start;
+  }
+
+  .lib-feeds {
+    display: flex;
+    flex-direction: column;
+    padding-inline-start: 28px;
+    padding-block-end: 6px;
+  }
+
+  .lib-feed-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+  }
+
+  .lib-feed-btn {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    min-height: 38px;
+    font-size: 14.5px;
+    color: var(--text-2);
+    text-align: start;
+  }
+
+  .lib-favicon {
+    width: 16px;
+    height: 16px;
+    border-radius: 3px;
+    object-fit: cover;
+    flex-shrink: 0;
+  }
+
+  .lib-feed-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .lib-del-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-pill);
+    color: var(--text-3);
+    flex-shrink: 0;
+  }
+
+  .lib-del-btn:hover {
+    background-color: var(--danger-bg);
+    color: var(--danger);
   }
 
   .lib-count {
-    font-size: 13.5px;
+    font-size: 13px;
     font-variant-numeric: tabular-nums;
     color: var(--text-3);
   }

@@ -1,0 +1,348 @@
+import { cleanExcerpt, decodeEntities, isSafeHttpUrl } from '../lib/sanitize';
+import type { Feed, Story } from '../types';
+
+export function isBlueskyFeed(url: string): boolean {
+  const u = String(url || '').trim().toLowerCase();
+  return u.startsWith('@') || u.includes('bsky.app') || u.includes('bsky.social');
+}
+
+export function isNewsletterBridgeFeed(url: string): boolean {
+  return String(url || '').toLowerCase().includes('today-newsletter-bridge');
+}
+
+export function isClientOnlyFeed(url: string): boolean {
+  return isBlueskyFeed(url) || isNewsletterBridgeFeed(url);
+}
+
+export function extractBlueskyActor(rawUrl: string): string | null {
+  const raw = String(rawUrl || '').trim();
+  if (!raw) return null;
+  if (raw.startsWith('@')) {
+    const clean = raw.slice(1).trim().replace(/^\/+/, '');
+    if (!clean) return null;
+    return clean.includes('.') ? clean : `${clean}.bsky.social`;
+  }
+  const match = raw.match(/bsky\.app\/profile\/([^/?#]+)/i);
+  if (match?.[1]) return decodeURIComponent(match[1]);
+  const bareHandle = raw.match(/^([a-zA-Z0-9._-]+\.bsky\.social)$/i);
+  if (bareHandle?.[1]) return bareHandle[1];
+  return null;
+}
+
+function escapeHtml(text: string): string {
+  return String(text || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function linkifyBlueskyText(text: string, facets?: unknown[]): string {
+  if (!text) return '';
+  if (!Array.isArray(facets) || facets.length === 0) {
+    return escapeHtml(text).replace(/\n/g, '<br>');
+  }
+
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+  const bytes = encoder.encode(text);
+
+  type Span = { start: number; end: number; uri: string };
+  const spans: Span[] = [];
+  for (const facet of facets) {
+    if (!facet || typeof facet !== 'object') continue;
+    const f = facet as {
+      index?: { byteStart?: number; byteEnd?: number };
+      features?: Array<{ $type?: string; uri?: string }>;
+    };
+    const linkFeat = f.features?.find(
+      (feat) => feat.$type === 'app.bsky.richtext.facet#link' && feat.uri && isSafeHttpUrl(feat.uri),
+    );
+    const start = f.index?.byteStart ?? -1;
+    const end = f.index?.byteEnd ?? -1;
+    if (linkFeat?.uri && start >= 0 && end > start && end <= bytes.length) {
+      spans.push({ start, end, uri: linkFeat.uri });
+    }
+  }
+  if (spans.length === 0) {
+    return escapeHtml(text).replace(/\n/g, '<br>');
+  }
+  spans.sort((a, b) => a.start - b.start);
+
+  let out = '';
+  let cursor = 0;
+  for (const s of spans) {
+    if (s.start < cursor) continue;
+    out += escapeHtml(decoder.decode(bytes.slice(cursor, s.start))).replace(/\n/g, '<br>');
+    const label = escapeHtml(decoder.decode(bytes.slice(s.start, s.end)));
+    out += `<a href="${escapeHtml(s.uri)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+    cursor = s.end;
+  }
+  out += escapeHtml(decoder.decode(bytes.slice(cursor))).replace(/\n/g, '<br>');
+  return out;
+}
+
+interface BskyImage {
+  thumb?: string;
+  fullsize?: string;
+  alt?: string;
+}
+
+interface BskyPost {
+  uri?: string;
+  author?: {
+    did?: string;
+    handle?: string;
+    displayName?: string;
+  };
+  record?: {
+    text?: string;
+    createdAt?: string;
+    facets?: unknown[];
+  };
+  embed?: {
+    $type?: string;
+    images?: BskyImage[];
+    external?: { uri?: string; title?: string; description?: string; thumb?: string };
+    media?: { $type?: string; images?: BskyImage[]; external?: { uri?: string; title?: string; description?: string; thumb?: string } };
+    record?: {
+      $type?: string;
+      author?: { handle?: string; displayName?: string };
+      value?: { text?: string };
+      record?: {
+        $type?: string;
+        author?: { handle?: string; displayName?: string };
+        value?: { text?: string };
+      };
+    };
+  };
+}
+
+interface BskyFeedItem {
+  post?: BskyPost;
+  reason?: { $type?: string; by?: { displayName?: string; handle?: string } };
+  reply?: {
+    parent?: {
+      $type?: string;
+      author?: { handle?: string; displayName?: string };
+      record?: { text?: string };
+      value?: { text?: string };
+    };
+  };
+}
+
+function buildBlueskyHtml(item: BskyFeedItem): { html: string; image: string } {
+  const post = item.post;
+  if (!post) return { html: '', image: '' };
+  const record = post.record || {};
+  const parts: string[] = [];
+  let image = '';
+
+  if (item.reason?.$type === 'app.bsky.feed.defs#reasonRepost' && item.reason.by) {
+    const by = item.reason.by.displayName || item.reason.by.handle || 'someone';
+    parts.push(`<p><em>Reposted by ${escapeHtml(by)}</em></p>`);
+  }
+
+  if (record.text) {
+    parts.push(`<p>${linkifyBlueskyText(record.text, record.facets)}</p>`);
+  }
+
+  const emb = post.embed;
+  const images =
+    emb?.$type === 'app.bsky.embed.images#view'
+      ? emb.images
+      : emb?.$type === 'app.bsky.embed.recordWithMedia#view' &&
+          emb.media?.$type === 'app.bsky.embed.images#view'
+        ? emb.media.images
+        : undefined;
+
+  if (Array.isArray(images) && images.length > 0) {
+    for (const img of images) {
+      const src = img.fullsize || img.thumb || '';
+      if (!isSafeHttpUrl(src)) continue;
+      if (!image) image = img.thumb && isSafeHttpUrl(img.thumb) ? img.thumb : src;
+      parts.push(
+        `<figure><img src="${escapeHtml(src)}" alt="${escapeHtml(img.alt || '')}" loading="lazy" referrerpolicy="no-referrer"></figure>`,
+      );
+    }
+  }
+
+  const ext =
+    emb?.$type === 'app.bsky.embed.external#view'
+      ? emb.external
+      : emb?.$type === 'app.bsky.embed.recordWithMedia#view' &&
+          emb.media?.$type === 'app.bsky.embed.external#view'
+        ? emb.media.external
+        : undefined;
+
+  if (ext?.uri && isSafeHttpUrl(ext.uri)) {
+    if (!image && ext.thumb && isSafeHttpUrl(ext.thumb)) image = ext.thumb;
+    const label = escapeHtml(ext.title || ext.uri);
+    const desc = ext.description ? `<p>${escapeHtml(ext.description)}</p>` : '';
+    parts.push(
+      `<blockquote><p><a href="${escapeHtml(ext.uri)}" target="_blank" rel="noopener noreferrer">${label}</a></p>${desc}</blockquote>`,
+    );
+  }
+
+  const quoted = emb?.record?.record || emb?.record;
+  if (
+    quoted &&
+    quoted.$type !== 'app.bsky.embed.record#viewNotFound' &&
+    quoted.$type !== 'app.bsky.embed.record#viewBlocked'
+  ) {
+    const qText = (quoted.value?.text || '').trim();
+    const qAuthor = quoted.author?.displayName || quoted.author?.handle || '';
+    if (qText || qAuthor) {
+      parts.push(
+        `<blockquote><p><strong>${escapeHtml(qAuthor)}</strong></p>${qText ? `<p>${escapeHtml(qText)}</p>` : ''}</blockquote>`,
+      );
+    }
+  }
+
+  return { html: parts.join('\n'), image };
+}
+
+export async function fetchBlueskyFeed(feed: Feed, limit = 20): Promise<Story[]> {
+  const actor = extractBlueskyActor(feed.url);
+  if (!actor) return [];
+
+  const apiUrl = `https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?actor=${encodeURIComponent(actor)}&limit=${limit}`;
+  const res = await fetch(apiUrl, { cache: 'no-store', signal: AbortSignal.timeout(7000) });
+  if (!res.ok) return [];
+  const data = (await res.json()) as { feed?: BskyFeedItem[] };
+  if (!Array.isArray(data?.feed)) return [];
+
+  const now = Date.now();
+  const seen = new Set<string>();
+  const stories: Story[] = [];
+
+  for (const item of data.feed) {
+    const post = item.post;
+    if (!post) continue;
+    const rkey = post.uri?.split('/').pop();
+    const handle = post.author?.handle;
+    if (!rkey || !handle) continue;
+    const link = `https://bsky.app/profile/${handle}/post/${rkey}`;
+    if (seen.has(link)) continue;
+    seen.add(link);
+
+    const record = post.record || {};
+    const text = (record.text || '').trim();
+    const isRepost = item.reason?.$type === 'app.bsky.feed.defs#reasonRepost';
+    const rawTitle = text || (isRepost ? '[Repost]' : '[Post]');
+    const title = rawTitle.length > 120 ? `${rawTitle.slice(0, 119)}…` : rawTitle;
+    const { html, image } = buildBlueskyHtml(item);
+    const ts = record.createdAt ? Date.parse(record.createdAt) : now;
+
+    stories.push({
+      id: `bsky:${handle}:${rkey}`,
+      link,
+      title,
+      source: feed.name || `@${handle}`,
+      feedUrl: feed.url,
+      category: feed.category || 'Social',
+      author: post.author?.displayName || handle,
+      excerpt: text.slice(0, 1500),
+      body: html,
+      bodyExtracted: true,
+      image,
+      audioUrl: '',
+      publishedAt: Number.isFinite(ts) ? ts : now,
+      fetchedAt: now,
+    });
+  }
+
+  return stories;
+}
+
+function getTagText(parent: Element, selectors: string[]): string {
+  for (const sel of selectors) {
+    const node = parent.querySelector(sel);
+    if (node?.textContent?.trim()) return node.textContent.trim();
+  }
+  return '';
+}
+
+function extractFirstImageFromHtml(html: string): string {
+  const match = String(html || '').match(/<img[^>]+src=["']([^"']+)["']/i);
+  return match?.[1] && isSafeHttpUrl(match[1]) ? match[1] : '';
+}
+
+export async function fetchNewsletterFeed(feed: Feed): Promise<Story[]> {
+  if (!isSafeHttpUrl(feed.url)) return [];
+  const res = await fetch(feed.url, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+  if (!res.ok) return [];
+  const xml = await res.text();
+  if (!xml) return [];
+
+  const doc = new DOMParser().parseFromString(xml, 'text/xml');
+  if (doc.querySelector('parsererror')) return [];
+
+  const now = Date.now();
+  const stories: Story[] = [];
+  const items = Array.from(doc.querySelectorAll('item'));
+  for (const item of items) {
+    const link = getTagText(item, ['link', 'guid']);
+    if (!link || !isSafeHttpUrl(link)) continue;
+    const rawTitle = getTagText(item, ['title']) || 'Newsletter';
+    const rawDate = getTagText(item, ['pubDate', 'published', 'updated']);
+    const parsedTs = rawDate ? Date.parse(rawDate) : now;
+    const author = decodeEntities(getTagText(item, ['author', 'dc\\:creator', 'creator']));
+    const encodedNode =
+      item.getElementsByTagName('content:encoded')[0] ||
+      item.getElementsByTagNameNS('*', 'encoded')[0];
+    const desc = getTagText(item, ['description', 'summary']);
+    const body = encodedNode?.textContent?.trim() || desc;
+    const image = extractFirstImageFromHtml(body);
+
+    stories.push({
+      id: `nl:${link}`,
+      link,
+      title: decodeEntities(rawTitle),
+      source: feed.name || 'Newsletters',
+      feedUrl: feed.url,
+      category: feed.category || 'Newsletters',
+      author,
+      excerpt: cleanExcerpt(desc || body).slice(0, 600),
+      body,
+      bodyExtracted: true,
+      image,
+      audioUrl: '',
+      publishedAt: Number.isFinite(parsedTs) ? parsedTs : now,
+      fetchedAt: now,
+    });
+  }
+
+  return stories;
+}
+
+/**
+ * Fetches all client-only feeds (Bluesky & Newsletter Bridge) with bounded concurrency.
+ * Never throws on individual feed failures so one dead account cannot block Today.
+ */
+export async function fetchAllClientFeeds(feeds: Feed[]): Promise<Story[]> {
+  const targets = feeds.filter((f) => isClientOnlyFeed(f.url));
+  if (targets.length === 0) return [];
+
+  const results: Story[] = [];
+  const concurrency = 4;
+  let index = 0;
+
+  async function worker(): Promise<void> {
+    while (index < targets.length) {
+      const feed = targets[index++];
+      try {
+        const items = isBlueskyFeed(feed.url)
+          ? await fetchBlueskyFeed(feed, 20)
+          : await fetchNewsletterFeed(feed);
+        results.push(...items);
+      } catch (err) {
+        console.warn('[clientFeeds]', feed.url, err instanceof Error ? err.message : err);
+      }
+    }
+  }
+
+  const workers = Array.from({ length: Math.min(concurrency, targets.length) }, () => worker());
+  await Promise.allSettled(workers);
+  return results;
+}

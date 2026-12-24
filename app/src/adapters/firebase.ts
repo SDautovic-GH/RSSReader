@@ -30,7 +30,8 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 import { hashLink, linkToDocId, sha256Hex24 } from '../lib/hash';
-import { cleanExcerpt, decodeEntities, isSafeHttpUrl } from '../lib/sanitize';
+import { feedDocIdFromUrl } from '../lib/feedShortcuts';
+import { cleanExcerpt, decodeEntities, getGoogleFaviconUrl, isSafeHttpUrl } from '../lib/sanitize';
 import type {
   AudioProgressEntry,
   AuthUser,
@@ -39,6 +40,7 @@ import type {
   Feed,
   HistoryItem,
   PodcastEpisode,
+  PodcastSearchResult,
   PodcastShow,
   ReadStateSnapshot,
   Story,
@@ -59,6 +61,7 @@ const firebaseConfig = {
 const APP_ID = 'rss-reader-fyi';
 const VOICE_SYNTH_URL = 'https://us-central1-rss-reader-fyi.cloudfunctions.net/synthesizeVoice';
 const PODCAST_API_URL = 'https://us-central1-rss-reader-fyi.cloudfunctions.net/podcastApi';
+const EXTRACT_ARTICLE_URL = 'https://extractarticle-dj3dxu3xwq-uc.a.run.app';
 const NINETY_DAYS_MS = 90 * 86_400_000;
 
 export function friendlyAuthError(code?: string): string {
@@ -245,6 +248,32 @@ export class FirebaseAdapter implements DataAdapter {
     );
   }
 
+  async addFeed(uid: string, feed: Feed): Promise<Feed> {
+    const docId = feed.docId || feedDocIdFromUrl(feed.url);
+    const category = (feed.category || feed.folder || 'General').trim().slice(0, 200) || 'General';
+    const name = (feed.name || feed.title || feed.url).trim().slice(0, 300);
+    const favicon = feed.favicon || getGoogleFaviconUrl(feed.url, 64) || '';
+    // Strictly match firestore.rules isValidFeed allowlist (no extra keys).
+    const payload = {
+      id: (feed.id || crypto.randomUUID()).slice(0, 200),
+      docId: docId.slice(0, 200),
+      name,
+      title: name,
+      url: feed.url.trim().slice(0, 2000),
+      category,
+      folder: category,
+      favicon: favicon.slice(0, 2000),
+      preExtract: feed.preExtract !== false,
+    };
+    await setDoc(this.userDoc(uid, 'feeds', docId), payload);
+    return { ...payload, favicon: payload.favicon || undefined };
+  }
+
+  async deleteFeed(uid: string, docId: string): Promise<void> {
+    if (!docId) return;
+    await deleteDoc(this.userDoc(uid, 'feeds', docId));
+  }
+
   subscribeReadState(
     uid: string,
     onUpdate: (state: ReadStateSnapshot) => void,
@@ -271,19 +300,29 @@ export class FirebaseAdapter implements DataAdapter {
 
   async markReadHash(uid: string, hash: string, isRead: boolean): Promise<void> {
     if (!hash) return;
+    await this.markReadHashes(uid, [hash], isRead);
+  }
+
+  async markReadHashes(uid: string, hashes: string[], isRead: boolean): Promise<void> {
+    const clean = Array.from(new Set(hashes.filter(Boolean)));
+    if (clean.length === 0) return;
     const stateRef = this.userDoc(uid, 'state', 'readState');
     const updatedAt = new Date().toISOString();
-    try {
-      await updateDoc(stateRef, {
-        readHashes: isRead ? arrayUnion(hash) : arrayRemove(hash),
-        updatedAt,
-      });
-    } catch (err) {
-      const code = (err as { code?: string })?.code;
-      if (code === 'not-found' && isRead) {
-        await setDoc(stateRef, { readHashes: [hash], updatedAt });
-      } else {
-        throw err;
+    // Chunk defensively so large bulk mark-read ops stay well under Firestore limits.
+    for (let i = 0; i < clean.length; i += 250) {
+      const chunk = clean.slice(i, i + 250);
+      try {
+        await updateDoc(stateRef, {
+          readHashes: isRead ? arrayUnion(...chunk) : arrayRemove(...chunk),
+          updatedAt,
+        });
+      } catch (err) {
+        const code = (err as { code?: string })?.code;
+        if (code === 'not-found' && isRead) {
+          await setDoc(stateRef, { readHashes: chunk, updatedAt });
+        } else {
+          throw err;
+        }
       }
     }
   }
@@ -299,47 +338,105 @@ export class FirebaseAdapter implements DataAdapter {
     };
   }
 
+  private mapStoryDoc(docId: string, s: Record<string, unknown>): Story | null {
+    const link = typeof s.link === 'string' ? s.link : '';
+    if (!link) return null;
+    const fetchedAt = typeof s.fetchedAt === 'number' ? s.fetchedAt : Date.now();
+    const publishedAt = typeof s.publishedAt === 'number' ? s.publishedAt : fetchedAt;
+    return {
+      id: typeof s.id === 'string' && s.id ? s.id : `cs:${docId}`,
+      link,
+      title: decodeEntities(typeof s.title === 'string' ? s.title : 'Untitled'),
+      source: typeof s.source === 'string' && s.source ? s.source : 'Feed',
+      feedUrl: typeof s.feedUrl === 'string' ? s.feedUrl : '',
+      category: typeof s.category === 'string' && s.category ? s.category : 'General',
+      author: decodeEntities(typeof s.author === 'string' ? s.author : ''),
+      excerpt: cleanExcerpt(typeof s.excerpt === 'string' ? s.excerpt : ''),
+      body: typeof s.body === 'string' ? s.body : '',
+      bodyExtracted: Boolean(s.bodyExtracted),
+      image: typeof s.image === 'string' ? s.image : '',
+      audioUrl: safeAudioUrl(s.audioUrl),
+      publishedAt,
+      fetchedAt,
+    };
+  }
+
   async pullCloudStories(
     uid: string,
     sinceMs: number,
+    cold = false,
   ): Promise<{ stories: Story[]; maxFetchedAt: number }> {
-    const q = query(
-      this.userCol(uid, 'stories'),
-      where('fetchedAt', '>', sinceMs),
-      orderBy('fetchedAt', 'asc'),
-      limit(300),
-    );
-    const snap = await getDocs(q);
-    const stories: Story[] = [];
-    let maxFetchedAt = sinceMs;
+    const byLink = new Map<string, Story>();
+    let maxFetchedAt = cold ? 0 : sinceMs;
 
-    snap.forEach((docSnap) => {
-      const s = docSnap.data() as Record<string, unknown>;
-      const link = typeof s.link === 'string' ? s.link : '';
-      if (!link) return;
-      const fetchedAt = typeof s.fetchedAt === 'number' ? s.fetchedAt : Date.now();
-      const publishedAt = typeof s.publishedAt === 'number' ? s.publishedAt : fetchedAt;
-      if (fetchedAt > maxFetchedAt) maxFetchedAt = fetchedAt;
-
-      stories.push({
-        id: typeof s.id === 'string' && s.id ? s.id : `cs:${docSnap.id}`,
-        link,
-        title: decodeEntities(typeof s.title === 'string' ? s.title : 'Untitled'),
-        source: typeof s.source === 'string' && s.source ? s.source : 'Feed',
-        feedUrl: typeof s.feedUrl === 'string' ? s.feedUrl : '',
-        category: typeof s.category === 'string' && s.category ? s.category : 'General',
-        author: decodeEntities(typeof s.author === 'string' ? s.author : ''),
-        excerpt: cleanExcerpt(typeof s.excerpt === 'string' ? s.excerpt : ''),
-        body: typeof s.body === 'string' ? s.body : '',
-        bodyExtracted: Boolean(s.bodyExtracted),
-        image: typeof s.image === 'string' ? s.image : '',
-        audioUrl: safeAudioUrl(s.audioUrl),
-        publishedAt,
-        fetchedAt,
+    const ingest = (snap: Awaited<ReturnType<typeof getDocs>>) => {
+      snap.forEach((docSnap) => {
+        const story = this.mapStoryDoc(docSnap.id, docSnap.data() as Record<string, unknown>);
+        if (!story) return;
+        if (story.fetchedAt > maxFetchedAt) maxFetchedAt = story.fetchedAt;
+        const prev = byLink.get(story.link);
+        if (!prev || (story.bodyExtracted && !prev.bodyExtracted) || story.fetchedAt >= prev.fetchedAt) {
+          byLink.set(story.link, story);
+        }
       });
-    });
+    };
 
-    return { stories, maxFetchedAt };
+    if (cold) {
+      // Pull newest stories first so fresh installs never stall behind older 3-day backlogs.
+      const newestQuery = query(this.userCol(uid, 'stories'), orderBy('fetchedAt', 'desc'), limit(400));
+      ingest(await getDocs(newestQuery));
+    } else {
+      const incQuery = query(
+        this.userCol(uid, 'stories'),
+        where('fetchedAt', '>', sinceMs),
+        orderBy('fetchedAt', 'asc'),
+        limit(300),
+      );
+      const snap = await getDocs(incQuery);
+      ingest(snap);
+      if (snap.size >= 300) {
+        const tailQuery = query(this.userCol(uid, 'stories'), orderBy('fetchedAt', 'desc'), limit(200));
+        ingest(await getDocs(tailQuery));
+      }
+    }
+
+    return { stories: Array.from(byLink.values()), maxFetchedAt: maxFetchedAt || sinceMs };
+  }
+
+  async extractArticle(url: string): Promise<{
+    ok: boolean;
+    content?: string;
+    wordCount?: number;
+    ogImage?: string;
+    error?: string;
+  }> {
+    if (!isSafeHttpUrl(url)) return { ok: false, error: 'Invalid URL' };
+    try {
+      const token = await this.auth.currentUser?.getIdToken();
+      if (!token) return { ok: false, error: 'Sign in required' };
+      const res = await fetch(EXTRACT_ARTICLE_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ url }),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+      const data = (await res.json()) as Record<string, unknown>;
+      if (!data.ok || typeof data.content !== 'string') {
+        return { ok: false, error: typeof data.error === 'string' ? data.error : 'Extraction failed' };
+      }
+      return {
+        ok: true,
+        content: data.content,
+        wordCount: typeof data.wordCount === 'number' ? data.wordCount : 0,
+        ogImage: typeof data.ogImage === 'string' ? data.ogImage : '',
+      };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Extraction failed' };
+    }
   }
 
   subscribeBucket(
@@ -693,6 +790,53 @@ export class FirebaseAdapter implements DataAdapter {
       for (const unsub of epUnsubs.values()) unsub();
       epUnsubs.clear();
     };
+  }
+
+  async searchPodcasts(
+    term: string,
+  ): Promise<{ ok: boolean; results?: PodcastSearchResult[]; error?: string }> {
+    const res = await this.authedPost(PODCAST_API_URL, { action: 'search', term });
+    if (!res.ok) {
+      return { ok: false, error: typeof res.error === 'string' ? res.error : 'Search failed' };
+    }
+    const results = Array.isArray(res.results) ? (res.results as PodcastSearchResult[]) : [];
+    return { ok: true, results };
+  }
+
+  async subscribePodcast(
+    feedUrl: string,
+  ): Promise<{ ok: boolean; podcast?: PodcastShow; error?: string }> {
+    const res = await this.authedPost(PODCAST_API_URL, { action: 'subscribe', feedUrl });
+    if (!res.ok) {
+      return { ok: false, error: typeof res.error === 'string' ? res.error : 'Could not subscribe' };
+    }
+    return { ok: true, podcast: res.podcast as PodcastShow | undefined };
+  }
+
+  async refreshPodcasts(
+    podcastId?: string | null,
+    force = false,
+  ): Promise<{ ok: boolean; newEpisodes?: number; error?: string }> {
+    const res = await this.authedPost(PODCAST_API_URL, {
+      action: 'refresh',
+      podcastId: podcastId || undefined,
+      force,
+    });
+    if (!res.ok) {
+      return { ok: false, error: typeof res.error === 'string' ? res.error : 'Refresh failed' };
+    }
+    return {
+      ok: true,
+      newEpisodes: typeof res.newEpisodes === 'number' ? res.newEpisodes : 0,
+    };
+  }
+
+  async unsubscribePodcast(podcastId: string): Promise<{ ok: boolean; error?: string }> {
+    const res = await this.authedPost(PODCAST_API_URL, { action: 'unsubscribe', podcastId });
+    if (!res.ok) {
+      return { ok: false, error: typeof res.error === 'string' ? res.error : 'Unsubscribe failed' };
+    }
+    return { ok: true };
   }
 
   async setEpisodePlayed(

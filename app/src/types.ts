@@ -181,6 +181,23 @@ export interface AudioTrack {
   episodeId?: string;
 }
 
+export interface TodaySection {
+  id: string;
+  name: string;
+  stories: Story[];
+}
+
+export interface PodcastSearchResult {
+  title: string;
+  author: string;
+  feedUrl: string;
+  artwork: string;
+  genre: string;
+  trackCount: number;
+}
+
+export type SearchScope = 'all' | 'unread' | 'later' | 'saved' | 'listen' | 'podcasts';
+
 export interface UndoToastState {
   id: number;
   message: string;

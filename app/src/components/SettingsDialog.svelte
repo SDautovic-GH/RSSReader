@@ -1,10 +1,37 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import { exportFeedsToOpml, parseOpmlFeeds } from '../lib/feedShortcuts';
   import { appStore } from '../state/app.svelte';
   import type { ExcerptLines, TextScale, ThemeMode } from '../types';
 
   let dialogEl: HTMLDialogElement | undefined = $state();
+  let fileInputEl: HTMLInputElement | undefined = $state();
   let pressedOutside = false;
+
+  function handleExportOpml(): void {
+    const xml = exportFeedsToOpml(appStore.feeds);
+    const blob = new Blob([xml], { type: 'text/xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'brief-subscriptions.opml';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function handleImportOpml(event: Event): Promise<void> {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    const entries = parseOpmlFeeds(text);
+    input.value = '';
+    if (entries.length === 0) {
+      appStore.notify('No feeds found in OPML file');
+      return;
+    }
+    await appStore.importOpmlFeeds(entries);
+  }
 
   const THEME_OPTIONS: { value: ThemeMode; label: string }[] = [
     { value: 'system', label: 'Auto' },
@@ -205,6 +232,45 @@
         <button
           type="button"
           class="action-btn"
+          onclick={() => {
+            dialogEl?.close();
+            appStore.openAddFeed();
+          }}
+        >
+          <Icon name="plus" size={16} />
+          <span>Add Feed</span>
+        </button>
+
+        <button
+          type="button"
+          class="action-btn"
+          onclick={() => {
+            dialogEl?.close();
+            appStore.openAddPodcast();
+          }}
+        >
+          <Icon name="podcast" size={16} />
+          <span>Add Podcast</span>
+        </button>
+
+        <button type="button" class="action-btn" onclick={handleExportOpml} disabled={appStore.feeds.length === 0}>
+          <span>Export OPML</span>
+        </button>
+
+        <button type="button" class="action-btn" onclick={() => fileInputEl?.click()}>
+          <span>Import OPML</span>
+        </button>
+        <input
+          bind:this={fileInputEl}
+          type="file"
+          accept=".opml,.xml,text/xml,application/xml"
+          class="sr-only-input"
+          onchange={handleImportOpml}
+        />
+
+        <button
+          type="button"
+          class="action-btn"
           onclick={() => appStore.refresh()}
           disabled={appStore.syncStatus === 'syncing' || !appStore.user}
         >
@@ -390,5 +456,9 @@
     color: var(--danger);
     border-color: var(--danger-bg);
     background-color: var(--danger-bg);
+  }
+
+  .sr-only-input {
+    display: none;
   }
 </style>

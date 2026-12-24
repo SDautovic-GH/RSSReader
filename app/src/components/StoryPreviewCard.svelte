@@ -43,11 +43,17 @@
     event.stopPropagation();
     fn();
   }
+
+  function openInReader(event: MouseEvent): void {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+    event.preventDefault();
+    appStore.openStory(story);
+  }
 </script>
 
 <article class={['media-card', showHero && 'has-hero']}>
   {#if showHero}
-    <a {href} target="_blank" rel="noopener noreferrer" class="card-hero" tabindex="-1" aria-hidden="true">
+    <a {href} onclick={openInReader} class="card-hero" tabindex="-1" aria-hidden="true">
       <div class="card-ambient">
         <img
           src={story.image}
@@ -69,7 +75,7 @@
     </a>
   {/if}
 
-  <a {href} target="_blank" rel="noopener noreferrer" class="card-copy">
+  <a {href} onclick={openInReader} class="card-copy">
     <h2 class="card-title">{story.title}</h2>
     {#if story.excerpt && appStore.excerptLines > 0}
       <p class={['card-excerpt', appStore.excerptLines === 4 && 'clamp-4']}>{story.excerpt}</p>

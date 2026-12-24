@@ -129,18 +129,29 @@
     </ul>
 
     {#if !appStore.sidebarCollapsed}
-      <button
-        type="button"
-        class="section-toggle"
-        aria-expanded={!appStore.followingCollapsed}
-        onclick={() => appStore.toggleFollowingSection()}
-      >
-        <Icon name={appStore.followingCollapsed ? 'chevron-right' : 'chevron-down'} size={14} />
-        <span class="section-heading-text">Following</span>
-        {#if appStore.folders.length > 0}
-          <span class="row-count">{appStore.folders.length}</span>
-        {/if}
-      </button>
+      <div class="section-row">
+        <button
+          type="button"
+          class="section-toggle"
+          aria-expanded={!appStore.followingCollapsed}
+          onclick={() => appStore.toggleFollowingSection()}
+        >
+          <Icon name={appStore.followingCollapsed ? 'chevron-right' : 'chevron-down'} size={14} />
+          <span class="section-heading-text">Following</span>
+          {#if appStore.folders.length > 0}
+            <span class="row-count">{appStore.folders.length}</span>
+          {/if}
+        </button>
+        <button
+          type="button"
+          class="section-add-btn"
+          aria-label="Add feed"
+          title="Add feed"
+          onclick={() => appStore.openAddFeed()}
+        >
+          <Icon name="plus" size={15} />
+        </button>
+      </div>
       {#if !appStore.followingCollapsed}
         {#if appStore.folders.length === 0}
           <p class="empty-hint">
@@ -223,6 +234,18 @@
   </nav>
 
   <div class="sidebar-dock">
+    <button
+      type="button"
+      class="dock-btn"
+      onclick={() =>
+        appStore.activeView === 'podcasts' ? appStore.openAddPodcast() : appStore.openAddFeed()}
+      title={appStore.activeView === 'podcasts' ? 'Add podcast' : 'Add feed'}
+      aria-label={appStore.activeView === 'podcasts' ? 'Add podcast' : 'Add feed'}
+    >
+      <Icon name="plus" size={18} />
+      <span class="dock-label">{appStore.sidebarCollapsed ? 'Add' : appStore.activeView === 'podcasts' ? 'Add Podcast' : 'Add Feed'}</span>
+    </button>
+
     <button
       type="button"
       class="dock-btn"
@@ -465,14 +488,21 @@
     color: var(--accent);
   }
 
+  .section-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-block: 18px 6px;
+  }
+
   .section-toggle {
+    flex: 1;
     display: flex;
     align-items: center;
     gap: 6px;
-    width: 100%;
     min-height: 32px;
-    margin-block: 18px 6px;
-    padding: 4px 10px 4px 8px;
+    min-width: 0;
+    padding: 4px 8px;
     border-radius: var(--radius-sm);
     color: var(--text-3);
     text-align: start;
@@ -481,6 +511,22 @@
   .section-toggle:hover {
     background-color: var(--bg-subtle);
     color: var(--text-1);
+  }
+
+  .section-add-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-pill);
+    color: var(--text-3);
+    flex-shrink: 0;
+  }
+
+  .section-add-btn:hover {
+    background-color: var(--bg-subtle);
+    color: var(--accent);
   }
 
   .section-heading-text {
