@@ -157,14 +157,16 @@
             <div class="card-top">
               <div class="meta-line">
                 <span class="source-name">{item.source || 'Listen Later'}</span>
-                <span class={['status-pill', item.status === 'error' && 'is-error']}>
-                  {statusLabel(item.status, item.played)}
-                </span>
-                {#if parseDurationSeconds(item.duration, item.durationSec) > 0}
-                  <span class="dur-label">
-                    {formatAudioTime(parseDurationSeconds(item.duration, item.durationSec))}
+                <div class="meta-sub">
+                  <span class={['status-pill', item.status === 'error' && 'is-error']}>
+                    {statusLabel(item.status, item.played)}
                   </span>
-                {/if}
+                  {#if parseDurationSeconds(item.duration, item.durationSec) > 0}
+                    <span class="dur-label">
+                      {formatAudioTime(parseDurationSeconds(item.duration, item.durationSec))}
+                    </span>
+                  {/if}
+                </div>
               </div>
 
               <div class="card-actions">
@@ -393,11 +395,15 @@
                     {ep.showTitle || ep.podcastTitle || showTitleFor(ep.podcastId)}
                   </span>
                 {/if}
-                {#if ep.publishedAt > 0}
-                  <span class="dur-label">{formatRelativeTime(ep.publishedAt)}</span>
-                {/if}
-                {#if durationLabelFor(ep)}
-                  <span class="dur-label">{durationLabelFor(ep)}</span>
+                {#if ep.publishedAt > 0 || durationLabelFor(ep)}
+                  <div class="meta-sub">
+                    {#if ep.publishedAt > 0}
+                      <span class="dur-label">{formatRelativeTime(ep.publishedAt)}</span>
+                    {/if}
+                    {#if durationLabelFor(ep)}
+                      <span class="dur-label">{durationLabelFor(ep)}</span>
+                    {/if}
+                  </div>
                 {/if}
               </div>
 
@@ -667,18 +673,32 @@
   }
 
   .meta-line {
+    flex: 1 1 auto;
     display: flex;
-    align-items: center;
-    gap: 8px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
     min-width: 0;
-    flex-wrap: wrap;
     font-size: calc(12.5px * var(--text-scale, 1) * var(--app-zoom, 1));
     color: var(--text-3);
   }
 
+  .meta-sub {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    font-size: 0.92em;
+    line-height: 1.2;
+  }
+
   .source-name {
     font-weight: 550;
+    line-height: 1.25;
     color: var(--text-2);
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

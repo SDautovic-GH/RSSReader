@@ -539,7 +539,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 8px;
     padding: 10px 14px 18px;
     min-width: 0;
   }
@@ -548,8 +548,8 @@
     flex: 1 1 auto;
     display: flex;
     align-items: center;
-    gap: 10px;
-    font-size: calc(13px * var(--text-scale, 1) * var(--app-zoom, 1));
+    gap: 9px;
+    font-size: calc(12.5px * var(--text-scale, 1) * var(--app-zoom, 1));
     color: var(--text-3);
     min-width: 0;
   }
@@ -571,21 +571,28 @@
   }
 
   .meta-text {
+    flex: 1 1 auto;
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    column-gap: 6px;
-    row-gap: 2px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
     min-width: 0;
   }
 
   .source-name {
     font-weight: 550;
+    line-height: 1.25;
     color: var(--text-2);
     max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .source-time {
+    font-size: 0.92em;
+    line-height: 1.2;
+    white-space: nowrap;
     flex-shrink: 0;
     font-variant-numeric: tabular-nums;
   }
