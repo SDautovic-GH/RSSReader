@@ -25,7 +25,7 @@ function showFatalError(err: unknown): void {
   const btn = document.createElement('button');
   btn.textContent = 'Reload';
   btn.style.cssText =
-    'padding:8px 16px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer;';
+    'padding:8px 16px;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer;';
   btn.onclick = () => location.reload();
   wrap.append(title, detail, btn);
   target.append(wrap);

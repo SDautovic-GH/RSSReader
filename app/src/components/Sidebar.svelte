@@ -251,10 +251,13 @@
     <button
       type="button"
       class="dock-btn"
-      onclick={() => appStore.refresh()}
+      onclick={() =>
+        appStore.activeView === 'podcasts'
+          ? void appStore.refreshPodcasts(true)
+          : void appStore.refresh()}
       disabled={appStore.syncStatus === 'syncing' || !appStore.user}
-      title="Refresh stories"
-      aria-label="Refresh stories"
+      title={appStore.activeView === 'podcasts' ? 'Refresh podcasts' : 'Refresh stories'}
+      aria-label={appStore.activeView === 'podcasts' ? 'Refresh podcasts' : 'Refresh stories'}
     >
       <span class={[appStore.syncStatus === 'syncing' && 'spinning']}>
         <Icon name="refresh" size={18} />
@@ -314,7 +317,7 @@
 
   .sidebar.collapsed .sidebar-header {
     justify-content: center;
-    padding-inline: 0;
+    padding-inline: 4px;
   }
 
   .brand-btn {
@@ -323,11 +326,18 @@
     gap: 10px;
     min-height: 36px;
     padding: 4px 6px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-pill);
     color: var(--text-1);
     font-weight: 650;
     font-size: 16px;
     letter-spacing: -0.015em;
+  }
+
+  .sidebar.collapsed .brand-btn {
+    width: 100%;
+    justify-content: center;
+    gap: 0;
+    padding: 6px 2px;
   }
 
   .brand-btn:hover {
@@ -373,7 +383,7 @@
     justify-content: center;
     width: 32px;
     height: 32px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-pill);
     color: var(--text-3);
   }
 
@@ -392,6 +402,11 @@
 
   .sidebar.collapsed .sidebar-scroll {
     padding: 14px 4px;
+    scrollbar-width: none;
+  }
+
+  .sidebar.collapsed .sidebar-scroll::-webkit-scrollbar {
+    display: none;
   }
 
   .smart-list {
@@ -407,7 +422,7 @@
     width: 100%;
     min-height: 38px;
     padding: 6px 12px;
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-pill);
     color: var(--text-2);
     font-size: calc(14.5px * var(--app-zoom, 1));
     font-weight: 500;
@@ -432,7 +447,7 @@
     gap: 4px;
     min-height: 54px;
     padding: 6px 2px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-pill);
     font-size: 10.5px;
     text-align: center;
     background-color: transparent;
@@ -513,7 +528,7 @@
     min-height: 32px;
     min-width: 0;
     padding: 4px 8px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-pill);
     color: var(--text-3);
     text-align: start;
   }
@@ -562,7 +577,7 @@
     display: flex;
     align-items: center;
     min-height: 36px;
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-pill);
     padding-inline: 4px 10px;
   }
 
@@ -619,7 +634,7 @@
     width: 100%;
     min-height: 32px;
     padding: 4px 10px 4px 6px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-pill);
     font-size: calc(13.5px * var(--app-zoom, 1));
     color: var(--text-2);
     text-align: start;
@@ -677,7 +692,7 @@
     width: 100%;
     min-height: 36px;
     padding: 6px 12px;
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-pill);
     color: var(--text-2);
     font-size: 13.5px;
     font-weight: 500;

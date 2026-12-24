@@ -265,7 +265,7 @@
   .primary-btn {
     margin-block-start: 4px;
     min-height: 42px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-pill);
     background-color: var(--accent);
     color: #ffffff;
     font-size: 15px;
@@ -303,7 +303,7 @@
   .local-btn {
     width: 100%;
     min-height: 36px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-pill);
     border: 1px solid var(--border);
     color: var(--text-2);
     font-size: 13.5px;

@@ -169,7 +169,7 @@
           </button>
           <button
             type="button"
-            class="header-btn"
+            class="header-btn mob-only"
             onclick={handleHeaderAdd}
             disabled={!appStore.user}
             aria-label={appStore.activeView === 'podcasts' ? 'Add podcast' : 'Add feed'}
@@ -179,7 +179,7 @@
           </button>
           <button
             type="button"
-            class="header-btn"
+            class="header-btn mob-only"
             onclick={handleHeaderRefresh}
             disabled={appStore.syncStatus === 'syncing' || !appStore.user}
             aria-label="Refresh"
@@ -191,7 +191,7 @@
           </button>
           <button
             type="button"
-            class="header-btn"
+            class="header-btn mob-only"
             onclick={() => appStore.openSettings()}
             aria-label="Settings"
             title="Settings"
@@ -889,6 +889,12 @@
     background-color: var(--ghost-active-bg);
     color: var(--text-1);
     font-weight: 600;
+  }
+
+  @media (min-width: 901px), (hover: hover) and (pointer: fine) {
+    .mob-only {
+      display: none;
+    }
   }
 
   @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {

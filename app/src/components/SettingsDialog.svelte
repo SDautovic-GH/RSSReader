@@ -1034,7 +1034,7 @@
     flex-shrink: 0;
     width: 41px;
     height: 25px;
-    border-radius: 13px;
+    border-radius: var(--radius-pill);
     background-color: rgba(120, 120, 128, 0.34);
     transition: background-color 0.2s ease;
     cursor: pointer;
@@ -1067,8 +1067,8 @@
   .settings-select,
   .feed-intro-select {
     height: 30px;
-    padding: 0 24px 0 10px;
-    border-radius: 8px;
+    padding: 0 24px 0 12px;
+    border-radius: var(--radius-pill);
     border: 1px solid var(--border);
     background-color: rgba(120, 120, 128, 0.14);
     color: var(--text-1);
@@ -1243,7 +1243,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: 8px;
+    border-radius: var(--radius-pill);
     color: var(--text-3);
   }
 
