@@ -7075,11 +7075,29 @@
             display: flex;
         }
 
-        .tts-media-top {
+        .tts-media-top,
+        .tts-player button.tts-media-top {
             display: flex;
             align-items: center;
+            justify-content: flex-start;
             gap: 10px;
+            width: 100%;
+            height: auto;
             min-width: 0;
+            padding: 2px 4px;
+            margin: -2px -4px;
+            border-radius: 10px;
+            text-align: left;
+            color: inherit;
+            transition: background-color 0.15s ease;
+        }
+
+        .tts-player button.tts-media-top:hover {
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        html:not(.dark) .tts-player button.tts-media-top:hover {
+            background: rgba(0, 0, 0, 0.05);
         }
 
         .tts-media-art {
@@ -13747,13 +13765,13 @@
             </button>
         </div>
         <div class="tts-media-ui">
-            <div class="tts-media-top">
+            <button type="button" class="tts-media-top" onclick="window.openNowPlayingSource()" title="Open article or show notes" aria-label="Open currently playing article or show notes">
                 <img id="audio-player-art" class="tts-media-art" src="./icon-192.png" alt="" referrerpolicy="no-referrer" onerror="window.podcastArtFallback?.(this)">
                 <div class="tts-media-meta">
                     <div id="audio-player-title" class="tts-media-title">Nothing playing</div>
                     <div id="audio-player-sub" class="tts-media-sub"></div>
                 </div>
-            </div>
+            </button>
             <div class="tts-media-progress-row">
                 <span id="audio-player-cur" class="tts-media-time">0:00</span>
                 <input id="audio-player-seek" type="range" class="tts-media-seek" min="0" max="100" value="0" step="1"
@@ -21635,6 +21653,7 @@
             _recoveredKeys: new Set(),
             _retriedKeys: new Set(),
             _retryTimer: null,
+            _pausedAt: 0,
             _stopping: false,
 
             el() {
@@ -21651,11 +21670,13 @@
                     this._el.addEventListener('timeupdate', () => this.onTimeUpdate());
                     this._el.addEventListener('loadedmetadata', () => this.onLoadedMeta());
                     this._el.addEventListener('playing', () => {
+                        this._pausedAt = 0;
                         this.syncUI();
                         this.preloadNext();
                         this.updateMediaSession();
                     });
                     this._el.addEventListener('pause', () => {
+                        if (!this._stopping && !this._el.ended) this._pausedAt = Date.now();
                         this.persistProgress(true);
                         this.syncUI();
                         this.updateMediaSession();
@@ -21766,6 +21787,7 @@
                 const track = this._queue[this._idx];
                 if (!track || !safeUrl(track.audioUrl)) { this.stop(); return; }
                 clearTimeout(this._retryTimer);
+                this._pausedAt = 0;
                 this._stopping = false;
                 this._cur = track;
                 this._rate = this.rateForTrack(track);
@@ -21785,7 +21807,8 @@
                 if (explicitStartSec !== null && Number.isFinite(explicitStartSec) && explicitStartSec >= 0) {
                     startPos = explicitStartSec;
                 } else if (saved && saved.pos > 3 && (!saved.dur || saved.pos < saved.dur - 10)) {
-                    startPos = saved.pos;
+                    const stalePause = !saved.at || (Date.now() - saved.at >= 30000);
+                    startPos = (stalePause && saved.pos > 6) ? Math.max(0, saved.pos - 4) : saved.pos;
                 } else if (track.kind === 'podcast') {
                     const intro = window.getPodcastIntroSkip?.(track.raw?.podcastId) || 0;
                     if (intro > 0 && (!track.durationSec || intro < track.durationSec - 15)) {
@@ -21868,6 +21891,11 @@
                 const el = this.el();
                 if (!this._cur) return;
                 if (el.paused) {
+                    if (this._pausedAt && (Date.now() - this._pausedAt >= 30000) && (el.currentTime || 0) > 6) {
+                        try { el.currentTime = Math.max(0, el.currentTime - 4); } catch (e) { }
+                        this.syncUI();
+                    }
+                    this._pausedAt = 0;
                     activatePlaybackAudioSession();
                     el.playbackRate = this._rate;
                     el.play().catch(() => { });
@@ -21949,6 +21977,7 @@
                 this._queue = [];
                 this._idx = -1;
                 this._retriedKeys.clear();
+                this._pausedAt = 0;
                 this._stopping = false;
                 window._audioPlayerMode = null;
                 document.body.classList.remove('audio-media-on');
@@ -22278,6 +22307,30 @@
             }
         };
 
+        window.openPodcastEpisodeInHub = (podcastId, epId, opts = {}) => {
+            if (!podcastId || !epId) return;
+            const progKey = `pd:${podcastId}:${epId}`;
+            const ep = (window.podcastsStore?.listEpisodes?.(null) || []).find(e => e.podcastId === podcastId && e.id === epId);
+            if (ep?.played && !window._showPlayedPodcasts) window._showPlayedPodcasts = true;
+            if (window._selectedPodcastId && window._selectedPodcastId !== podcastId) window._selectedPodcastId = null;
+            if (opts.expandNotes !== false) window._expandedPodcastEpIds?.add(progKey);
+            setSmartFeed('podcasts');
+            requestAnimationFrame(() => setTimeout(() => {
+                const safeKey = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(progKey) : progKey.replace(/"/g, '\\"');
+                document.querySelector(`[data-audio-hub="podcasts"] [data-audio-key="${safeKey}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 40));
+        };
+
+        window.openNowPlayingSource = () => {
+            const cur = window.audioPlayer?._cur;
+            if (!cur) return;
+            if (cur.kind === 'voice' && cur.raw?.link) {
+                window.openVoiceQueueArticle?.(cur.raw.link);
+            } else if (cur.kind === 'podcast' && cur.raw?.podcastId && cur.raw?.id) {
+                window.openPodcastEpisodeInHub(cur.raw.podcastId, cur.raw.id, { expandNotes: true });
+            }
+        };
+
         window.toggleAudioRssPanel = async () => {
             window._audioRssPanelOpen = !window._audioRssPanelOpen;
             if (window._audioRssPanelOpen) await window.voiceConfigStore?.ensureFeedUrl?.();
@@ -22557,6 +22610,19 @@
             });
         };
 
+        window.removeVoiceQueueItemUI = (link) => {
+            if (typeof window.voiceQueueBucket?.softRemove === 'function') {
+                const removed = window.voiceQueueBucket.softRemove(link, 5200);
+                if (removed) {
+                    window.showBriefUndo?.('Removed from Listen Later', () => {
+                        window.voiceQueueBucket?.undoSoftRemove?.(link);
+                    });
+                }
+            } else {
+                window.voiceQueueBucket?.remove?.(link);
+            }
+        };
+
         window.markAllPodcastEpisodesPlayed = async () => {
             const shows = window.podcastsStore?.listShows?.() || [];
             const selectedId = (window._selectedPodcastId && shows.some(s => s.id === window._selectedPodcastId))
@@ -22715,7 +22781,7 @@
                                 ${primaryActHtml}
                                 <button type="button" class="audio-mini-btn is-icon" ${idx === 0 ? 'disabled' : ''} onclick="window.voiceQueueBucket?.move('${linkEsc}', -1)" title="Move up" aria-label="Move up"><svg aria-hidden="true"><use href="#icon-arrow-up"/></svg></button>
                                 <button type="button" class="audio-mini-btn is-icon" ${idx === list.length - 1 ? 'disabled' : ''} onclick="window.voiceQueueBucket?.move('${linkEsc}', 1)" title="Move down" aria-label="Move down"><svg aria-hidden="true"><use href="#icon-arrow-down"/></svg></button>
-                                <button type="button" class="audio-mini-btn is-icon is-danger-hover" onclick="window.voiceQueueBucket?.remove('${linkEsc}')" title="Remove from queue" aria-label="Remove from queue"><svg aria-hidden="true"><use href="#icon-trash"/></svg></button>
+                                <button type="button" class="audio-mini-btn is-icon is-danger-hover" onclick="window.removeVoiceQueueItemUI('${linkEsc}')" title="Remove from queue" aria-label="Remove from queue"><svg aria-hidden="true"><use href="#icon-trash"/></svg></button>
                             </div>
                         </div>
                         ${snippetCtrls ? `<div class="voice-card-ctrls">${snippetCtrls}</div>` : ''}
@@ -28631,6 +28697,8 @@
             // 1. Quick Commands & Folders/Feeds (instant command palette)
             const commands = [
                 { label: 'Go to Today', keywords: 'today home brief cards', badge: 'View', run: () => { closeSearchSheet(); window.onTodayTabClick(); } },
+                { label: 'Go to Listen Later', keywords: 'listen later voice audio queue tts', badge: 'View', run: () => { closeSearchSheet(); setSmartFeed('voice'); } },
+                { label: 'Go to Podcasts', keywords: 'podcasts audio shows episodes', badge: 'View', run: () => { closeSearchSheet(); setSmartFeed('podcasts'); } },
                 { label: 'Toggle Dark / Light Theme', keywords: 'theme dark light mode appearance', badge: 'Command', run: () => { closeSearchSheet(); window.setTheme(document.documentElement.classList.contains('dark') ? 'light' : 'dark'); } },
                 { label: 'Refresh All Feeds', keywords: 'refresh sync reload update feeds', badge: 'Command', run: () => { closeSearchSheet(); window.refreshAll(); } },
                 { label: 'Add Manual Feed', keywords: 'add new feed subscribe rss url', badge: 'Command', run: () => { closeSearchSheet(); window.openAddFeedModal(); } },
@@ -28643,8 +28711,10 @@
                 .filter(cat => cat.toLowerCase().includes(q)).slice(0, 4);
             const matchedFeeds = (window.feeds || [])
                 .filter(f => (f.name || '').toLowerCase().includes(q) || (f.url || '').toLowerCase().includes(q)).slice(0, 5);
+            const matchedShows = (window.podcastsStore?.listShows?.() || [])
+                .filter(s => (s.title || '').toLowerCase().includes(q)).slice(0, 4);
 
-            if (matchedCmds.length || matchedFolders.length || matchedFeeds.length) {
+            if (matchedCmds.length || matchedFolders.length || matchedFeeds.length || matchedShows.length) {
                 const secHead = document.createElement('div');
                 secHead.className = 'search-section-header';
                 secHead.textContent = 'Commands, Folders & Feeds';
@@ -28678,6 +28748,13 @@
                         window.filterBySource(f.name);
                     });
                 });
+                matchedShows.forEach(s => {
+                    addQuickRow(s.title || 'Podcast', 'Podcast', () => {
+                        closeSearchSheet();
+                        window.selectPodcastShow?.(s.id);
+                        setSmartFeed('podcasts');
+                    });
+                });
                 matchedCmds.forEach(c => addQuickRow(c.label, c.badge, c.run));
             }
 
@@ -28696,6 +28773,9 @@
             }
             if (window.readLaterBucket) {
                 window.readLaterBucket.list().forEach(r => pushIfNew({ id: 'rl:' + r.link, ...r, unread: !window.isLinkRead(r.link), readLater: true }));
+            }
+            if (window.voiceQueueBucket) {
+                window.voiceQueueBucket.list().forEach(r => pushIfNew({ id: 'vq:' + r.link, ...r, unread: !window.isLinkRead(r.link) }));
             }
             if (Array.isArray(window._readArchiveCache)) {
                 for (const r of window._readArchiveCache) {
@@ -28753,6 +28833,47 @@
                     frag.appendChild(searchItemEl(a));
                     totalMatches++;
                 });
+            }
+            if (scope === 'all' && window.podcastsStore?.listEpisodes) {
+                const podMatches = (window.podcastsStore.listEpisodes(null) || []).filter(ep => {
+                    if (readState === 'unread' && ep.played) return false;
+                    if (readState === 'read' && !ep.played) return false;
+                    const t = (ep.title || '').toLowerCase();
+                    const s = (ep.podcastTitle || '').toLowerCase();
+                    return t.includes(q) || s.includes(q)
+                        || (deep && (ep.description || '').toLowerCase().includes(q));
+                }).slice(0, 20);
+                if (podMatches.length) {
+                    const podHead = document.createElement('div');
+                    podHead.className = 'search-section-header';
+                    podHead.textContent = 'Podcasts';
+                    frag.appendChild(podHead);
+                    podMatches.forEach(ep => {
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'search-item search-result-item';
+                        const meta = document.createElement('div');
+                        meta.className = 'search-item-meta';
+                        const source = document.createElement('span');
+                        source.className = 'search-item-source';
+                        source.textContent = ep.podcastTitle || 'Podcast';
+                        meta.appendChild(source);
+                        const parts = [];
+                        if (ep.publishedAt) parts.push(new Date(ep.publishedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
+                        if (ep.durationSec > 0 && typeof fmtAudioTime === 'function') parts.push(fmtAudioTime(ep.durationSec));
+                        if (parts.length) meta.appendChild(document.createTextNode(' · ' + parts.join(' · ')));
+                        const title = document.createElement('div');
+                        title.className = 'search-item-title';
+                        title.textContent = ep.title || 'Episode';
+                        btn.append(meta, title);
+                        btn.addEventListener('click', () => {
+                            closeSearchSheet();
+                            window.openPodcastEpisodeInHub(ep.podcastId, ep.id, { expandNotes: true });
+                        });
+                        frag.appendChild(btn);
+                        totalMatches++;
+                    });
+                }
             }
             if (!totalMatches) {
                 container.innerHTML = `<div class=\"search-empty\">No matches</div>`;
@@ -29034,7 +29155,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 798;
+        window.APP_BUILD = 799;
 
         (async function initApp() {
             try {
@@ -30219,6 +30340,7 @@
             const vqCol = collection(db, 'artifacts', APP_ID, 'users', userId, 'voiceQueue');
             const vqMap = new Map();
             const pendingSynthTimers = new Map();
+            const pendingDeletes = new Map();
             const SYNTH_UNDO_DELAY_MS = 4000;
             const vqApi = {
                 list: () => Array.from(vqMap.values()).sort((a, b) => (a.order || 0) - (b.order || 0)),
@@ -30226,6 +30348,10 @@
                 get: (link) => vqMap.get(link),
                 async add(article) {
                     if (!article?.link) return;
+                    if (pendingDeletes.has(article.link)) {
+                        clearTimeout(pendingDeletes.get(article.link).timer);
+                        pendingDeletes.delete(article.link);
+                    }
                     const docId = await sha256Hex24(article.link);
                     const maxOrder = vqApi.list().reduce((m, it) => Math.max(m, Number(it.order) || 0), 0);
                     const hasNative = typeof article.audioUrl === 'string' && /^https?:\/\//i.test(article.audioUrl);
@@ -30311,7 +30437,51 @@
                     window.refreshAudioHubIfVisible?.();
                     return res;
                 },
+                softRemove(link, delayMs = 5200) {
+                    if (pendingSynthTimers.has(link)) {
+                        clearTimeout(pendingSynthTimers.get(link));
+                        pendingSynthTimers.delete(link);
+                    }
+                    const item = vqMap.get(link);
+                    if (!item) return null;
+                    vqMap.delete(link);
+                    if (pendingDeletes.has(link)) clearTimeout(pendingDeletes.get(link).timer);
+                    const timer = setTimeout(() => { vqApi.commitSoftRemove(link); }, delayMs);
+                    pendingDeletes.set(link, { item, timer });
+                    updateBadges();
+                    window.updateBriefStoryActionButtons?.();
+                    window.refreshAudioHubIfVisible?.();
+                    return item;
+                },
+                undoSoftRemove(link) {
+                    const entry = pendingDeletes.get(link);
+                    if (!entry) return false;
+                    clearTimeout(entry.timer);
+                    pendingDeletes.delete(link);
+                    vqMap.set(link, entry.item);
+                    updateBadges();
+                    window.updateBriefStoryActionButtons?.();
+                    window.refreshAudioHubIfVisible?.();
+                    return true;
+                },
+                async commitSoftRemove(link) {
+                    const entry = pendingDeletes.get(link);
+                    if (!entry) return;
+                    clearTimeout(entry.timer);
+                    pendingDeletes.delete(link);
+                    const item = entry.item;
+                    window.appDB?.delete('voiceQueueItems', link).catch(() => { });
+                    try { await deleteDoc(doc(vqCol, item.id || await sha256Hex24(link))); }
+                    catch (e) { handleAudioSnapErr('voiceQueue remove', e); }
+                    if (item.audioSource === 'tts' && item.id && item.status !== 'queued') {
+                        authedJsonPost(VOICE_SYNTH_URL, { action: 'deleteAudio', id: item.id }).catch(() => { });
+                    }
+                },
                 async remove(link) {
+                    if (pendingDeletes.has(link)) {
+                        clearTimeout(pendingDeletes.get(link).timer);
+                        pendingDeletes.delete(link);
+                    }
                     if (pendingSynthTimers.has(link)) {
                         clearTimeout(pendingSynthTimers.get(link));
                         pendingSynthTimers.delete(link);
@@ -30367,11 +30537,21 @@
                 window.refreshAudioHubIfVisible?.();
             }).catch(() => { });
 
+            if (!window._vqPagehideBound) {
+                window._vqPagehideBound = true;
+                window.addEventListener('pagehide', () => {
+                    for (const link of Array.from(pendingDeletes.keys())) {
+                        vqApi.commitSoftRemove(link);
+                    }
+                });
+            }
+
             onSnapshot(vqCol, (snap) => {
                 window._audioRulesMissing = false;
                 snap.docChanges().forEach(ch => {
                     const d = ch.doc.data() || {};
                     if (!d.link) return;
+                    if (ch.type !== 'removed' && pendingDeletes.has(d.link)) return;
                     if (ch.type === 'removed') {
                         vqMap.delete(d.link);
                         window.appDB?.delete('voiceQueueItems', d.link).catch(() => { });
