@@ -19,9 +19,9 @@ const TEXT_SCALE_VALUES: Record<TextScale, number> = {
 };
 
 const THUMB_SIZE_PX: Record<ThumbSize, string> = {
-  small: '68px',
-  medium: '88px',
-  large: '116px',
+  small: '64px',
+  medium: '96px',
+  large: '136px',
 };
 
 export const FONT_FAMILY_MAP: Record<string, string> = {

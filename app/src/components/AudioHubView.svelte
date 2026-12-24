@@ -607,8 +607,9 @@
 
   .episode-art,
   .episode-art-fallback {
-    width: 88px;
-    height: 88px;
+    width: min(calc(var(--thumb-size, 136px) * var(--app-zoom, 1)), 38%);
+    aspect-ratio: 1 / 1;
+    height: auto;
     border-radius: 10px;
     flex-shrink: 0;
     object-fit: cover;
