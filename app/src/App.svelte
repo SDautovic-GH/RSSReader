@@ -127,6 +127,9 @@
         appStore.openSearch();
       } else if (event.key === 'Escape' && appStore.activeStory) {
         appStore.closeStory();
+      } else if (event.key === 'r' && appStore.activeStory) {
+        event.preventDefault();
+        void appStore.toggleStoryRead(appStore.activeStory);
       }
     };
     window.addEventListener('keydown', onKeyDown);

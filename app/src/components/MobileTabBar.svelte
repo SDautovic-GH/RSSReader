@@ -12,61 +12,78 @@
   const audioEmpty = $derived(
     appStore.unplayedVoiceCount === 0 && appStore.unplayedPodcastCount === 0,
   );
+  const hidden = $derived(Boolean(appStore.activeStory));
 </script>
 
-{#if !appStore.activeStory}
-  <nav class="mobile-tab-bar" aria-label="Mobile navigation">
-    <div class="capsule">
-      {#each TABS as tab (tab.id)}
-        <button
-          type="button"
-          class={[
-            'tab-btn',
-            appStore.mobileTab === tab.id && !appStore.searchOpen && 'active',
-            tab.id === 'audio' && audioEmpty && 'smart-empty',
-          ]}
-          aria-label={tab.label}
-          aria-current={appStore.mobileTab === tab.id && !appStore.searchOpen ? 'page' : undefined}
-          onclick={() => appStore.setMobileTab(tab.id)}
-        >
-          <span class="tab-icon-wrap">
-            <Icon
-              name={tab.icon}
-              size={20}
-              filled={appStore.mobileTab === tab.id && !appStore.searchOpen}
-            />
-            {#if tab.id === 'today' && appStore.unreadCount > 0}
-              <span class="tab-badge">
-                {appStore.unreadCount > 99 ? '99+' : appStore.unreadCount}
-              </span>
-            {/if}
-          </span>
-        </button>
-      {/each}
-
+<nav
+  class={['mobile-tab-bar', hidden && 'is-hidden']}
+  aria-label="Mobile navigation"
+  aria-hidden={hidden}
+>
+  <div class="capsule">
+    {#each TABS as tab (tab.id)}
       <button
         type="button"
-        class={['tab-btn', appStore.searchOpen && 'active']}
-        aria-label="Search"
-        aria-pressed={appStore.searchOpen}
-        onclick={() => appStore.openSearch()}
+        class={[
+          'tab-btn',
+          appStore.mobileTab === tab.id && !appStore.searchOpen && 'active',
+          tab.id === 'audio' && audioEmpty && 'smart-empty',
+        ]}
+        aria-label={tab.label}
+        aria-current={appStore.mobileTab === tab.id && !appStore.searchOpen ? 'page' : undefined}
+        tabindex={hidden ? -1 : undefined}
+        onclick={() => appStore.setMobileTab(tab.id)}
       >
-        <Icon name="search" size={20} />
+        <span class="tab-icon-wrap">
+          <Icon
+            name={tab.icon}
+            size={20}
+            filled={appStore.mobileTab === tab.id && !appStore.searchOpen}
+          />
+          {#if tab.id === 'today' && appStore.unreadCount > 0}
+            <span class="tab-badge">
+              {appStore.unreadCount > 99 ? '99+' : appStore.unreadCount}
+            </span>
+          {/if}
+        </span>
       </button>
-    </div>
-  </nav>
-{/if}
+    {/each}
+
+    <button
+      type="button"
+      class={['tab-btn', appStore.searchOpen && 'active']}
+      aria-label="Search"
+      aria-pressed={appStore.searchOpen}
+      tabindex={hidden ? -1 : undefined}
+      onclick={() => appStore.openSearch()}
+    >
+      <Icon name="search" size={20} />
+    </button>
+  </div>
+</nav>
 
 <style>
   .mobile-tab-bar {
     display: none;
     position: fixed;
-    inset-inline: 0;
-    inset-block-end: max(12px, calc(env(safe-area-inset-bottom, 0px) - 2px));
-    justify-content: center;
-    padding-inline: 16px;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 50;
+    padding: 0 16px max(12px, calc(env(safe-area-inset-bottom, 0px) - 4px));
+    background: transparent;
+    border: none;
     pointer-events: none;
-    z-index: 40;
+    align-items: center;
+    justify-content: center;
+    -webkit-transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0);
+    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease;
+  }
+
+  .mobile-tab-bar.is-hidden {
+    transform: translate3d(0, calc(100% + 40px), 0);
+    opacity: 0;
   }
 
   @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
@@ -77,30 +94,50 @@
 
   .capsule {
     pointer-events: auto;
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    display: flex;
     align-items: center;
-    gap: 2px;
-    width: min(100%, 320px);
+    justify-content: space-between;
+    gap: 4px;
+    width: 100%;
+    max-width: 320px;
     height: 46px;
     padding: 3px 4px;
-    border-radius: var(--radius-pill);
-    background-color: var(--bg-glass);
-    border: 0.5px solid var(--border-glass);
-    -webkit-backdrop-filter: blur(24px) saturate(200%) brightness(1.06);
-    backdrop-filter: blur(24px) saturate(200%) brightness(1.06);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45), inset 0 0.5px 0 0 rgba(255, 255, 255, 0.1);
+    border-radius: 9999px;
+    background-color: var(--glass-pill-bg);
+    border: 0.5px solid var(--glass-pill-border);
+    box-shadow: var(--glass-pill-shadow);
+    -webkit-backdrop-filter: var(--glass-pill-filter);
+    backdrop-filter: var(--glass-pill-filter);
+    -webkit-transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0);
+    will-change: transform, backdrop-filter;
+    transition: background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+  }
+
+  .mobile-tab-bar.is-hidden .capsule {
+    pointer-events: none;
   }
 
   .tab-btn {
-    display: inline-flex;
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
     align-items: center;
     justify-content: center;
     height: 100%;
-    border-radius: var(--radius-pill);
-    color: var(--text-1);
-    transition: background-color 180ms ease, color 180ms ease, transform 120ms ease;
+    padding: 0;
+    border-radius: 9999px;
+    background: transparent;
+    color: var(--glass-btn-color);
+    border: 1px solid transparent;
+    transition:
+      background-color 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+      color 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+      transform 0.12s ease;
     -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
   }
 
   .tab-btn.smart-empty:not(.active) {
@@ -108,13 +145,14 @@
   }
 
   .tab-btn.active {
-    background-color: var(--bg-glass-active);
+    background-color: var(--glass-active-bg);
     color: var(--accent);
-    box-shadow: inset 0 0.5px 1.5px rgba(0, 0, 0, 0.35), 0 0.5px 0 rgba(255, 255, 255, 0.1);
+    box-shadow: var(--glass-active-shadow);
   }
 
   .tab-btn:active {
-    transform: scale(0.94);
+    background-color: var(--glass-tap-bg);
+    transform: scale(0.95);
   }
 
   .tab-icon-wrap {
@@ -126,17 +164,21 @@
 
   .tab-badge {
     position: absolute;
-    inset-block-start: -5px;
-    inset-inline-end: -10px;
+    top: -5px;
+    right: -8px;
     min-width: 15px;
     height: 15px;
-    padding-inline: 3px;
-    border-radius: var(--radius-pill);
-    background-color: var(--accent);
+    padding: 0 4px;
+    border-radius: 9999px;
+    background-color: #ef4444;
     color: #ffffff;
-    font-size: 9.5px;
+    font-size: 9px;
     font-weight: 700;
     line-height: 15px;
     text-align: center;
+    white-space: nowrap;
+    box-shadow: 0 0 0 1.5px var(--glass-badge-ring);
+    pointer-events: none;
+    font-variant-numeric: tabular-nums;
   }
 </style>

@@ -830,8 +830,10 @@ class AppStore {
     const h = hashLink(story.link);
     if (this.readHashes.has(h)) {
       await this.unmarkRead(story.link, h);
+      this.notify('Marked unread');
     } else {
       await this.markRead(story, true);
+      this.notify('Marked read');
     }
   }
 

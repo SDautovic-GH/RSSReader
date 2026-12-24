@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
   import { formatRelativeTime, getHostname, isSafeHttpUrl, safeSetHTML } from '../lib/sanitize';
   import { countWords, isNewsletterStory, tidyArticle, tidyEmail } from '../lib/tidyArticle';
@@ -17,6 +18,7 @@
   let lightboxAlt = $state('');
   let leadFailed = $state(false);
   let bodyHasMedia = $state(false);
+  let barTucked = $state(false);
 
   const href = $derived(isSafeHttpUrl(story.link) ? story.link : '#');
   const host = $derived(getHostname(story.link));
@@ -37,6 +39,36 @@
     'href', 'target', 'rel', 'src', 'alt', 'title', 'class', 'loading',
     'referrerpolicy', 'controls', 'poster', 'type', 'colspan', 'rowspan',
   ];
+
+  // Auto-hide the floating mobile Reader bar while scrolling down and restore on scroll up.
+  onMount(() => {
+    const scroller = document.querySelector<HTMLElement>('.content-scroll');
+    if (!scroller) return;
+    let lastY = scroller.scrollTop;
+
+    const onScroll = () => {
+      const y = scroller.scrollTop;
+      const maxScroll = scroller.scrollHeight - scroller.clientHeight;
+      if (maxScroll < 80 || y < 60 || y >= maxScroll - 40) {
+        barTucked = false;
+        lastY = y;
+        return;
+      }
+      const delta = y - lastY;
+      if (delta > 16) {
+        barTucked = true;
+        lastY = y;
+      } else if (delta < -10) {
+        barTucked = false;
+        lastY = y;
+      }
+    };
+
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      scroller.removeEventListener('scroll', onScroll);
+    };
+  });
 
   $effect(() => {
     const html = story.body;
@@ -98,22 +130,35 @@
 </script>
 
 <article class="reader-view">
-  <div class="reader-toolbar">
+  <div class={['reader-toolbar', barTucked && 'is-tucked']}>
     <button
       type="button"
       class="back-btn"
       onclick={() => appStore.closeStory()}
-      aria-label="Back to list"
+      aria-label="Back"
+      title="Back"
     >
-      <Icon name="arrow-left" size={18} />
-      <span>Back</span>
+      <Icon name="arrow-left" size={20} />
+      <span class="back-label">Back</span>
     </button>
 
-    <div class="reader-actions">
+    <div class="reader-actions" role="toolbar" aria-label="Story actions">
       <button
         type="button"
-        class={['tool-btn', inLater && 'active']}
+        class={['tool-btn', 'unread-pill-btn', !isRead && 'is-on']}
+        aria-label={isRead ? 'Mark unread' : 'Mark read'}
+        aria-pressed={!isRead}
+        title={isRead ? 'Mark unread (r)' : 'Mark read (r)'}
+        onclick={() => void appStore.toggleStoryRead(story)}
+      >
+        <Icon name="unread-dot" size={17} filled={!isRead} />
+        <span class="tool-label">{isRead ? 'Mark unread' : 'Unread'}</span>
+      </button>
+      <button
+        type="button"
+        class={['tool-btn', inLater && 'is-on']}
         aria-label={inLater ? 'Remove from Read Later' : 'Read Later'}
+        aria-pressed={inLater}
         title={inLater ? 'Remove from Read Later' : 'Read Later'}
         onclick={() => void appStore.toggleReadLater(story)}
       >
@@ -121,8 +166,9 @@
       </button>
       <button
         type="button"
-        class={['tool-btn', inVoice && 'active']}
+        class={['tool-btn', inVoice && 'is-on']}
         aria-label={inVoice ? 'Remove from Listen Later' : 'Listen Later'}
+        aria-pressed={inVoice}
         title={inVoice ? 'Remove from Listen Later' : 'Listen Later'}
         onclick={() => void appStore.toggleListenLater(story)}
       >
@@ -130,21 +176,13 @@
       </button>
       <button
         type="button"
-        class={['tool-btn', isSaved && 'active']}
+        class={['tool-btn', isSaved && 'is-on']}
         aria-label={isSaved ? 'Unsave' : 'Save'}
+        aria-pressed={isSaved}
         title={isSaved ? 'Unsave' : 'Save'}
         onclick={() => void appStore.toggleSaved(story)}
       >
         <Icon name="star" size={17} filled={isSaved} />
-      </button>
-      <button
-        type="button"
-        class={['tool-btn', !isRead && 'active']}
-        aria-label={isRead ? 'Mark unread' : 'Mark read'}
-        title={isRead ? 'Mark unread' : 'Mark read'}
-        onclick={() => void appStore.toggleStoryRead(story)}
-      >
-        <Icon name="check" size={17} />
       </button>
       <a
         {href}
@@ -203,14 +241,24 @@
       </div>
     {/if}
 
-    {#if hasThinBody && !appStore.extractingStory && isSafeHttpUrl(story.link)}
-      <div class="open-original-wrap">
+    <div class="reader-footer-actions">
+      {#if hasThinBody && !appStore.extractingStory && isSafeHttpUrl(story.link)}
         <a {href} target="_blank" rel="noopener noreferrer" class="open-original-btn">
           <span>Read full story at {host || 'source'}</span>
           <Icon name="external" size={15} />
         </a>
-      </div>
-    {/if}
+      {/if}
+
+      <button
+        type="button"
+        class={['footer-unread-btn', !isRead && 'is-unread']}
+        aria-pressed={!isRead}
+        onclick={() => void appStore.toggleStoryRead(story)}
+      >
+        <Icon name="unread-dot" size={16} filled={!isRead} />
+        <span>{isRead ? 'Mark unread' : 'Marked unread'}</span>
+      </button>
+    </div>
   </div>
 </article>
 
@@ -250,16 +298,6 @@
     border-block-end: 1px solid var(--hairline);
   }
 
-  @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
-    .reader-toolbar {
-      padding: 8px 12px 10px;
-    }
-
-    .reader-article {
-      padding-inline: 16px;
-    }
-  }
-
   .back-btn {
     display: inline-flex;
     align-items: center;
@@ -279,15 +317,17 @@
   .reader-actions {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: 4px;
   }
 
   .tool-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 34px;
+    gap: 5px;
+    min-width: 34px;
     height: 34px;
+    padding-inline: 6px;
     border-radius: var(--radius-pill);
     color: var(--text-3);
   }
@@ -297,15 +337,116 @@
     color: var(--text-1);
   }
 
-  .tool-btn.active {
+  .tool-btn.is-on {
     color: var(--accent);
+    background-color: var(--accent-soft);
+  }
+
+  .unread-pill-btn {
+    padding-inline: 10px;
+    font-size: 12.5px;
+    font-weight: 550;
+  }
+
+  /* Mobile: floating Liquid Glass Back circle + Action capsule (mirroring Build 804) */
+  @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
+    .reader-toolbar {
+      position: fixed;
+      inset-block-start: max(10px, calc(env(safe-area-inset-top, 0px) + 4px));
+      inset-inline: 14px;
+      z-index: 48;
+      padding: 0;
+      margin: 0;
+      background-color: transparent;
+      border: none;
+      pointer-events: none;
+      transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease;
+    }
+
+    .reader-toolbar.is-tucked {
+      transform: translate3d(0, calc(-100% - env(safe-area-inset-top, 0px) - 24px), 0);
+      opacity: 0;
+    }
+
+    .back-btn,
+    .reader-actions {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      height: 42px;
+      border-radius: 9999px;
+      background-color: var(--reader-pill-bg);
+      border: 0.5px solid var(--reader-pill-border);
+      box-shadow: var(--reader-pill-shadow);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-transform: translate3d(0, 0, 0);
+      transform: translate3d(0, 0, 0);
+      will-change: transform, backdrop-filter;
+      color: var(--glass-btn-color);
+    }
+
+    .back-btn {
+      width: 42px;
+      padding: 0;
+      justify-content: center;
+      color: var(--glass-btn-color);
+    }
+
+    .back-btn:hover {
+      background-color: var(--reader-pill-bg);
+    }
+
+    .back-btn:active {
+      background-color: var(--glass-tap-bg);
+      transform: scale(0.95);
+    }
+
+    .back-label,
+    .tool-label {
+      display: none;
+    }
+
+    .reader-actions {
+      padding: 3px;
+      gap: 3px;
+    }
+
+    .tool-btn,
+    .unread-pill-btn {
+      width: 35px;
+      min-width: 35px;
+      height: 35px;
+      padding: 0;
+      color: inherit;
+    }
+
+    .tool-btn:hover {
+      background-color: transparent;
+      color: inherit;
+    }
+
+    .tool-btn.is-on {
+      color: var(--reader-btn-on-color);
+      background-color: var(--reader-btn-on-bg);
+    }
+
+    .tool-btn:active {
+      background-color: var(--glass-tap-bg);
+      transform: scale(0.95);
+    }
+
+    .reader-article {
+      padding-inline: 16px;
+      padding-block-start: calc(64px + env(safe-area-inset-top, 0px));
+    }
   }
 
   .reader-article {
     max-width: 680px;
     width: 100%;
     margin-inline: auto;
-    padding-block-end: 40px;
+    padding-block-end: 48px;
   }
 
   .reader-meta {
@@ -462,7 +603,11 @@
     border-collapse: collapse;
   }
 
-  .open-original-wrap {
+  .reader-footer-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
     margin-block-start: 28px;
   }
 
@@ -477,6 +622,30 @@
     color: #ffffff;
     font-size: 14.5px;
     font-weight: 600;
+  }
+
+  .footer-unread-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 42px;
+    padding-inline: 16px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border);
+    background-color: var(--bg-elevated);
+    color: var(--text-2);
+    font-size: 14px;
+    font-weight: 550;
+  }
+
+  .footer-unread-btn:hover {
+    color: var(--text-1);
+  }
+
+  .footer-unread-btn.is-unread {
+    background-color: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
   }
 
   .lightbox {

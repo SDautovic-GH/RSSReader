@@ -3,6 +3,9 @@ import './styles/layers.css';
 import './styles/tokens.css';
 import './styles/base.css';
 import App from './App.svelte';
+import { lockMobileLayoutHeight } from './lib/mobileViewport';
+
+lockMobileLayoutHeight();
 
 const target = document.getElementById('app');
 
