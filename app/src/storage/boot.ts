@@ -1,4 +1,11 @@
-import type { BootConfig, ExcerptLines, PodcastSortMode, TextScale, ThemeMode } from '../types';
+import type {
+  BootConfig,
+  CardImageMode,
+  ExcerptLines,
+  PodcastSortMode,
+  TextScale,
+  ThemeMode,
+} from '../types';
 
 const BOOT_KEY = 'today_v2_boot';
 const PREFS_VERSION = 2;
@@ -49,6 +56,11 @@ function normalizeFontFamily(val: unknown): string {
   return typeof val === 'string' && val in FONT_FAMILY_MAP ? val : 'system';
 }
 
+function normalizeImageMode(val: unknown, showImagesFallback?: boolean): CardImageMode {
+  if (val === 'off' || val === 'small' || val === 'full') return val;
+  return showImagesFallback === false ? 'off' : 'small';
+}
+
 function normalizeSortOrder(val: unknown): 'desc' | 'asc' {
   return val === 'asc' ? 'asc' : 'desc';
 }
@@ -65,6 +77,7 @@ export function defaultBootConfig(): BootConfig {
     fontFamily: 'system',
     showSourceIcons: true,
     showImages: true,
+    imageMode: 'small',
     excerptLines: 4,
     socialExcerptLines: 10,
     mergeTitlePreview: false,
@@ -84,6 +97,7 @@ export function readBootConfig(): BootConfig {
         ? parsed.theme
         : 'system';
     const needsMigration = parsed.prefsVersion !== PREFS_VERSION;
+    const imageMode = normalizeImageMode(parsed.imageMode, parsed.showImages);
     const config: BootConfig = {
       prefsVersion: PREFS_VERSION,
       theme,
@@ -94,7 +108,8 @@ export function readBootConfig(): BootConfig {
       appZoom: needsMigration ? 110 : normalizeAppZoom(parsed.appZoom),
       fontFamily: normalizeFontFamily(parsed.fontFamily),
       showSourceIcons: parsed.showSourceIcons !== false,
-      showImages: parsed.showImages !== false,
+      showImages: imageMode !== 'off',
+      imageMode,
       excerptLines: needsMigration ? 4 : normalizeExcerptLines(parsed.excerptLines),
       socialExcerptLines: needsMigration
         ? 10

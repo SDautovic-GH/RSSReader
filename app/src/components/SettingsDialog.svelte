@@ -2,7 +2,7 @@
   import Icon from './Icon.svelte';
   import { exportFeedsToOpml, parseOpmlFeeds } from '../lib/feedShortcuts';
   import { appStore } from '../state/app.svelte';
-  import type { Feed, PodcastShow, TextScale, ThemeMode } from '../types';
+  import type { CardImageMode, Feed, PodcastShow, TextScale, ThemeMode } from '../types';
 
   let dialogEl: HTMLDialogElement | undefined = $state();
   let fileInputEl: HTMLInputElement | undefined = $state();
@@ -315,16 +315,36 @@
           <h2 class="settings-section-label">Cards &amp; Stories</h2>
           <div class="settings-list">
             <div class="settings-row">
-              <span class="settings-item-label">Show pictures</span>
-              <button
-                type="button"
-                class="toggle-switch"
-                data-on={appStore.showImages ? 'true' : 'false'}
-                role="switch"
-                aria-checked={appStore.showImages}
-                aria-label="Show pictures"
-                onclick={() => appStore.setShowImages(!appStore.showImages)}
-              ></button>
+              <span class="settings-item-label">Pictures</span>
+              <div class="segmented" role="group" aria-label="Pictures">
+                <button
+                  type="button"
+                  class="seg-btn"
+                  data-active={appStore.imageMode === 'off' ? 'true' : 'false'}
+                  aria-pressed={appStore.imageMode === 'off'}
+                  onclick={() => appStore.setImageMode('off' as CardImageMode)}
+                >
+                  Off
+                </button>
+                <button
+                  type="button"
+                  class="seg-btn"
+                  data-active={appStore.imageMode === 'small' ? 'true' : 'false'}
+                  aria-pressed={appStore.imageMode === 'small'}
+                  onclick={() => appStore.setImageMode('small' as CardImageMode)}
+                >
+                  Small
+                </button>
+                <button
+                  type="button"
+                  class="seg-btn"
+                  data-active={appStore.imageMode === 'full' ? 'true' : 'false'}
+                  aria-pressed={appStore.imageMode === 'full'}
+                  onclick={() => appStore.setImageMode('full' as CardImageMode)}
+                >
+                  Full
+                </button>
+              </div>
             </div>
 
             <div class="settings-row">

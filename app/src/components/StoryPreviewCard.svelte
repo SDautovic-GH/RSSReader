@@ -17,7 +17,7 @@
   const href = $derived(isSafeHttpUrl(story.link) ? story.link : '#');
   const timeLabel = $derived(formatRelativeTime(story.publishedAt));
   const fallbackHost = $derived(getHostname(story.link || story.feedUrl));
-  const hasPhoto = $derived(appStore.showImages && isSafeHttpUrl(story.image));
+  const hasPhoto = $derived(appStore.imageMode !== 'off' && isSafeHttpUrl(story.image));
   const inLater = $derived(appStore.isReadLater(story.link));
   const isSaved = $derived(appStore.isSaved(story.link));
   const inVoice = $derived(appStore.isInVoiceQueue(story.link));
@@ -56,7 +56,8 @@
   let imageFailed = $state(false);
   let faviconFailed = $state(false);
   let triedFallbackFavicon = $state(false);
-  const showHero = $derived(hasPhoto && !imageFailed);
+  const showHero = $derived(hasPhoto && appStore.imageMode === 'full' && !imageFailed);
+  const showThumb = $derived(hasPhoto && appStore.imageMode === 'small' && !imageFailed);
 
   function handleFaviconError(event: Event): void {
     const img = event.currentTarget as HTMLImageElement;
@@ -84,7 +85,7 @@
   }
 </script>
 
-<article class={['media-card', showHero && 'has-hero']}>
+<article class={['media-card', showHero && 'has-hero', showThumb && 'has-thumb']}>
   {#if showHero}
     <a {href} onclick={openInReader} class="card-hero" tabindex="-1" aria-hidden="true">
       <div class="card-ambient">
@@ -108,25 +109,40 @@
     </a>
   {/if}
 
-  <a {href} onclick={openInReader} class="card-copy">
-    {#if socialBody !== null}
-      {#if clampLines > 0}
-        <p class="card-excerpt is-social">{socialBody}</p>
+  <div class="card-body-row">
+    <a {href} onclick={openInReader} class="card-copy">
+      {#if socialBody !== null}
+        {#if clampLines > 0}
+          <p class="card-excerpt is-social">{socialBody}</p>
+        {:else}
+          <h2 class="card-title">{socialBody}</h2>
+        {/if}
+      {:else if shouldMerge}
+        <div class="card-merged-copy">
+          <span class="merged-title">{mergedHeading}</span>{' '}
+          <span class="merged-excerpt">{story.excerpt}</span>
+        </div>
       {:else}
-        <h2 class="card-title">{socialBody}</h2>
+        <h2 class="card-title">{story.title}</h2>
+        {#if story.excerpt && clampLines > 0}
+          <p class={['card-excerpt', isSocial && 'is-social']}>{story.excerpt}</p>
+        {/if}
       {/if}
-    {:else if shouldMerge}
-      <div class="card-merged-copy">
-        <span class="merged-title">{mergedHeading}</span>{' '}
-        <span class="merged-excerpt">{story.excerpt}</span>
-      </div>
-    {:else}
-      <h2 class="card-title">{story.title}</h2>
-      {#if story.excerpt && clampLines > 0}
-        <p class={['card-excerpt', isSocial && 'is-social']}>{story.excerpt}</p>
-      {/if}
+    </a>
+
+    {#if showThumb}
+      <a {href} onclick={openInReader} class="card-thumb" tabindex="-1" aria-hidden="true">
+        <img
+          src={story.image}
+          alt=""
+          class="card-thumb-img"
+          loading={lead ? 'eager' : 'lazy'}
+          referrerpolicy="no-referrer"
+          onerror={() => (imageFailed = true)}
+        />
+      </a>
     {/if}
-  </a>
+  </div>
 
   <div class="card-meta">
     <div class="source-meta">
@@ -304,19 +320,44 @@
     pointer-events: none;
   }
 
-  /* 2. Headline & excerpt */
-  .card-copy {
+  /* 2. Headline, excerpt & optional right-side small thumbnail */
+  .card-body-row {
     position: relative;
     z-index: 2;
     display: flex;
-    flex-direction: column;
-    gap: 7px;
+    align-items: flex-start;
+    gap: 12px;
     padding: 14px 14px 0;
     min-width: 0;
   }
 
-  .media-card.has-hero .card-copy {
+  .media-card.has-hero .card-body-row {
     padding-block-start: 0;
+  }
+
+  .card-copy {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+  }
+
+  .card-thumb {
+    flex: 0 0 auto;
+    width: calc(82px * var(--app-zoom, 1));
+    max-width: 30%;
+    aspect-ratio: 1 / 1;
+    border-radius: 10px;
+    overflow: hidden;
+    background-color: var(--bg-elevated);
+  }
+
+  .card-thumb-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
   }
 
   .card-title {

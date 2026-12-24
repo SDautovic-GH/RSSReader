@@ -359,6 +359,11 @@
     display: block;
   }
 
+  /* Optical centering: the RSS dot and thick arc bases sit on the left, so nudge +2px in rail mode. */
+  .sidebar.collapsed .brand-logo {
+    transform: translateX(2px);
+  }
+
   .brand-panel-icon {
     position: absolute;
     inset: 0;
@@ -476,16 +481,16 @@
   .rail-badge {
     position: absolute;
     inset-block-start: -5px;
-    inset-inline-end: -10px;
-    min-width: 16px;
-    height: 16px;
+    inset-inline-end: -8px;
+    min-width: 15px;
+    height: 15px;
     padding-inline: 4px;
     border-radius: var(--radius-pill);
     background-color: var(--accent);
     color: #ffffff;
-    font-size: 9.5px;
+    font-size: 9px;
     font-weight: 700;
-    line-height: 16px;
+    line-height: 15px;
     text-align: center;
   }
 
