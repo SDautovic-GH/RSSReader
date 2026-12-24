@@ -7373,10 +7373,6 @@
             flex-wrap: wrap;
         }
 
-        .audio-hub-header .pill-btn {
-            font-size: 14.5px;
-        }
-
         [data-audio-hub="podcasts"] .audio-hub-header,
         [data-audio-hub="voice"] .audio-hub-header {
             padding-bottom: 10px;
@@ -7986,7 +7982,7 @@
                 margin-left: 14px;
                 margin-right: 14px;
                 padding-bottom: 0;
-                margin-bottom: 8px;
+                margin-bottom: 4px;
                 border-bottom: none;
             }
 
@@ -7997,10 +7993,6 @@
             .audio-hub-actions {
                 width: 100%;
                 justify-content: flex-end;
-            }
-
-            .audio-hub-actions > .pill-btn {
-                margin-right: auto;
             }
 
             .podcast-controls-bar,
@@ -22515,6 +22507,7 @@
                 entries.push(['Copy RSS URL', () => window.copyPodcastFeedUrl(selectedShow.feedUrl)]);
             }
             if (entries.length) entries.push('-');
+            entries.push(['Add Podcast…', () => window.openAddPodcastModal()]);
             entries.push(['Manage Podcasts…', () => window.openPodcastsManager()]);
             window.showActionMenu(from, entries);
         };
@@ -22587,14 +22580,6 @@
             return txt.slice(0, 800);
         }
 
-        function fmtQueueTotal(sec) {
-            const mins = Math.max(1, Math.round(sec / 60));
-            if (mins < 60) return `${mins}m`;
-            const h = Math.floor(mins / 60);
-            const m = mins % 60;
-            return m ? `${h}h ${m}m` : `${h}h`;
-        }
-
         function linkifyShowNotesTimestamps(text, podcastId, epId, durationSec) {
             const escaped = esc(text || '');
             const maxSec = Number(durationSec) > 0 ? Number(durationSec) : 36000;
@@ -22616,19 +22601,6 @@
             const wPct = Math.min(100, Math.round((wUsed / VOICE_CAPS.wavenet) * 100));
             const fmtK = n => n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
             const feedUrl = window.voiceConfigStore?.getFeedUrl?.() || '';
-            const allReadyItems = list.filter(it => it.status === 'ready' && safeUrl(it.audioUrl));
-            const unplayedReadyItems = allReadyItems.filter(it => !it.played);
-            const queueReadyItems = unplayedReadyItems.length ? unplayedReadyItems : allReadyItems;
-            const readyCount = queueReadyItems.length;
-            const totalRemSec = queueReadyItems.reduce((sum, it) => {
-                const d = Number(it.durationSec) || 0;
-                if (d <= 0) return sum;
-                const saved = window._audioProgressCache[`vq:${it.id || it.link}`]?.pos || 0;
-                return sum + Math.max(0, d - (saved > 5 ? saved : 0));
-            }, 0);
-            const playAllLabel = totalRemSec >= 30
-                ? `Play · ${fmtQueueTotal(totalRemSec)}`
-                : `Play${readyCount > 1 ? ` (${readyCount})` : ''}`;
             const quotaWarn = (cPct >= 85 || wPct >= 85)
                 ? `<div class="audio-notice is-warn">Monthly voice quota: Chirp 3 HD ${fmtK(cUsed)} / 850k · WaveNet ${fmtK(wUsed)} / 3.5M</div>`
                 : '';
@@ -22732,7 +22704,6 @@
                             <h2 class="app-title font-bold text-gray-900 dark:text-white leading-tight">Listen Later</h2>
                         </div>
                         <div class="audio-hub-actions">
-                            ${readyCount > 0 ? `<button type="button" class="pill-btn pill-primary" onclick="window.playVoiceQueue()" aria-label="Play Listen Later queue">${esc(playAllLabel)}</button>` : ''}
                             <button type="button" class="icon-act" onclick="event.stopPropagation(); window.showVoiceMenu(this)" title="Listen Later options" aria-label="Listen Later options"><svg aria-hidden="true"><use href="#icon-more"/></svg></button>
                         </div>
                     </div>
@@ -22866,7 +22837,7 @@
                     </div>
                     <h2 class="text-base font-bold text-gray-900 dark:text-gray-100 mb-1">${shows.length ? (playedCount ? 'All caught up' : 'No episodes loaded yet') : 'No podcast subscriptions yet'}</h2>
                     <p class="text-sm text-gray-500 dark:text-gray-400 max-w-xs mx-auto">${shows.length ? (playedCount ? 'All episodes are cleared. New episodes will appear here automatically.' : 'Tap Refresh to check for new episodes.') : 'Search by show name or paste a Podcast RSS URL to stream your non-YouTube podcasts right inside Today.'}</p>
-                    ${shows.length && playedCount ? `<button type="button" class="audio-mini-btn podcast-empty-act" onclick="window.toggleShowPlayedPodcasts()">Show Played (${playedCount})</button>` : ''}
+                    ${!shows.length ? `<button type="button" class="pill-btn pill-primary podcast-empty-act" onclick="window.openAddPodcastModal()">+ Add Podcast</button>` : (playedCount ? `<button type="button" class="audio-mini-btn podcast-empty-act" onclick="window.toggleShowPlayedPodcasts()">Show Played (${playedCount})</button>` : '')}
                 </div>`;
             }
 
@@ -22878,9 +22849,8 @@
                             <h2 class="app-title font-bold text-gray-900 dark:text-white leading-tight">Podcasts</h2>
                         </div>
                         <div class="audio-hub-actions">
-                            <button type="button" class="pill-btn pill-primary" onclick="window.openAddPodcastModal()" aria-label="Add Podcast">${shows.length ? '+ Add' : '+ Add Podcast'}</button>
-                            ${shows.length ? `<button type="button" class="icon-act" onclick="window.refreshPodcastsUI()" title="Refresh podcasts" aria-label="Refresh podcasts"><svg aria-hidden="true"><use href="#icon-refresh"/></svg></button>
-                            <button type="button" class="icon-act" onclick="event.stopPropagation(); window.showPodcastsMenu(this)" title="More options" aria-label="More podcast options"><svg aria-hidden="true"><use href="#icon-more"/></svg></button>` : ''}
+                            ${shows.length ? `<button type="button" class="icon-act" onclick="window.refreshPodcastsUI()" title="Refresh podcasts" aria-label="Refresh podcasts"><svg aria-hidden="true"><use href="#icon-refresh"/></svg></button>` : ''}
+                            <button type="button" class="icon-act" onclick="event.stopPropagation(); window.showPodcastsMenu(this)" title="More options" aria-label="More podcast options"><svg aria-hidden="true"><use href="#icon-more"/></svg></button>
                         </div>
                     </div>
                     ${buildAudioSetupBanner()}
@@ -29006,7 +28976,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 796;
+        window.APP_BUILD = 797;
 
         (async function initApp() {
             try {
