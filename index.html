@@ -4533,13 +4533,68 @@
         #mobile-search-sheet .search-smart {
             display: flex;
             align-items: center;
-            gap: 10px;
+            gap: 6px;
             padding: 10px 14px;
         }
 
-        /* The shortcuts are the shared pill (.pill-btn), sharing the row. */
+        /* 5-item icon + micro-label shortcuts mirroring the collapsed desktop sidebar rail */
         #mobile-search-sheet .search-smart-btn {
-            flex: 1;
+            flex: 1 1 0;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            padding: 8px 4px;
+            border: none;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.06);
+            color: var(--text-2, rgba(255, 255, 255, 0.78));
+            font-family: inherit;
+            font-size: 10.5px;
+            font-weight: 600;
+            line-height: 1.1;
+            white-space: nowrap;
+            cursor: pointer;
+            transition: background-color 0.15s ease, color 0.15s ease;
+        }
+
+        #mobile-search-sheet .search-smart-btn svg {
+            width: 19px;
+            height: 19px;
+            flex-shrink: 0;
+        }
+
+        #mobile-search-sheet .search-smart-btn span {
+            max-width: 100%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        #mobile-search-sheet .search-smart-btn:hover {
+            background: rgba(255, 255, 255, 0.11);
+            color: #ffffff;
+        }
+
+        #mobile-search-sheet .search-smart-btn[data-active="true"] {
+            background: rgba(var(--accent-rgb, 77, 124, 199), 0.18);
+            color: var(--accent);
+        }
+
+        html:not(.dark) #mobile-search-sheet .search-smart-btn {
+            background: rgba(0, 0, 0, 0.045);
+            color: rgba(0, 0, 0, 0.72);
+        }
+
+        html:not(.dark) #mobile-search-sheet .search-smart-btn:hover {
+            background: rgba(0, 0, 0, 0.08);
+            color: #000000;
+        }
+
+        html:not(.dark) #mobile-search-sheet .search-smart-btn[data-active="true"] {
+            background: rgba(var(--accent-rgb, 61, 107, 176), 0.14);
+            color: var(--accent);
         }
 
         /* Desktop search palette: the sheet's rules are not inside the mobile @media block, so
@@ -13856,15 +13911,31 @@
     <div id="mobile-search-sheet" aria-hidden="true" onclick="if(event.target===this)closeSearchSheet()">
         <div class="search-inner">
             <div class="search-input-row">
-                <input id="mobile-search-input" type="search" placeholder="Search articles…" autocomplete="off"
+                <input id="mobile-search-input" type="search" placeholder="Search stories &amp; podcasts…" autocomplete="off"
                     oninput="updateSearchResults(this.value)">
                 <button class="search-close" type="button" onclick="closeSearchSheet()">Done</button>
             </div>
-            <div class="search-smart">
-                <button class="search-smart-btn pill-btn" type="button" onclick="searchSmart('all')">Unread</button>
-                <button class="search-smart-btn pill-btn" type="button" onclick="searchSmart('later')">Read
-                    Later</button>
-                <button class="search-smart-btn pill-btn" type="button" onclick="searchSmart('saved')">Saved</button>
+            <div class="search-smart" role="group" aria-label="Search shortcuts">
+                <button class="search-smart-btn" type="button" data-smart="all" onclick="searchSmart('all')" title="Unread" aria-label="Unread">
+                    <svg aria-hidden="true"><use href="#icon-inbox-filled" /></svg>
+                    <span>Unread</span>
+                </button>
+                <button class="search-smart-btn" type="button" data-smart="later" onclick="searchSmart('later')" title="Read Later" aria-label="Read Later">
+                    <svg aria-hidden="true"><use href="#icon-bookmark" /></svg>
+                    <span>Later</span>
+                </button>
+                <button class="search-smart-btn" type="button" data-smart="saved" onclick="searchSmart('saved')" title="Saved" aria-label="Saved">
+                    <svg aria-hidden="true"><use href="#icon-star" /></svg>
+                    <span>Saved</span>
+                </button>
+                <button class="search-smart-btn" type="button" data-smart="voice" onclick="searchSmart('voice')" title="Listen Later" aria-label="Listen Later">
+                    <svg aria-hidden="true"><use href="#icon-headphones" /></svg>
+                    <span>Listen</span>
+                </button>
+                <button class="search-smart-btn" type="button" data-smart="podcasts" onclick="searchSmart('podcasts')" title="Podcasts" aria-label="Podcasts">
+                    <svg aria-hidden="true"><use href="#icon-podcast" /></svg>
+                    <span>Podcasts</span>
+                </button>
             </div>
             <!-- Scope + read-state: the two things the desktop bar had and this sheet
                  did not. Desktop-only (the CSS hides this row under 901px), so the
@@ -13872,7 +13943,7 @@
             <div id="search-filter-row">
                 <select id="search-scope" title="Search scope"
                     onchange="updateSearchResults(document.getElementById('mobile-search-input').value)">
-                    <option value="all">All folders</option>
+                    <option value="all">Everything</option>
                 </select>
                 <select id="search-readstate" title="Read state"
                     onchange="updateSearchResults(document.getElementById('mobile-search-input').value)">
@@ -20154,7 +20225,9 @@
             if (!sels.length) return;
             const cats = [...new Set((window.feeds || []).map(f => f.category).filter(Boolean))];
             const feedOpts = (window.feeds || []).slice().sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-            let html = '<option value="all">All folders</option>';
+            let html = '<option value="all">Everything</option>';
+            html += '<option value="voice">Listen Later</option>';
+            html += '<option value="podcasts">Podcasts</option>';
             if (cats.length) {
                 html += '<optgroup label="Folders">';
                 for (const c of cats) html += `<option value="cat:${esc(c)}">${esc(c)}</option>`;
@@ -28686,11 +28759,14 @@
             const container = document.getElementById('mobile-search-results');
             if (!container) return;
             window._searchKbdIdx = -1;
+            document.querySelectorAll('#mobile-search-sheet .search-smart-btn').forEach(b => b.setAttribute('data-active', 'false'));
             const q = (query || '').trim().toLowerCase();
             if (!q) {
                 container.innerHTML = '';
                 return;
             }
+            const scope = document.getElementById('search-scope')?.value || 'all';
+            const readState = document.getElementById('search-readstate')?.value || 'all';
             const frag = document.createDocumentFragment();
             let totalMatches = 0;
 
@@ -28706,13 +28782,13 @@
                 { label: 'Manage Feeds', keywords: 'manage edit feeds folders organize', badge: 'Command', run: () => { closeSearchSheet(); window.openFeedManager(); } },
                 { label: 'Export Subscriptions (OPML)', keywords: 'export opml backup subscriptions', badge: 'Command', run: () => { closeSearchSheet(); window.exportSubscriptions?.(); } },
             ];
-            const matchedCmds = commands.filter(c => c.label.toLowerCase().includes(q) || c.keywords.includes(q)).slice(0, 4);
-            const matchedFolders = (typeof getAppCategories === 'function' ? getAppCategories() : [])
-                .filter(cat => cat.toLowerCase().includes(q)).slice(0, 4);
-            const matchedFeeds = (window.feeds || [])
-                .filter(f => (f.name || '').toLowerCase().includes(q) || (f.url || '').toLowerCase().includes(q)).slice(0, 5);
-            const matchedShows = (window.podcastsStore?.listShows?.() || [])
-                .filter(s => (s.title || '').toLowerCase().includes(q)).slice(0, 4);
+            const matchedCmds = scope === 'all' ? commands.filter(c => c.label.toLowerCase().includes(q) || c.keywords.includes(q)).slice(0, 4) : [];
+            const matchedFolders = scope === 'all' ? (typeof getAppCategories === 'function' ? getAppCategories() : [])
+                .filter(cat => cat.toLowerCase().includes(q)).slice(0, 4) : [];
+            const matchedFeeds = scope === 'all' ? (window.feeds || [])
+                .filter(f => (f.name || '').toLowerCase().includes(q) || (f.url || '').toLowerCase().includes(q)).slice(0, 5) : [];
+            const matchedShows = (scope === 'all' || scope === 'podcasts') ? (window.podcastsStore?.listShows?.() || [])
+                .filter(s => (s.title || '').toLowerCase().includes(q)).slice(0, 4) : [];
 
             if (matchedCmds.length || matchedFolders.length || matchedFeeds.length || matchedShows.length) {
                 const secHead = document.createElement('div');
@@ -28797,9 +28873,9 @@
             }
             // Scope + read-state from the palette's filter row. On mobile that row is
             // hidden and both read 'all', so this reduces to the previous behaviour.
-            const scope = document.getElementById('search-scope')?.value || 'all';
-            const readState = document.getElementById('search-readstate')?.value || 'all';
-            let pool = list;
+            let pool = scope === 'voice'
+                ? (window.voiceQueueBucket ? window.voiceQueueBucket.list().map(r => ({ id: 'vq:' + r.link, ...r, unread: !window.isLinkRead(r.link) })) : [])
+                : (scope === 'podcasts' ? [] : list);
             if (scope.startsWith('cat:')) {
                 const cat = scope.slice(4);
                 const sources = new Set((window.feeds || []).filter(f => f.category === cat).map(f => f.name));
@@ -28826,7 +28902,7 @@
                 if (totalMatches > 0) {
                     const artHead = document.createElement('div');
                     artHead.className = 'search-section-header';
-                    artHead.textContent = 'Stories';
+                    artHead.textContent = scope === 'voice' ? 'Listen Later' : 'Stories';
                     frag.appendChild(artHead);
                 }
                 results.forEach(a => {
@@ -28834,7 +28910,7 @@
                     totalMatches++;
                 });
             }
-            if (scope === 'all' && window.podcastsStore?.listEpisodes) {
+            if ((scope === 'all' || scope === 'podcasts') && window.podcastsStore?.listEpisodes) {
                 const podMatches = (window.podcastsStore.listEpisodes(null) || []).filter(ep => {
                     if (readState === 'unread' && ep.played) return false;
                     if (readState === 'read' && !ep.played) return false;
@@ -28849,28 +28925,7 @@
                     podHead.textContent = 'Podcasts';
                     frag.appendChild(podHead);
                     podMatches.forEach(ep => {
-                        const btn = document.createElement('button');
-                        btn.type = 'button';
-                        btn.className = 'search-item search-result-item';
-                        const meta = document.createElement('div');
-                        meta.className = 'search-item-meta';
-                        const source = document.createElement('span');
-                        source.className = 'search-item-source';
-                        source.textContent = ep.podcastTitle || 'Podcast';
-                        meta.appendChild(source);
-                        const parts = [];
-                        if (ep.publishedAt) parts.push(new Date(ep.publishedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
-                        if (ep.durationSec > 0 && typeof fmtAudioTime === 'function') parts.push(fmtAudioTime(ep.durationSec));
-                        if (parts.length) meta.appendChild(document.createTextNode(' · ' + parts.join(' · ')));
-                        const title = document.createElement('div');
-                        title.className = 'search-item-title';
-                        title.textContent = ep.title || 'Episode';
-                        btn.append(meta, title);
-                        btn.addEventListener('click', () => {
-                            closeSearchSheet();
-                            window.openPodcastEpisodeInHub(ep.podcastId, ep.id, { expandNotes: true });
-                        });
-                        frag.appendChild(btn);
+                        frag.appendChild(podcastSearchItemEl(ep));
                         totalMatches++;
                     });
                 }
@@ -28913,11 +28968,54 @@
             return btn;
         }
 
+        function podcastSearchItemEl(ep) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'search-item search-result-item';
+            const meta = document.createElement('div');
+            meta.className = 'search-item-meta';
+            const source = document.createElement('span');
+            source.className = 'search-item-source';
+            source.textContent = ep.podcastTitle || 'Podcast';
+            meta.appendChild(source);
+            const parts = [];
+            if (ep.publishedAt) parts.push(new Date(ep.publishedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
+            if (ep.durationSec > 0 && typeof fmtAudioTime === 'function') parts.push(fmtAudioTime(ep.durationSec));
+            if (parts.length) meta.appendChild(document.createTextNode(' · ' + parts.join(' · ')));
+            const title = document.createElement('div');
+            title.className = 'search-item-title';
+            title.textContent = ep.title || 'Episode';
+            btn.append(meta, title);
+            btn.addEventListener('click', () => {
+                closeSearchSheet();
+                window.openPodcastEpisodeInHub(ep.podcastId, ep.id, { expandNotes: true });
+            });
+            return btn;
+        }
+
         window.searchSmart = (which) => {
             const input = document.getElementById('mobile-search-input');
             if (input) input.value = '';
+            document.querySelectorAll('#mobile-search-sheet .search-smart-btn').forEach(b => {
+                b.setAttribute('data-active', b.getAttribute('data-smart') === which ? 'true' : 'false');
+            });
             const container = document.getElementById('mobile-search-results');
             if (!container) return;
+            if (which === 'podcasts') {
+                const eps = (window.podcastsStore?.listEpisodes?.(null) || [])
+                    .slice()
+                    .sort((a, b) => (b.publishedAt || 0) - (a.publishedAt || 0))
+                    .slice(0, 80);
+                if (!eps.length) {
+                    container.innerHTML = `<div class=\"search-empty\">Empty</div>`;
+                    return;
+                }
+                const frag = document.createDocumentFragment();
+                eps.forEach(ep => frag.appendChild(podcastSearchItemEl(ep)));
+                container.innerHTML = '';
+                container.appendChild(frag);
+                return;
+            }
             const list = window.articles || [];
             let filtered;
             if (which === 'all') filtered = list.filter(a => a.unread);
@@ -28930,6 +29028,11 @@
             else if (which === 'saved') {
                 filtered = window.savedBucket
                     ? window.savedBucket.list().map(r => ({ id: 'sv:' + r.link, ...r }))
+                    : [];
+            }
+            else if (which === 'voice') {
+                filtered = window.voiceQueueBucket
+                    ? window.voiceQueueBucket.list().map(r => ({ id: 'vq:' + r.link, ...r }))
                     : [];
             }
             else filtered = list;
@@ -29155,7 +29258,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 799;
+        window.APP_BUILD = 800;
 
         (async function initApp() {
             try {
