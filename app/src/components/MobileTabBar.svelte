@@ -12,7 +12,7 @@
   const audioEmpty = $derived(
     appStore.unplayedVoiceCount === 0 && appStore.unplayedPodcastCount === 0,
   );
-  const hidden = $derived(Boolean(appStore.activeStory));
+  const hidden = $derived(Boolean(appStore.activeStory) && appStore.readerChromeTucked);
 </script>
 
 <nav

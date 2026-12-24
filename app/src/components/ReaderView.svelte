@@ -19,7 +19,6 @@
   let lightboxAlt = $state('');
   let leadFailed = $state(false);
   let bodyHasMedia = $state(false);
-  let barTucked = $state(false);
 
   const href = $derived(isSafeHttpUrl(story.link) ? story.link : '#');
   const host = $derived(getHostname(story.link));
@@ -48,26 +47,27 @@
     'referrerpolicy', 'controls', 'poster', 'type', 'colspan', 'rowspan',
   ];
 
-  // Auto-hide the floating mobile Reader bar while scrolling down and restore on scroll up.
+  // Auto-hide the floating mobile Reader bars while scrolling down and restore on scroll up, near top, or at the end.
   onMount(() => {
+    appStore.readerChromeTucked = false;
     const scroller = document.querySelector<HTMLElement>('.content-scroll');
-    if (!scroller) return;
+    if (!scroller) return () => { appStore.readerChromeTucked = false; };
     let lastY = scroller.scrollTop;
 
     const onScroll = () => {
       const y = scroller.scrollTop;
       const maxScroll = scroller.scrollHeight - scroller.clientHeight;
       if (maxScroll < 80 || y < 60 || y >= maxScroll - 40) {
-        barTucked = false;
+        appStore.readerChromeTucked = false;
         lastY = y;
         return;
       }
       const delta = y - lastY;
-      if (delta > 16) {
-        barTucked = true;
+      if (delta > 8) {
+        appStore.readerChromeTucked = true;
         lastY = y;
-      } else if (delta < -10) {
-        barTucked = false;
+      } else if (delta < -8) {
+        appStore.readerChromeTucked = false;
         lastY = y;
       }
     };
@@ -75,6 +75,7 @@
     scroller.addEventListener('scroll', onScroll, { passive: true });
     return () => {
       scroller.removeEventListener('scroll', onScroll);
+      appStore.readerChromeTucked = false;
     };
   });
 
@@ -138,7 +139,7 @@
 </script>
 
 <article class="reader-view">
-  <div class={['reader-toolbar', barTucked && 'is-tucked']}>
+  <div class={['reader-toolbar', appStore.readerChromeTucked && 'is-tucked']}>
     <button
       type="button"
       class="back-btn"

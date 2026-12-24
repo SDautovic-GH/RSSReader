@@ -187,6 +187,7 @@ class AppStore {
   searchOpen = $state(false);
   activeStory = $state<Story | null>(null);
   extractingStory = $state(false);
+  readerChromeTucked = $state(false);
   undoToast = $state<UndoToastState | null>(null);
 
   private savedScrollTop = 0;
@@ -1581,6 +1582,7 @@ class AppStore {
       this.savedScrollTop = this.getScrollTop();
     }
     this.activeStory = story;
+    this.readerChromeTucked = false;
     if (!this.isDurableView && story.link && !isStoryRead(story.link, this.readHashes)) {
       void this.markRead(story, true);
     }
@@ -1600,6 +1602,7 @@ class AppStore {
     if (!this.activeStory) return;
     this.activeStory = null;
     this.extractingStory = false;
+    this.readerChromeTucked = false;
     const y = this.savedScrollTop;
     requestAnimationFrame(() => {
       this.setScrollTop(y);
@@ -1675,6 +1678,7 @@ class AppStore {
     const wasReading = Boolean(this.activeStory);
     this.activeStory = null;
     this.extractingStory = false;
+    this.readerChromeTucked = false;
 
     if (wasReading && tab === this.mobileTab) {
       return;
@@ -1963,6 +1967,7 @@ class AppStore {
   }
 
   openSearch(): void {
+    this.readerChromeTucked = false;
     this.searchOpen = true;
   }
 
