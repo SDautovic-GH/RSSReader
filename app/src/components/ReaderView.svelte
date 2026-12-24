@@ -319,6 +319,8 @@
     display: flex;
     flex-direction: column;
     min-height: 100%;
+    max-width: 100%;
+    overflow-x: clip;
   }
 
   .reader-toolbar {
@@ -482,6 +484,8 @@
     .reader-prose :global(figure) {
       margin: 0 -16px 20px;
       width: calc(100% + 32px);
+      max-width: calc(100% + 32px);
+      box-sizing: border-box;
     }
 
     .lead-img,
@@ -495,6 +499,7 @@
     width: 100%;
     margin-inline: auto;
     padding-block-end: 48px;
+    overflow-x: clip;
   }
 
   .reader-meta {
@@ -540,18 +545,12 @@
   }
 
   .reader-body-surface {
-    border-radius: 0 0 12px 12px;
-    padding: 12px 16px 22px;
-    margin-inline: -16px;
-    background: var(--reader-body-grad);
-  }
-
-  @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
-    .reader-body-surface {
-      background: var(--reader-body-grad-mob);
-      margin-inline: -16px;
-      padding: 14px 16px 22px;
-    }
+    padding: 0;
+    margin: 0;
+    background: transparent;
+    border-radius: 0;
+    min-width: 0;
+    max-width: 100%;
   }
 
   @media (hover: hover) and (pointer: fine) {
@@ -584,7 +583,9 @@
     line-height: 1.62;
     color: var(--text-reader-body);
     hanging-punctuation: first last;
-    overflow-wrap: break-word;
+    max-width: 100%;
+    overflow-x: clip;
+    overflow-wrap: anywhere;
   }
 
   .reader-prose :global(p) {
@@ -643,9 +644,20 @@
     margin-block-end: 0.35em;
   }
 
-  .reader-prose :global(img) {
+  .reader-prose :global(img),
+  .reader-prose :global(video),
+  .reader-prose :global(picture),
+  .reader-prose :global(svg) {
     max-width: 100%;
     height: auto;
+  }
+
+  .reader-prose :global(audio),
+  .reader-prose :global(iframe) {
+    max-width: 100%;
+  }
+
+  .reader-prose :global(img) {
     border-radius: var(--radius-sm);
     margin-block: 14px;
     cursor: zoom-in;
@@ -662,7 +674,9 @@
   }
 
   .reader-prose :global(pre) {
+    max-width: 100%;
     overflow-x: auto;
+    touch-action: pan-x pan-y;
     padding: 12px 14px;
     border-radius: var(--radius-sm);
     background-color: var(--bg-elevated);
@@ -682,11 +696,12 @@
     margin-block: 22px;
   }
 
-  .reader-prose.is-newsletter :global(table) {
+  .reader-prose :global(table) {
     display: block;
     width: 100%;
     max-width: 100%;
     overflow-x: auto;
+    touch-action: pan-x pan-y;
     border-collapse: collapse;
   }
 
