@@ -835,12 +835,20 @@
     align-items: center;
     gap: 6px;
     height: 36px;
-    padding-inline: 15px;
+    padding-inline: 14px;
     border-radius: var(--radius-pill);
-    background-color: var(--accent);
-    color: #ffffff;
+    border: 1px solid var(--ghost-border);
+    background-color: var(--ghost-bg);
+    color: var(--text-2);
     font-size: 13.5px;
-    font-weight: 600;
+    font-weight: 500;
+    transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
+  }
+
+  .open-original-btn:hover {
+    color: var(--text-1);
+    background-color: var(--ghost-hover-bg);
+    border-color: var(--ghost-hover-border);
   }
 
   @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
