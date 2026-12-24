@@ -7,6 +7,7 @@
   let dialogEl: HTMLDialogElement | undefined = $state();
   let fileInputEl: HTMLInputElement | undefined = $state();
   let pressedOutside = false;
+  let mainTab = $state<'settings' | 'library'>('settings');
   let subTab = $state<'feeds' | 'podcasts'>('feeds');
 
   const sortedFeeds = $derived(
@@ -142,117 +143,168 @@
       </button>
     </header>
 
-    <section class="group">
-      <h2 class="group-title">Appearance</h2>
+    <div class="main-tabs" role="tablist" aria-label="Settings sections">
+      <button
+        type="button"
+        role="tab"
+        class={['main-tab-btn', mainTab === 'settings' && 'active']}
+        aria-selected={mainTab === 'settings'}
+        onclick={() => (mainTab = 'settings')}
+      >
+        Settings
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class={['main-tab-btn', mainTab === 'library' && 'active']}
+        aria-selected={mainTab === 'library'}
+        onclick={() => (mainTab = 'library')}
+      >
+        Feeds & Podcasts
+      </button>
+    </div>
 
-      <div class="setting-row">
-        <span class="setting-label">Theme</span>
-        <div class="segmented" role="group" aria-label="Theme">
-          {#each THEME_OPTIONS as opt (opt.value)}
+    {#if mainTab === 'settings'}
+      <section class="group">
+        <h2 class="group-title">Appearance</h2>
+
+        <div class="setting-row">
+          <span class="setting-label">Theme</span>
+          <div class="segmented" role="group" aria-label="Theme">
+            {#each THEME_OPTIONS as opt (opt.value)}
+              <button
+                type="button"
+                class={['seg-btn', appStore.theme === opt.value && 'active']}
+                aria-pressed={appStore.theme === opt.value}
+                onclick={() => appStore.setTheme(opt.value)}
+              >
+                {opt.label}
+              </button>
+            {/each}
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <span class="setting-label">Text Size</span>
+          <div class="segmented" role="group" aria-label="Text size">
+            {#each SCALE_OPTIONS as opt (opt.value)}
+              <button
+                type="button"
+                class={['seg-btn', appStore.textScale === opt.value && 'active']}
+                aria-pressed={appStore.textScale === opt.value}
+                onclick={() => appStore.setTextScale(opt.value)}
+              >
+                {opt.label}
+              </button>
+            {/each}
+          </div>
+        </div>
+      </section>
+
+      <section class="group">
+        <h2 class="group-title">Cards</h2>
+
+        <div class="setting-row">
+          <span class="setting-label">Show Pictures</span>
+          <div class="segmented" role="group" aria-label="Show pictures">
             <button
               type="button"
-              class={['seg-btn', appStore.theme === opt.value && 'active']}
-              aria-pressed={appStore.theme === opt.value}
-              onclick={() => appStore.setTheme(opt.value)}
+              class={['seg-btn', appStore.showImages && 'active']}
+              aria-pressed={appStore.showImages}
+              onclick={() => appStore.setShowImages(true)}
             >
-              {opt.label}
+              On
             </button>
-          {/each}
-        </div>
-      </div>
-
-      <div class="setting-row">
-        <span class="setting-label">Text Size</span>
-        <div class="segmented" role="group" aria-label="Text size">
-          {#each SCALE_OPTIONS as opt (opt.value)}
             <button
               type="button"
-              class={['seg-btn', appStore.textScale === opt.value && 'active']}
-              aria-pressed={appStore.textScale === opt.value}
-              onclick={() => appStore.setTextScale(opt.value)}
+              class={['seg-btn', !appStore.showImages && 'active']}
+              aria-pressed={!appStore.showImages}
+              onclick={() => appStore.setShowImages(false)}
             >
-              {opt.label}
+              Off
             </button>
-          {/each}
+          </div>
         </div>
-      </div>
-    </section>
 
-    <section class="group">
-      <h2 class="group-title">Cards</h2>
-
-      <div class="setting-row">
-        <span class="setting-label">Show Pictures</span>
-        <div class="segmented" role="group" aria-label="Show pictures">
-          <button
-            type="button"
-            class={['seg-btn', appStore.showImages && 'active']}
-            aria-pressed={appStore.showImages}
-            onclick={() => appStore.setShowImages(true)}
-          >
-            On
-          </button>
-          <button
-            type="button"
-            class={['seg-btn', !appStore.showImages && 'active']}
-            aria-pressed={!appStore.showImages}
-            onclick={() => appStore.setShowImages(false)}
-          >
-            Off
-          </button>
+        <div class="setting-row">
+          <span class="setting-label">Preview Excerpt</span>
+          <div class="segmented" role="group" aria-label="Preview excerpt length">
+            {#each EXCERPT_OPTIONS as opt (opt.value)}
+              <button
+                type="button"
+                class={['seg-btn', appStore.excerptLines === opt.value && 'active']}
+                aria-pressed={appStore.excerptLines === opt.value}
+                onclick={() => appStore.setExcerptLines(opt.value)}
+              >
+                {opt.label}
+              </button>
+            {/each}
+          </div>
         </div>
-      </div>
+      </section>
 
-      <div class="setting-row">
-        <span class="setting-label">Preview Excerpt</span>
-        <div class="segmented" role="group" aria-label="Preview excerpt length">
-          {#each EXCERPT_OPTIONS as opt (opt.value)}
+      <section class="group">
+        <h2 class="group-title">Audio</h2>
+
+        <div class="setting-row">
+          <span class="setting-label">Show Played Episodes</span>
+          <div class="segmented" role="group" aria-label="Show played episodes">
             <button
               type="button"
-              class={['seg-btn', appStore.excerptLines === opt.value && 'active']}
-              aria-pressed={appStore.excerptLines === opt.value}
-              onclick={() => appStore.setExcerptLines(opt.value)}
+              class={['seg-btn', appStore.showPlayedAudio && 'active']}
+              aria-pressed={appStore.showPlayedAudio}
+              onclick={() => (appStore.showPlayedAudio = true)}
             >
-              {opt.label}
+              On
             </button>
-          {/each}
+            <button
+              type="button"
+              class={['seg-btn', !appStore.showPlayedAudio && 'active']}
+              aria-pressed={!appStore.showPlayedAudio}
+              onclick={() => (appStore.showPlayedAudio = false)}
+            >
+              Off
+            </button>
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <section class="group">
-      <h2 class="group-title">Audio</h2>
+      <section class="group">
+        <h2 class="group-title">Account</h2>
 
-      <div class="setting-row">
-        <span class="setting-label">Show Played Episodes</span>
-        <div class="segmented" role="group" aria-label="Show played episodes">
-          <button
-            type="button"
-            class={['seg-btn', appStore.showPlayedAudio && 'active']}
-            aria-pressed={appStore.showPlayedAudio}
-            onclick={() => (appStore.showPlayedAudio = true)}
-          >
-            On
-          </button>
-          <button
-            type="button"
-            class={['seg-btn', !appStore.showPlayedAudio && 'active']}
-            aria-pressed={!appStore.showPlayedAudio}
-            onclick={() => (appStore.showPlayedAudio = false)}
-          >
-            Off
-          </button>
+        <div class="account-meta">
+          <p class="account-email">{appStore.user?.email || 'Not signed in'}</p>
+          <p class="account-counts">
+            {appStore.readLaterRaw.length} Read Later ·
+            {appStore.savedRaw.length} Saved · {appStore.voiceQueueRaw.length} Listen Later
+          </p>
         </div>
-      </div>
-    </section>
 
-    <section class="group">
-      <div class="group-header-row">
-        <h2 class="group-title">Subscriptions</h2>
-        <div class="segmented" role="group" aria-label="Subscription type">
+        <div class="account-actions">
           <button
             type="button"
-            class={['seg-btn', subTab === 'feeds' && 'active']}
+            class="action-btn"
+            onclick={() => appStore.refresh()}
+            disabled={appStore.syncStatus === 'syncing' || !appStore.user}
+          >
+            <Icon name="refresh" size={16} />
+            <span>{appStore.syncStatus === 'syncing' ? 'Syncing…' : 'Refresh Now'}</span>
+          </button>
+
+          {#if appStore.user && appStore.mode === 'cloud'}
+            <button type="button" class="action-btn danger" onclick={() => appStore.signOut()}>
+              <Icon name="log-out" size={16} />
+              <span>Sign Out</span>
+            </button>
+          {/if}
+        </div>
+      </section>
+    {:else}
+      <section class="group">
+        <div class="segmented sub-switcher" role="group" aria-label="Subscription type">
+          <button
+            type="button"
+            class={['seg-btn', 'flex-1', subTab === 'feeds' && 'active']}
             aria-pressed={subTab === 'feeds'}
             onclick={() => (subTab = 'feeds')}
           >
@@ -260,173 +312,142 @@
           </button>
           <button
             type="button"
-            class={['seg-btn', subTab === 'podcasts' && 'active']}
+            class={['seg-btn', 'flex-1', subTab === 'podcasts' && 'active']}
             aria-pressed={subTab === 'podcasts'}
             onclick={() => (subTab = 'podcasts')}
           >
             Podcasts ({appStore.podcastShows.length})
           </button>
         </div>
-      </div>
 
-      {#if subTab === 'feeds'}
-        <div class="account-actions">
-          <button
-            type="button"
-            class="action-btn is-accent"
-            onclick={() => {
-              dialogEl?.close();
-              appStore.openAddFeed();
-            }}
-          >
-            <Icon name="plus" size={15} />
-            <span>Add Feed</span>
-          </button>
-          <button type="button" class="action-btn" onclick={handleExportOpml} disabled={appStore.feeds.length === 0}>
-            <span>Export OPML</span>
-          </button>
-          <button type="button" class="action-btn" onclick={() => fileInputEl?.click()}>
-            <span>Import OPML</span>
-          </button>
-          <input
-            bind:this={fileInputEl}
-            type="file"
-            accept=".opml,.xml,text/xml,application/xml"
-            class="sr-only-input"
-            onchange={handleImportOpml}
-          />
-        </div>
+        {#if subTab === 'feeds'}
+          <div class="account-actions">
+            <button
+              type="button"
+              class="action-btn is-accent"
+              onclick={() => {
+                dialogEl?.close();
+                appStore.openAddFeed();
+              }}
+            >
+              <Icon name="plus" size={15} />
+              <span>Add Feed</span>
+            </button>
+            <button type="button" class="action-btn" onclick={handleExportOpml} disabled={appStore.feeds.length === 0}>
+              <span>Export OPML</span>
+            </button>
+            <button type="button" class="action-btn" onclick={() => fileInputEl?.click()}>
+              <span>Import OPML</span>
+            </button>
+            <input
+              bind:this={fileInputEl}
+              type="file"
+              accept=".opml,.xml,text/xml,application/xml"
+              class="sr-only-input"
+              onchange={handleImportOpml}
+            />
+          </div>
 
-        <div class="sub-list" aria-label="Subscribed feeds">
-          {#if sortedFeeds.length === 0}
-            <p class="sub-empty">No feeds yet. Tap Add Feed to subscribe.</p>
-          {:else}
-            {#each sortedFeeds as feed (feed.url)}
-              <div class="sub-row">
-                <div class="sub-copy">
-                  <span class="sub-name">{feed.name}</span>
-                  <span class="sub-meta">{feed.category || 'General'}</span>
+          <div class="sub-list" aria-label="Subscribed feeds">
+            {#if sortedFeeds.length === 0}
+              <p class="sub-empty">No feeds yet. Tap Add Feed to subscribe.</p>
+            {:else}
+              {#each sortedFeeds as feed (feed.url)}
+                <div class="sub-row">
+                  <div class="sub-copy">
+                    <span class="sub-name">{feed.name}</span>
+                    <span class="sub-meta">{feed.category || 'General'}</span>
+                  </div>
+                  <div class="sub-actions">
+                    <button
+                      type="button"
+                      class="sub-icon-btn"
+                      aria-label={`Edit ${feed.name}`}
+                      title="Edit feed"
+                      onclick={() => {
+                        dialogEl?.close();
+                        appStore.openEditFeed(feed);
+                      }}
+                    >
+                      <Icon name="edit" size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      class="sub-icon-btn is-danger"
+                      aria-label={`Remove ${feed.name}`}
+                      title="Remove feed"
+                      onclick={() => confirmDeleteFeed(feed)}
+                    >
+                      <Icon name="trash" size={14} />
+                    </button>
+                  </div>
                 </div>
-                <div class="sub-actions">
+              {/each}
+            {/if}
+          </div>
+        {:else}
+          <div class="account-actions">
+            <button
+              type="button"
+              class="action-btn is-accent"
+              onclick={() => {
+                dialogEl?.close();
+                appStore.openAddPodcast();
+              }}
+            >
+              <Icon name="plus" size={15} />
+              <span>Add Podcast</span>
+            </button>
+          </div>
+
+          <div class="sub-list" aria-label="Subscribed podcasts">
+            {#if sortedPodcasts.length === 0}
+              <p class="sub-empty">No podcasts subscribed yet. Tap Add Podcast to subscribe.</p>
+            {:else}
+              {#each sortedPodcasts as show (show.id)}
+                <div class="sub-row">
                   <button
                     type="button"
-                    class="sub-icon-btn"
-                    aria-label={`Edit ${feed.name}`}
-                    title="Edit feed"
-                    onclick={() => {
-                      dialogEl?.close();
-                      appStore.openEditFeed(feed);
-                    }}
+                    class="sub-open-btn"
+                    onclick={() => openPodcastShow(show.id)}
                   >
-                    <Icon name="edit" size={14} />
+                    <span class="sub-name">{show.title}</span>
+                    <span class="sub-meta">{show.author || show.feedUrl}</span>
                   </button>
-                  <button
-                    type="button"
-                    class="sub-icon-btn is-danger"
-                    aria-label={`Remove ${feed.name}`}
-                    title="Remove feed"
-                    onclick={() => confirmDeleteFeed(feed)}
-                  >
-                    <Icon name="trash" size={14} />
-                  </button>
+                  <div class="sub-actions">
+                    <select
+                      class="intro-select"
+                      aria-label={`Intro skip for ${show.title}`}
+                      title="Auto-skip intro on new episodes"
+                      value={String(appStore.getPodcastIntroSkip(show.id))}
+                      onchange={(e) =>
+                        appStore.setPodcastIntroSkip(
+                          show.id,
+                          Number((e.currentTarget as HTMLSelectElement).value),
+                        )}
+                    >
+                      <option value="0">Intro 0s</option>
+                      <option value="15">Skip 15s</option>
+                      <option value="30">Skip 30s</option>
+                      <option value="60">Skip 60s</option>
+                    </select>
+                    <button
+                      type="button"
+                      class="sub-icon-btn is-danger"
+                      aria-label={`Unsubscribe from ${show.title}`}
+                      title="Unsubscribe"
+                      onclick={() => confirmUnsubscribePodcast(show)}
+                    >
+                      <Icon name="trash" size={14} />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            {/each}
-          {/if}
-        </div>
-      {:else}
-        <div class="account-actions">
-          <button
-            type="button"
-            class="action-btn is-accent"
-            onclick={() => {
-              dialogEl?.close();
-              appStore.openAddPodcast();
-            }}
-          >
-            <Icon name="plus" size={15} />
-            <span>Add Podcast</span>
-          </button>
-        </div>
-
-        <div class="sub-list" aria-label="Subscribed podcasts">
-          {#if sortedPodcasts.length === 0}
-            <p class="sub-empty">No podcasts subscribed yet. Tap Add Podcast to subscribe.</p>
-          {:else}
-            {#each sortedPodcasts as show (show.id)}
-              <div class="sub-row">
-                <button
-                  type="button"
-                  class="sub-open-btn"
-                  onclick={() => openPodcastShow(show.id)}
-                >
-                  <span class="sub-name">{show.title}</span>
-                  <span class="sub-meta">{show.author || show.feedUrl}</span>
-                </button>
-                <div class="sub-actions">
-                  <select
-                    class="intro-select"
-                    aria-label={`Intro skip for ${show.title}`}
-                    title="Auto-skip intro on new episodes"
-                    value={String(appStore.getPodcastIntroSkip(show.id))}
-                    onchange={(e) =>
-                      appStore.setPodcastIntroSkip(
-                        show.id,
-                        Number((e.currentTarget as HTMLSelectElement).value),
-                      )}
-                  >
-                    <option value="0">Intro 0s</option>
-                    <option value="15">Skip 15s</option>
-                    <option value="30">Skip 30s</option>
-                    <option value="60">Skip 60s</option>
-                  </select>
-                  <button
-                    type="button"
-                    class="sub-icon-btn is-danger"
-                    aria-label={`Unsubscribe from ${show.title}`}
-                    title="Unsubscribe"
-                    onclick={() => confirmUnsubscribePodcast(show)}
-                  >
-                    <Icon name="trash" size={14} />
-                  </button>
-                </div>
-              </div>
-            {/each}
-          {/if}
-        </div>
-      {/if}
-    </section>
-
-    <section class="group">
-      <h2 class="group-title">Account</h2>
-
-      <div class="account-meta">
-        <p class="account-email">{appStore.user?.email || 'Not signed in'}</p>
-        <p class="account-counts">
-          {appStore.readLaterRaw.length} Read Later ·
-          {appStore.savedRaw.length} Saved · {appStore.voiceQueueRaw.length} Listen Later
-        </p>
-      </div>
-
-      <div class="account-actions">
-        <button
-          type="button"
-          class="action-btn"
-          onclick={() => appStore.refresh()}
-          disabled={appStore.syncStatus === 'syncing' || !appStore.user}
-        >
-          <Icon name="refresh" size={16} />
-          <span>{appStore.syncStatus === 'syncing' ? 'Syncing…' : 'Refresh Now'}</span>
-        </button>
-
-        {#if appStore.user && appStore.mode === 'cloud'}
-          <button type="button" class="action-btn danger" onclick={() => appStore.signOut()}>
-            <Icon name="log-out" size={16} />
-            <span>Sign Out</span>
-          </button>
+              {/each}
+            {/if}
+          </div>
         {/if}
-      </div>
-    </section>
+      </section>
+    {/if}
   </div>
 </dialog>
 
@@ -483,6 +504,44 @@
   .close-btn:hover {
     background-color: var(--bg-subtle);
     color: var(--text-1);
+  }
+
+  .main-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    padding: 4px;
+    border-radius: var(--radius-md);
+    background-color: var(--bg-elevated);
+    border: 1px solid var(--hairline);
+  }
+
+  .main-tab-btn {
+    min-height: 36px;
+    padding-inline: 10px;
+    border-radius: var(--radius-sm);
+    font-size: 13.5px;
+    font-weight: 550;
+    color: var(--text-3);
+    white-space: nowrap;
+  }
+
+  .main-tab-btn:hover:not(.active) {
+    color: var(--text-1);
+  }
+
+  .main-tab-btn.active {
+    background-color: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 650;
+  }
+
+  .sub-switcher {
+    width: 100%;
+  }
+
+  .flex-1 {
+    flex: 1;
   }
 
   .group {
@@ -605,18 +664,10 @@
     background-color: var(--danger-bg);
   }
 
-  .group-header-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-
   .sub-list {
     display: flex;
     flex-direction: column;
-    max-height: 220px;
+    max-height: 360px;
     overflow-y: auto;
     border: 1px solid var(--hairline);
     border-radius: var(--radius-md);
