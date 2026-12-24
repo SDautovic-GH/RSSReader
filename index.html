@@ -7652,6 +7652,61 @@
             color: #5d8cd7;
         }
 
+        .audio-card-excerpt {
+            font-family: var(--list-font-family);
+            font-size: var(--list-preview-font-size, 0.95em);
+            line-height: var(--list-preview-line-height, 1.4);
+            color: #9ca3af;
+            margin: 4px 0 0;
+            display: -webkit-box;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: var(--list-preview-lines, 4);
+            line-clamp: var(--list-preview-lines, 4);
+            overflow: hidden;
+            cursor: pointer;
+        }
+
+        html:not(.dark) .audio-card-excerpt {
+            color: #6b7280;
+        }
+
+        body.hide-list-preview .audio-card-excerpt {
+            display: none !important;
+        }
+
+        body.merge-list-title-preview:not(.hide-list-preview) .voice-card-body:has(> .audio-card-excerpt),
+        body.merge-list-title-preview:not(.hide-list-preview) .podcast-ep-body:has(> .audio-card-excerpt) {
+            font-size: var(--list-preview-font-size, 1.05em);
+            line-height: var(--list-preview-line-height, 1.4);
+            display: -webkit-box;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: var(--list-preview-lines, 4);
+            line-clamp: var(--list-preview-lines, 4);
+            overflow: hidden;
+        }
+
+        body.merge-list-title-preview:not(.hide-list-preview) .voice-card-body:has(> .audio-card-excerpt) > .voice-card-title,
+        body.merge-list-title-preview:not(.hide-list-preview) .podcast-ep-body:has(> .audio-card-excerpt) > .podcast-ep-title {
+            display: inline;
+            font-size: 1em;
+            line-height: inherit;
+            margin: 0;
+        }
+
+        body.merge-list-title-preview:not(.hide-list-preview) .voice-card-body:has(> .audio-card-excerpt) > .voice-card-title::after,
+        body.merge-list-title-preview:not(.hide-list-preview) .podcast-ep-body:has(> .audio-card-excerpt) > .podcast-ep-title::after {
+            content: " ";
+        }
+
+        body.merge-list-title-preview:not(.hide-list-preview) .audio-card-excerpt {
+            display: inline;
+            font-size: 1em;
+            line-height: inherit;
+            -webkit-line-clamp: unset;
+            line-clamp: unset;
+            margin: 0;
+        }
+
         .audio-badge {
             display: inline-flex;
             align-items: center;
@@ -8019,6 +8074,21 @@
             .podcast-ep-notes {
                 font-size: var(--mob-list-preview-size, 0.95em);
                 line-height: var(--mob-list-preview-line-height, 1.4);
+            }
+
+            .audio-card-excerpt {
+                font-size: var(--mob-list-preview-size, 0.95em);
+                line-height: var(--mob-list-preview-line-height, 1.38);
+                -webkit-line-clamp: var(--mob-list-preview-lines, 4);
+                line-clamp: var(--mob-list-preview-lines, 4);
+            }
+
+            body.merge-list-title-preview:not(.hide-list-preview) .voice-card-body:has(> .audio-card-excerpt),
+            body.merge-list-title-preview:not(.hide-list-preview) .podcast-ep-body:has(> .audio-card-excerpt) {
+                font-size: var(--mob-list-preview-size, 1.05em);
+                line-height: var(--mob-list-preview-line-height, 1.38);
+                -webkit-line-clamp: var(--mob-list-preview-lines, 4);
+                line-clamp: var(--mob-list-preview-lines, 4);
             }
 
             .podcast-group-title {
@@ -22499,6 +22569,14 @@
             ]);
         };
 
+        function cleanAudioPreviewText(raw, title) {
+            const txt = String(raw || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+            if (!txt) return '';
+            const t = String(title || '').trim().toLowerCase();
+            if (t && txt.toLowerCase() === t) return '';
+            return txt.slice(0, 800);
+        }
+
         function fmtQueueTotal(sec) {
             const mins = Math.max(1, Math.round(sec / 60));
             if (mins < 60) return `${mins}m`;
@@ -22600,11 +22678,15 @@
                     : (it.status === 'error' || it.status === 'queued'
                         ? `<button type="button" class="audio-mini-btn is-icon is-play" onclick="window.retryVoiceItem('${linkEsc}')" title="${it.status === 'error' ? 'Retry synthesis' : 'Synthesize now'}" aria-label="${it.status === 'error' ? 'Retry synthesis' : 'Synthesize now'}"><svg aria-hidden="true"><use href="#${it.status === 'error' ? 'icon-refresh' : 'icon-play'}"/></svg></button>`
                         : '');
+                const excerptText = cleanAudioPreviewText(it.excerpt, it.title);
+                const titleTrim = (it.title || '').trim();
+                const needsDot = !!(excerptText && titleTrim && !/[.!?…:]["”’)\]]*$/.test(titleTrim));
                 return `
                     <div class="voice-card${isCur ? ' is-playing' : ''}${it.played ? ' is-played' : ''}" data-audio-key="${esc(progKey)}">
                         <div class="voice-card-head">
                             <div class="voice-card-body">
-                                <h3 class="voice-card-title" onclick="window.openVoiceQueueArticle('${linkEsc}')">${esc(it.title || 'Untitled')}</h3>
+                                <h3 class="voice-card-title" onclick="window.openVoiceQueueArticle('${linkEsc}')">${esc(it.title || 'Untitled')}${needsDot ? '<span class="merged-title-dot" aria-hidden="true">.</span>' : ''}</h3>
+                                ${excerptText ? `<p class="audio-card-excerpt" onclick="window.openVoiceQueueArticle('${linkEsc}')">${esc(excerptText)}</p>` : ''}
                                 ${errHtml}
                             </div>
                         </div>
@@ -22693,11 +22775,16 @@
                 const eidJs = escJs(ep.id);
                 const progKeyJs = escJs(progKey);
                 const playLabel = isPlayingNow ? 'Pause' : (savedPos > 10 ? 'Resume' : 'Play');
+                // Hide the 2-line preview while full show notes are open so text never duplicates.
+                const previewText = expanded ? '' : cleanAudioPreviewText(ep.description, ep.title);
+                const titleTrim = (ep.title || '').trim();
+                const needsDot = !!(previewText && titleTrim && !/[.!?…:]["”’)\]]*$/.test(titleTrim));
                 return `
                     <div class="podcast-ep-card${isCur ? ' is-playing' : ''}${ep.played ? ' is-played' : ''}" data-audio-key="${esc(progKey)}">
                         <div class="podcast-ep-head">
                             <div class="podcast-ep-body">
-                                <h3 class="podcast-ep-title" onclick="window.togglePlayPodcastCard('${pidJs}', '${eidJs}')">${esc(ep.title || 'Episode')}</h3>
+                                <h3 class="podcast-ep-title" onclick="window.togglePlayPodcastCard('${pidJs}', '${eidJs}')">${esc(ep.title || 'Episode')}${needsDot ? '<span class="merged-title-dot" aria-hidden="true">.</span>' : ''}</h3>
+                                ${previewText ? `<p class="audio-card-excerpt" onclick="window.togglePodcastNotes('${progKeyJs}')" title="Show full notes">${esc(previewText)}</p>` : ''}
                             </div>
                             <img class="podcast-art" src="${esc(art)}" data-orig-src="${esc(safeUrl(ep.image))}" alt="" referrerpolicy="no-referrer" onerror="window.podcastArtFallback(this)">
                         </div>
@@ -28878,7 +28965,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 794;
+        window.APP_BUILD = 795;
 
         (async function initApp() {
             try {
