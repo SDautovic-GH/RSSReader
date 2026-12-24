@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
+  import { isBlueskyFeed } from '../engine/clientFeeds';
   import { formatRelativeTime, getHostname, isSafeHttpUrl, safeSetHTML } from '../lib/sanitize';
   import { countWords, isNewsletterStory, tidyArticle, tidyEmail } from '../lib/tidyArticle';
   import { appStore } from '../state/app.svelte';
@@ -28,6 +29,13 @@
   const inVoice = $derived(appStore.isInVoiceQueue(story.link));
   const isRead = $derived(appStore.isStoryReadLink(story.link));
   const isNewsletter = $derived(isNewsletterStory(story));
+  const feedCategory = $derived(appStore.getFeedCategory(story));
+  const isSocial = $derived(
+    isBlueskyFeed(story.feedUrl) ||
+      isBlueskyFeed(story.link) ||
+      /mastodon\.|\/@[^/]+\/\d+|threads\.net|micro\.blog/i.test(story.link || '') ||
+      /fediverse|mastodon|bluesky|social/i.test(`${story.category || ''} ${feedCategory}`),
+  );
 
   const READER_ELEMENTS = [
     'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'a', 'img', 'figure', 'figcaption',
@@ -123,7 +131,7 @@
     return rel ? `${full} · ${rel}` : full;
   });
 
-  const hasThinBody = $derived(countWords(story.body) < 120);
+  const hasThinBody = $derived(!isSocial && countWords(story.body) < 120);
   const showLeadImage = $derived(
     appStore.showImages && isSafeHttpUrl(story.image) && !leadFailed && !bodyHasMedia,
   );
@@ -198,7 +206,7 @@
   </div>
 
   <div class="reader-article">
-    <div class="reader-meta">
+    <div class={['reader-meta', isSocial && 'is-social-meta']}>
       {#if appStore.showSourceIcons && favicon}
         <img src={favicon} alt="" class="meta-icon" referrerpolicy="no-referrer" />
       {/if}
@@ -213,9 +221,11 @@
       {/if}
     </div>
 
-    <h1 class="reader-title">
-      <a {href} target="_blank" rel="noopener noreferrer">{story.title}</a>
-    </h1>
+    {#if !isSocial && story.title}
+      <h1 class="reader-title">
+        <a {href} target="_blank" rel="noopener noreferrer">{story.title}</a>
+      </h1>
+    {/if}
 
     {#if appStore.extractingStory}
       <p class="extract-note">Loading full article…</p>
@@ -504,6 +514,12 @@
     object-fit: cover;
   }
 
+  .reader-meta.is-social-meta {
+    padding-block-end: 10px;
+    margin-block-end: 12px;
+    border-block-end: 1px solid var(--reader-divider);
+  }
+
   .meta-source {
     font-weight: 600;
     color: var(--text-2);
@@ -511,10 +527,10 @@
 
   .reader-title {
     font-family: var(--font-reading);
-    font-size: calc(26px * var(--title-scale, 1) * var(--app-zoom, 1));
-    line-height: 1.24;
-    font-weight: 720;
-    letter-spacing: -0.025em;
+    font-size: calc(20px * var(--title-scale, 1) * var(--app-zoom, 1));
+    line-height: 1.28;
+    font-weight: 620;
+    letter-spacing: -0.018em;
     color: var(--text-1);
     padding-block-end: 12px;
     margin-block-end: 14px;
@@ -538,8 +554,10 @@
     }
   }
 
-  .reader-title a:hover {
-    color: var(--link);
+  @media (hover: hover) and (pointer: fine) {
+    .reader-title a:hover {
+      color: var(--link);
+    }
   }
 
   .extract-note {
@@ -562,8 +580,8 @@
 
   .reader-prose {
     font-family: var(--font-reading);
-    font-size: calc(17px * var(--text-scale, 1) * var(--app-zoom, 1));
-    line-height: 1.68;
+    font-size: calc(15.5px * var(--text-scale, 1) * var(--app-zoom, 1));
+    line-height: 1.62;
     color: var(--text-reader-body);
     hanging-punctuation: first last;
     overflow-wrap: break-word;
@@ -583,12 +601,16 @@
     margin-block: 1.35em 0.55em;
   }
 
+  .reader-prose :global(h1) {
+    font-size: 1.28em;
+  }
+
   .reader-prose :global(h2) {
-    font-size: 1.25em;
+    font-size: 1.18em;
   }
 
   .reader-prose :global(h3) {
-    font-size: 1.12em;
+    font-size: 1.08em;
   }
 
   .reader-prose :global(a) {
