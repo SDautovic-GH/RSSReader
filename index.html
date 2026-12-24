@@ -21728,6 +21728,7 @@
             _retriedKeys: new Set(),
             _retryTimer: null,
             _pausedAt: 0,
+            _lastMetaKey: null,
             _stopping: false,
 
             el() {
@@ -22067,6 +22068,7 @@
                 this._idx = -1;
                 this._retriedKeys.clear();
                 this._pausedAt = 0;
+                this._lastMetaKey = null;
                 this._stopping = false;
                 window._audioPlayerMode = null;
                 document.body.classList.remove('audio-media-on');
@@ -22175,21 +22177,26 @@
                     this.syncUI();
                     this.updateMediaSession();
                 });
-                // Clear track-skip handlers so iOS Lock Screen renders ↺15 / ↻15 instead of ⏪ / ⏩.
-                setH('previoustrack', null);
-                setH('nexttrack', null);
+                // iOS Safari only enables the Lock Screen side buttons (⏪ / ⏩) when previoustrack/nexttrack
+                // are bound; wire them to ±15s skip so Lock Screen & AirPods jump 15s (auto-advance handles next).
+                setH('previoustrack', () => this.skip(-15));
+                setH('nexttrack', () => this.skip(15));
             },
 
             updateMediaSession() {
                 if (!('mediaSession' in navigator) || !this._cur) return;
                 try {
                     const art = safeUrl(this._cur.artwork) || new URL('./icon-512.png', location.href).href;
-                    navigator.mediaSession.metadata = new MediaMetadata({
-                        title: this._cur.title || 'Today Audio',
-                        artist: this._cur.subtitle || 'Today',
-                        album: this._cur.kind === 'podcast' ? (this._cur.subtitle || 'Podcasts') : 'Listen Later',
-                        artwork: [{ src: art, sizes: '512x512', type: 'image/png' }],
-                    });
+                    const metaKey = `${this._cur.progressKey}|${this._cur.title || ''}|${this._cur.subtitle || ''}|${art}`;
+                    if (this._lastMetaKey !== metaKey) {
+                        this._lastMetaKey = metaKey;
+                        navigator.mediaSession.metadata = new MediaMetadata({
+                            title: this._cur.title || 'Today Audio',
+                            artist: this._cur.subtitle || 'Today',
+                            album: this._cur.kind === 'podcast' ? (this._cur.subtitle || 'Podcasts') : 'Listen Later',
+                            artwork: [{ src: art, sizes: '512x512', type: 'image/png' }],
+                        });
+                    }
                     navigator.mediaSession.playbackState = (this._el && !this._el.paused) ? 'playing' : 'paused';
                     const rawDur = Number.isFinite(this._el?.duration) && this._el.duration > 0
                         ? this._el.duration
@@ -29318,7 +29325,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 802;
+        window.APP_BUILD = 803;
 
         (async function initApp() {
             try {
