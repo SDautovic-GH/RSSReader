@@ -76,14 +76,6 @@
     }
   }
 
-  function handleHeaderAdd(): void {
-    if (appStore.activeView === 'podcasts') {
-      appStore.openAddPodcast();
-    } else {
-      appStore.openAddFeed();
-    }
-  }
-
   function confirmDeleteFeed(feed: Feed): void {
     if (confirm(`Remove "${feed.name}"?`)) {
       void appStore.deleteFeed(feed);
@@ -196,16 +188,6 @@
             title="Search (/)"
           >
             <Icon name="search" size={18} />
-          </button>
-          <button
-            type="button"
-            class="header-btn mob-only"
-            onclick={handleHeaderAdd}
-            disabled={!appStore.user}
-            aria-label={appStore.activeView === 'podcasts' ? 'Add podcast' : 'Add feed'}
-            title={appStore.activeView === 'podcasts' ? 'Add podcast' : 'Add feed'}
-          >
-            <Icon name="plus" size={19} />
           </button>
           <button
             type="button"
@@ -976,16 +958,28 @@
 
     .header-inner {
       padding: 10px 14px;
+      gap: 8px;
+    }
+
+    .header-btn {
+      width: 32px;
+      height: 32px;
     }
 
     .header-title,
     .header-title.is-masthead {
-      font-size: calc(16.5px * var(--app-zoom, 1));
+      font-size: clamp(16px, 4.7vw, 19px);
       letter-spacing: -0.025em;
+    }
+
+    .header-meta {
+      font-size: clamp(11.5px, 3.3vw, 13px);
     }
 
     .mobile-brand-logo {
       display: block;
+      width: 22px;
+      height: 22px;
     }
 
     .mobile-switcher {
