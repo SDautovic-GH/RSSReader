@@ -1,0 +1,95 @@
+<script lang="ts" module>
+  export type IconName =
+    | 'sun'
+    | 'bookmark'
+    | 'star'
+    | 'clock'
+    | 'headphones'
+    | 'podcast'
+    | 'folder'
+    | 'chevron-right'
+    | 'chevron-down'
+    | 'refresh'
+    | 'panel-left'
+    | 'moon'
+    | 'contrast'
+    | 'log-out'
+    | 'library'
+    | 'rss'
+    | 'external';
+</script>
+
+<script lang="ts">
+  interface Props {
+    name: IconName;
+    size?: number;
+    filled?: boolean;
+  }
+
+  let { name, size = 18, filled = false }: Props = $props();
+</script>
+
+<svg
+  width={size}
+  height={size}
+  viewBox="0 0 24 24"
+  fill={filled ? 'currentColor' : 'none'}
+  stroke="currentColor"
+  stroke-width={filled ? 1.5 : 1.8}
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  aria-hidden="true"
+  class="icon"
+>
+  {#if name === 'sun'}
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+  {:else if name === 'bookmark'}
+    <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
+  {:else if name === 'star'}
+    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+  {:else if name === 'clock'}
+    <circle cx="12" cy="12" r="10" fill="none" />
+    <polyline points="12 6 12 12 16 14" fill="none" />
+  {:else if name === 'headphones'}
+    <path d="M3 18v-6a9 9 0 0 1 18 0v6" fill="none" />
+    <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" />
+  {:else if name === 'podcast'}
+    <circle cx="12" cy="11" r="2" />
+    <path d="M12 13v8M8.5 16.5a5 5 0 1 1 7 0M5.5 19.5a9 9 0 1 1 13 0" fill="none" />
+  {:else if name === 'folder'}
+    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+  {:else if name === 'chevron-right'}
+    <path d="m9 18 6-6-6-6" fill="none" />
+  {:else if name === 'chevron-down'}
+    <path d="m6 9 6 6 6-6" fill="none" />
+  {:else if name === 'refresh'}
+    <path d="M21 12a9 9 0 1 1-2.64-6.36" fill="none" />
+    <polyline points="21 3 21 9 15 9" fill="none" />
+  {:else if name === 'panel-left'}
+    <rect x="3" y="3" width="18" height="18" rx="2" fill="none" />
+    <line x1="9" y1="3" x2="9" y2="21" />
+  {:else if name === 'moon'}
+    <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+  {:else if name === 'contrast'}
+    <circle cx="12" cy="12" r="9" fill="none" />
+    <path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor" stroke="none" />
+  {:else if name === 'log-out'}
+    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" fill="none" />
+    <polyline points="16 17 21 12 16 7" fill="none" />
+    <line x1="21" y1="12" x2="9" y2="12" />
+  {:else if name === 'library'}
+    <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" fill="none" />
+  {:else if name === 'rss'}
+    <path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16" fill="none" />
+    <circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none" />
+  {:else if name === 'external'}
+    <path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" fill="none" />
+  {/if}
+</svg>
+
+<style>
+  .icon {
+    flex-shrink: 0;
+  }
+</style>

@@ -1,0 +1,611 @@
+<script lang="ts">
+  import Icon, { type IconName } from './Icon.svelte';
+  import { appStore } from '../state/app.svelte';
+  import type { ActiveView } from '../types';
+
+  interface SmartItem {
+    view: ActiveView;
+    label: string;
+    shortLabel: string;
+    icon: IconName;
+  }
+
+  const SMART_ITEMS: SmartItem[] = [
+    { view: 'today', label: 'Today', shortLabel: 'Today', icon: 'sun' },
+    { view: 'read-later', label: 'Read Later', shortLabel: 'Later', icon: 'bookmark' },
+    { view: 'saved', label: 'Saved', shortLabel: 'Saved', icon: 'star' },
+    { view: 'history', label: 'History', shortLabel: 'History', icon: 'clock' },
+    { view: 'listen-later', label: 'Listen Later', shortLabel: 'Listen', icon: 'headphones' },
+    { view: 'podcasts', label: 'Podcasts', shortLabel: 'Podcasts', icon: 'podcast' },
+  ];
+
+  const themeIcon = $derived<IconName>(
+    appStore.theme === 'dark' ? 'moon' : appStore.theme === 'light' ? 'sun' : 'contrast',
+  );
+  const themeLabel = $derived(
+    appStore.theme === 'dark' ? 'Dark' : appStore.theme === 'light' ? 'Light' : 'Auto',
+  );
+</script>
+
+<aside
+  class={['sidebar', appStore.sidebarCollapsed && 'collapsed']}
+  aria-label="Primary navigation"
+>
+  <div class="sidebar-header">
+    <button
+      type="button"
+      id="sidebar-toggle"
+      class="brand-btn"
+      onclick={() => appStore.toggleSidebar()}
+      title={appStore.sidebarCollapsed ? 'Expand sidebar ([)' : 'Collapse sidebar ([)'}
+      aria-label={appStore.sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+    >
+      <span class="brand-mark" aria-hidden="true">
+        <span class="brand-dot"></span>
+        <span class="brand-panel-icon"><Icon name="panel-left" size={18} /></span>
+      </span>
+      {#if !appStore.sidebarCollapsed}
+        <span class="brand-name">Today</span>
+      {/if}
+    </button>
+
+    {#if !appStore.sidebarCollapsed}
+      <button
+        type="button"
+        class="icon-btn"
+        onclick={() => appStore.toggleSidebar()}
+        title="Collapse sidebar ([)"
+        aria-label="Collapse sidebar"
+      >
+        <Icon name="panel-left" size={18} />
+      </button>
+    {/if}
+  </div>
+
+  <nav class="sidebar-scroll" aria-label="Views and subscriptions">
+    <ul class="smart-list">
+      {#each SMART_ITEMS as item (item.view)}
+        <li>
+          <button
+            type="button"
+            class={['smart-btn', appStore.activeView === item.view && 'active']}
+            aria-current={appStore.activeView === item.view ? 'page' : undefined}
+            onclick={() => appStore.setView(item.view)}
+            title={item.label}
+          >
+            <span class="smart-icon-wrap">
+              <Icon
+                name={item.icon}
+                size={appStore.sidebarCollapsed ? 20 : 18}
+                filled={appStore.activeView === item.view}
+              />
+              {#if appStore.sidebarCollapsed && item.view === 'today' && appStore.unreadCount > 0}
+                <span class="rail-badge">{appStore.unreadCount > 99 ? '99+' : appStore.unreadCount}</span>
+              {/if}
+            </span>
+            <span class="smart-label">
+              {appStore.sidebarCollapsed ? item.shortLabel : item.label}
+            </span>
+            {#if !appStore.sidebarCollapsed && item.view === 'today' && appStore.unreadCount > 0}
+              <span class="row-count">{appStore.unreadCount}</span>
+            {/if}
+          </button>
+        </li>
+      {/each}
+    </ul>
+
+    {#if !appStore.sidebarCollapsed}
+      <div class="section-heading">Following</div>
+      {#if appStore.folders.length === 0}
+        <p class="empty-hint">
+          {appStore.syncStatus === 'syncing' ? 'Loading feeds…' : 'No feeds yet'}
+        </p>
+      {:else}
+        <ul class="folder-list">
+          {#each appStore.folders as folder (folder.name)}
+            <li>
+              <div
+                class={[
+                  'folder-row',
+                  appStore.activeView === 'folder' && appStore.activeFolder === folder.name && 'active',
+                ]}
+              >
+                <button
+                  type="button"
+                  class="chevron-btn"
+                  onclick={() => appStore.toggleFolder(folder.name)}
+                  aria-label={appStore.expandedFolders.has(folder.name)
+                    ? `Collapse ${folder.name}`
+                    : `Expand ${folder.name}`}
+                  aria-expanded={appStore.expandedFolders.has(folder.name)}
+                >
+                  <Icon
+                    name={appStore.expandedFolders.has(folder.name) ? 'chevron-down' : 'chevron-right'}
+                    size={15}
+                  />
+                </button>
+                <button
+                  type="button"
+                  class="folder-btn"
+                  onclick={() => appStore.setView('folder', folder.name)}
+                >
+                  <span class="truncate">{folder.name}</span>
+                  {#if folder.unreadCount > 0}
+                    <span class="row-count">{folder.unreadCount}</span>
+                  {/if}
+                </button>
+              </div>
+
+              {#if appStore.expandedFolders.has(folder.name)}
+                <ul class="feed-list">
+                  {#each folder.feeds as feed (feed.url)}
+                    <li>
+                      <button
+                        type="button"
+                        class={[
+                          'feed-btn',
+                          appStore.activeView === 'feed' && appStore.activeFeedUrl === feed.url && 'active',
+                        ]}
+                        onclick={() => appStore.setView('feed', feed.url)}
+                      >
+                        {#if feed.favicon}
+                          <img
+                            src={feed.favicon}
+                            alt=""
+                            class="feed-favicon"
+                            loading="lazy"
+                            referrerpolicy="no-referrer"
+                          />
+                        {:else}
+                          <span class="feed-fallback-icon"><Icon name="rss" size={14} /></span>
+                        {/if}
+                        <span class="truncate">{feed.name}</span>
+                        {#if (folder.feedUnreadCounts[feed.url] ?? 0) > 0}
+                          <span class="row-count">{folder.feedUnreadCounts[feed.url]}</span>
+                        {/if}
+                      </button>
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    {/if}
+  </nav>
+
+  <div class="sidebar-dock">
+    <button
+      type="button"
+      class="dock-btn"
+      onclick={() => appStore.refresh()}
+      disabled={appStore.syncStatus === 'syncing' || !appStore.user}
+      title="Refresh stories"
+      aria-label="Refresh stories"
+    >
+      <span class={[appStore.syncStatus === 'syncing' && 'spinning']}>
+        <Icon name="refresh" size={18} />
+      </span>
+      <span class="dock-label">{appStore.sidebarCollapsed ? 'Sync' : 'Refresh'}</span>
+    </button>
+
+    <button
+      type="button"
+      class="dock-btn"
+      onclick={() => appStore.cycleTheme()}
+      title={`Theme: ${themeLabel} (click to switch)`}
+      aria-label={`Theme: ${themeLabel}`}
+    >
+      <Icon name={themeIcon} size={18} />
+      <span class="dock-label">{themeLabel}</span>
+    </button>
+
+    {#if appStore.user && appStore.mode === 'cloud'}
+      <button
+        type="button"
+        class="dock-btn"
+        onclick={() => appStore.signOut()}
+        title={`Sign out (${appStore.user.email})`}
+        aria-label="Sign out"
+      >
+        <Icon name="log-out" size={18} />
+        <span class="dock-label">{appStore.sidebarCollapsed ? 'Out' : 'Sign Out'}</span>
+      </button>
+    {/if}
+  </div>
+</aside>
+
+<style>
+  .sidebar {
+    display: none;
+    flex-direction: column;
+    width: var(--sidebar-w);
+    height: 100%;
+    background-color: var(--bg-canvas);
+    border-inline-end: 1px solid var(--border);
+    min-width: 0;
+    user-select: none;
+  }
+
+  .sidebar.collapsed {
+    width: var(--sidebar-rail-w);
+  }
+
+  @media (min-width: 901px), (hover: hover) and (pointer: fine) {
+    .sidebar {
+      display: flex;
+    }
+  }
+
+  .sidebar-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: var(--header-h);
+    padding-inline: 16px;
+    border-block-end: 1px solid var(--header-divider);
+    flex-shrink: 0;
+  }
+
+  .sidebar.collapsed .sidebar-header {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  .brand-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 36px;
+    padding: 4px 6px;
+    border-radius: var(--radius-sm);
+    color: var(--text-1);
+    font-weight: 650;
+    font-size: 16px;
+    letter-spacing: -0.015em;
+  }
+
+  .brand-btn:hover {
+    background-color: var(--bg-subtle);
+  }
+
+  .brand-mark {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+  }
+
+  .brand-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background-color: var(--accent);
+  }
+
+  .brand-panel-icon {
+    position: absolute;
+    inset: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    color: var(--text-2);
+  }
+
+  .sidebar.collapsed .brand-btn:hover .brand-dot {
+    opacity: 0;
+  }
+
+  .sidebar.collapsed .brand-btn:hover .brand-panel-icon {
+    opacity: 1;
+  }
+
+  .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-sm);
+    color: var(--text-3);
+  }
+
+  .icon-btn:hover {
+    background-color: var(--bg-subtle);
+    color: var(--text-1);
+  }
+
+  .sidebar-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 12px;
+  }
+
+  .sidebar.collapsed .sidebar-scroll {
+    padding: 14px 4px;
+  }
+
+  .smart-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .smart-btn {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 38px;
+    padding: 6px 12px;
+    border-radius: var(--radius-md);
+    color: var(--text-2);
+    font-size: 14.5px;
+    font-weight: 500;
+    text-align: start;
+  }
+
+  .smart-btn:hover:not(.active) {
+    background-color: var(--bg-subtle);
+    color: var(--text-1);
+  }
+
+  .smart-btn.active {
+    background-color: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  /* Collapsed rail active state: filled + accent icon & label, no background pill. */
+  .sidebar.collapsed .smart-btn {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    min-height: 54px;
+    padding: 6px 2px;
+    border-radius: var(--radius-sm);
+    font-size: 10.5px;
+    text-align: center;
+    background-color: transparent;
+  }
+
+  .sidebar.collapsed .smart-btn:hover:not(.active) {
+    background-color: var(--bg-subtle);
+  }
+
+  .sidebar.collapsed .smart-btn.active {
+    background-color: transparent;
+    color: var(--accent);
+  }
+
+  .smart-icon-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .rail-badge {
+    position: absolute;
+    inset-block-start: -5px;
+    inset-inline-end: -10px;
+    min-width: 16px;
+    height: 16px;
+    padding-inline: 4px;
+    border-radius: var(--radius-pill);
+    background-color: var(--accent);
+    color: #ffffff;
+    font-size: 9.5px;
+    font-weight: 700;
+    line-height: 16px;
+    text-align: center;
+  }
+
+  .smart-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sidebar.collapsed .smart-label {
+    flex: 0 0 auto;
+    max-width: 64px;
+  }
+
+  .row-count {
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-3);
+    margin-inline-start: auto;
+  }
+
+  .smart-btn.active .row-count {
+    color: var(--accent);
+  }
+
+  .section-heading {
+    margin: 22px 12px 8px;
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--text-3);
+  }
+
+  .empty-hint {
+    margin: 8px 12px;
+    font-size: 13px;
+    color: var(--text-3);
+  }
+
+  .folder-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .folder-row {
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    border-radius: var(--radius-md);
+    padding-inline: 4px 10px;
+  }
+
+  .folder-row:hover:not(.active) {
+    background-color: var(--bg-subtle);
+  }
+
+  .folder-row.active {
+    background-color: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .chevron-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: var(--radius-pill);
+    color: var(--text-3);
+    flex-shrink: 0;
+  }
+
+  .chevron-btn:hover {
+    background-color: var(--bg-elevated);
+    color: var(--text-1);
+  }
+
+  .folder-btn {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    min-height: 34px;
+    padding-inline: 4px 2px;
+    font-size: 14px;
+    font-weight: 500;
+    text-align: start;
+  }
+
+  .feed-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    margin-block: 2px 6px;
+    padding-inline-start: 28px;
+  }
+
+  .feed-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 32px;
+    padding: 4px 10px 4px 6px;
+    border-radius: var(--radius-sm);
+    font-size: 13.5px;
+    color: var(--text-2);
+    text-align: start;
+  }
+
+  .feed-btn:hover:not(.active) {
+    background-color: var(--bg-subtle);
+    color: var(--text-1);
+  }
+
+  .feed-btn.active {
+    background-color: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 500;
+  }
+
+  .feed-favicon {
+    width: 15px;
+    height: 15px;
+    border-radius: 3px;
+    flex-shrink: 0;
+    object-fit: cover;
+  }
+
+  .feed-fallback-icon {
+    display: inline-flex;
+    color: var(--text-3);
+  }
+
+  .truncate {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+
+  .sidebar-dock {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 12px 14px;
+    border-block-start: 1px solid var(--hairline);
+    flex-shrink: 0;
+  }
+
+  .sidebar.collapsed .sidebar-dock {
+    align-items: center;
+    padding: 10px 4px 14px;
+  }
+
+  .dock-btn {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 36px;
+    padding: 6px 12px;
+    border-radius: var(--radius-md);
+    color: var(--text-2);
+    font-size: 13.5px;
+    font-weight: 500;
+  }
+
+  .dock-btn:hover:not(:disabled) {
+    background-color: var(--bg-subtle);
+    color: var(--text-1);
+  }
+
+  .dock-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .sidebar.collapsed .dock-btn {
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    min-height: 46px;
+    padding: 5px 2px;
+    font-size: 10px;
+  }
+
+  .dock-label {
+    white-space: nowrap;
+  }
+
+  .spinning {
+    display: inline-flex;
+    animation: spin 0.9s linear infinite;
+  }
+
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+</style>

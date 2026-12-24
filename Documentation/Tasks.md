@@ -4,9 +4,9 @@
 | :--- | :--- |
 | **Document Type** | Task Registry & Operational Roadmap |
 | **App Name** | Today — RSS Reader Web App (`today.dautovic.com`) |
-| **Current Build** | Build 774 |
+| **Current Build** | Build 804 (v2 Phase 0 in `app/`) |
 | **Status** | Active & Deployed |
-| **Last Updated** | 2026-12-23 |
+| **Last Updated** | 2026-12-24 |
 
 ---
 
@@ -14,6 +14,12 @@
 
 - [x] **Phase 0 Audio Hub Console setup (one-time):** Cloud Text-to-Speech API enabled on `rss-reader-fyi`, Firebase Cloud Storage bucket `rss-reader-fyi.firebasestorage.app` initialized in `us-east1` with 14-day delete lifecycle rule on `voice-audio/`, and Firestore Rules verified active. *(Completed: 2026-12-23)*
 
+- [ ] **Today v2 Clean Rebuild (dedicated subdomain, `app/`):**
+  - [x] **Phase 0:** Scaffold self-contained Svelte 5 + TypeScript + Vite app in `app/` (pure 2-pane + single-column layout, layered CSS tokens with 0 `!important`, dual `FirebaseAdapter`/`LocalAdapter`, read-only Firestore sync, `TodayV2DB`, root SW/manifest, native `<dialog>` sign-in). *(Completed: 2026-12-24)*
+  - [ ] **Phase 1:** Media Cards + focused Reader (`tidyArticle` / `tidyEmail` reflow, lightbox, `safeSetHTML`), Read/Unread tombstone sync + Undo bar, keyboard triage (`j`/`k`/`Enter`/`r`/`s`/`l`/`o`/`[`/`Esc`), mobile swipe gestures.
+  - [ ] **Phase 2:** Durable `Read Later`, `Saved`, 90-day `History`, Search, Bluesky rich rendering, Feed Manager/OPML, consolidated Settings.
+  - [ ] **Phase 3:** Audio Hub (`Listen Later` Neural TTS + private `voiceFeed`, `Podcasts`, shared persistent mini-player with Lock Screen `MediaSession`).
+  - [ ] **Phase 4:** Add `discoverFeed` Cloud Function, retire `allorigins`/`still-shadow`/`translate_tts`, verify Windows Companion local target, soak test, and cut over.
 - [ ] **Firebase Blaze billing sanity check:** Confirm spend at https://console.firebase.google.com/project/rss-reader-fyi/usage/details stays at ~\$0.00/mo under 15-minute `pollFeeds` + `304` `ETag`/`If-Modified-Since` caching.
 - [ ] **Optional Firestore backups / PITR:** Decide whether to enable scheduled Firestore backups or Point-in-Time Recovery (~\$0.05–\$0.15/mo for `feeds`, `saved`, and `readLater`).
 - [ ] **Retire `allorigins.win` fallback:** Remove `allorigins.win` once `extractArticle` and `pollFeeds` prove stable over 2+ weeks.
