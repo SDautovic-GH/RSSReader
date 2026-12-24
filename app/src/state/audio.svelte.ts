@@ -36,6 +36,7 @@ class AudioPlayerStore {
   currentTime = $state(0);
   duration = $state(0);
   rate = $state(1);
+  minimized = $state(false);
   error = $state('');
   progressMap = $state<Record<string, AudioProgressEntry>>({});
 
@@ -285,6 +286,14 @@ class AudioPlayerStore {
     }
   }
 
+  setMinimized(next: boolean): void {
+    this.minimized = next;
+  }
+
+  toggleMinimized(): void {
+    this.minimized = !this.minimized;
+  }
+
   close(): void {
     this.saveCurrentProgress(true);
     if (this.audio) {
@@ -297,6 +306,7 @@ class AudioPlayerStore {
     this.loading = false;
     this.currentTime = 0;
     this.duration = 0;
+    this.minimized = false;
     this.error = '';
     this.lastMetaKey = '';
     if ('mediaSession' in navigator) {

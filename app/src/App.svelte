@@ -436,7 +436,7 @@
     </header>
 
     <main class="content-scroll">
-      <div class={['content-inner', audioStore.track && 'has-player']}>
+      <div class={['content-inner', audioStore.track && !audioStore.minimized && 'has-player']}>
         {#if !appStore.activeStory && appStore.mobileTab !== 'library'}
           <div
             class={['ptr-bar', (ptrPull > 0 || ptrRefreshing) && 'is-visible', ptrPull >= 54 && 'is-ready', ptrRefreshing && 'is-loading']}
@@ -820,7 +820,12 @@
 <UndoToast />
 <button
   type="button"
-  class={['jump-top-btn', showJumpTop && !appStore.searchOpen && 'is-on', audioStore.track && 'has-player']}
+  class={[
+    'jump-top-btn',
+    showJumpTop && !appStore.searchOpen && 'is-on',
+    audioStore.track && !audioStore.minimized && 'has-player',
+    audioStore.track && audioStore.minimized && 'has-mini-pill',
+  ]}
   aria-label="Back to top"
   title="Back to top"
   onclick={scrollToTop}
@@ -1614,6 +1619,10 @@
     inset-block-end: 96px;
   }
 
+  .jump-top-btn.has-mini-pill {
+    inset-block-end: 74px;
+  }
+
   .jump-top-btn.is-on {
     opacity: 1;
     pointer-events: auto;
@@ -1640,6 +1649,10 @@
 
     .jump-top-btn.has-player {
       inset-block-end: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 132px);
+    }
+
+    .jump-top-btn.has-mini-pill {
+      inset-block-end: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 60px);
     }
   }
 
