@@ -58,6 +58,7 @@ const firebaseConfig = {
 
 const APP_ID = 'rss-reader-fyi';
 const VOICE_SYNTH_URL = 'https://us-central1-rss-reader-fyi.cloudfunctions.net/synthesizeVoice';
+const PODCAST_API_URL = 'https://us-central1-rss-reader-fyi.cloudfunctions.net/podcastApi';
 const NINETY_DAYS_MS = 90 * 86_400_000;
 
 export function friendlyAuthError(code?: string): string {
@@ -705,6 +706,19 @@ export class FirebaseAdapter implements DataAdapter {
       { played, playedAt: played ? Date.now() : null, updatedAt: Date.now() },
       { merge: true },
     );
+  }
+
+  async fetchPodcastArt(url: string): Promise<string | null> {
+    if (!isSafeHttpUrl(url)) return null;
+    try {
+      const res = await this.authedPost(PODCAST_API_URL, { action: 'art', url });
+      if (res.ok && typeof res.dataUrl === 'string' && res.dataUrl.startsWith('data:image/')) {
+        return res.dataUrl;
+      }
+      return null;
+    } catch {
+      return null;
+    }
   }
 
   subscribeAudioProgress(

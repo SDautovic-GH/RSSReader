@@ -408,6 +408,10 @@ export class LocalAdapter implements DataAdapter {
     }
   }
 
+  async fetchPodcastArt(): Promise<string | null> {
+    return null;
+  }
+
   subscribeAudioProgress(
     _uid: string,
     onUpdate: (positions: Record<string, AudioProgressEntry>) => void,

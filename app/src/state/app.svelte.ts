@@ -26,6 +26,7 @@ import type {
   HistoryItem,
   PodcastEpisode,
   PodcastShow,
+  PodcastSortMode,
   Story,
   SyncStatus,
   TextScale,
@@ -131,7 +132,9 @@ class AppStore {
   mobileTab = $state<MobileTab>('today');
   expandedFolders = $state<Set<string>>(new Set());
   selectedPodcastId = $state<string | null>(null);
+  podcastSort = $state<PodcastSortMode>('newest');
   showPlayedAudio = $state(false);
+  podcastArtCache = $state<Record<string, string>>({});
 
   sidebarCollapsed = $state(false);
   followingCollapsed = $state(true);
@@ -160,6 +163,7 @@ class AppStore {
     this.textScale = boot.textScale;
     this.showImages = boot.showImages;
     this.excerptLines = boot.excerptLines;
+    this.podcastSort = boot.podcastSort;
   }
 
   private feedByUrl = $derived.by(() => {
@@ -202,6 +206,20 @@ class AppStore {
       for (const eps of Object.values(this.episodesByShow)) {
         list.push(...eps);
       }
+    }
+    if (this.podcastSort === 'oldest') {
+      return list.sort((a, b) => a.publishedAt - b.publishedAt).slice(0, 80);
+    }
+    if (this.podcastSort === 'by-show') {
+      const showTitle = (id: string) =>
+        this.podcastShows.find((s) => s.id === id)?.title ?? '';
+      return list
+        .sort((a, b) => {
+          const cmp = showTitle(a.podcastId).localeCompare(showTitle(b.podcastId));
+          if (cmp !== 0) return cmp;
+          return b.publishedAt - a.publishedAt;
+        })
+        .slice(0, 80);
     }
     return list.sort((a, b) => b.publishedAt - a.publishedAt).slice(0, 80);
   });
@@ -398,6 +416,7 @@ class AppStore {
       textScale: this.textScale,
       showImages: this.showImages,
       excerptLines: this.excerptLines,
+      podcastSort: this.podcastSort,
     };
   }
 
@@ -922,7 +941,7 @@ class AppStore {
     const show = this.podcastShows.find((s) => s.id === ep.podcastId);
     const dur = parseDurationSeconds(ep.duration, ep.durationSec);
     audioStore.togglePlay({
-      key: `p:${ep.podcastId}:${ep.id}`,
+      key: `pd:${ep.podcastId}:${ep.id}`,
       kind: 'podcast',
       title: ep.title,
       subtitle: ep.showTitle || ep.podcastTitle || show?.title || 'Podcast',
@@ -933,6 +952,39 @@ class AppStore {
       podcastId: ep.podcastId,
       episodeId: ep.id,
     });
+  }
+
+  private pendingArtFetches = new Map<string, Promise<string | null>>();
+
+  async resolvePodcastArt(rawUrl: string): Promise<string | null> {
+    if (!rawUrl || !this.adapter) return null;
+    if (Object.prototype.hasOwnProperty.call(this.podcastArtCache, rawUrl)) {
+      return this.podcastArtCache[rawUrl] || null;
+    }
+    const existing = this.pendingArtFetches.get(rawUrl);
+    if (existing) return existing;
+    const promise = this.adapter
+      .fetchPodcastArt(rawUrl)
+      .then((dataUrl) => {
+        this.podcastArtCache = { ...this.podcastArtCache, [rawUrl]: dataUrl || '' };
+        this.pendingArtFetches.delete(rawUrl);
+        return dataUrl;
+      })
+      .catch(() => {
+        this.podcastArtCache = { ...this.podcastArtCache, [rawUrl]: '' };
+        this.pendingArtFetches.delete(rawUrl);
+        return null;
+      });
+    this.pendingArtFetches.set(rawUrl, promise);
+    return promise;
+  }
+
+  setPodcastSort(mode: PodcastSortMode): void {
+    this.podcastSort = mode;
+    if (mode === 'by-show') {
+      this.selectedPodcastId = null;
+    }
+    this.persistBoot();
   }
 
   private scheduleSaveAudioProgress(positions: Record<string, AudioProgressEntry>): void {

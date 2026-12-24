@@ -16,6 +16,7 @@ export type AppMode = 'cloud' | 'local';
 
 export type TextScale = 'compact' | 'default' | 'comfortable' | 'large';
 export type ExcerptLines = 0 | 2 | 4;
+export type PodcastSortMode = 'newest' | 'oldest' | 'by-show';
 
 export interface BootConfig {
   theme: ThemeMode;
@@ -24,6 +25,7 @@ export interface BootConfig {
   textScale: TextScale;
   showImages: boolean;
   excerptLines: ExcerptLines;
+  podcastSort: PodcastSortMode;
 }
 
 export interface AuthUser {

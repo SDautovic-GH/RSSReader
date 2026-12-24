@@ -63,6 +63,7 @@ export interface DataAdapter {
     onError?: (err: Error) => void,
   ): Unsubscribe;
   setEpisodePlayed(uid: string, podcastId: string, episodeId: string, played: boolean): Promise<void>;
+  fetchPodcastArt(url: string): Promise<string | null>;
   subscribeAudioProgress(
     uid: string,
     onUpdate: (positions: Record<string, AudioProgressEntry>) => void,

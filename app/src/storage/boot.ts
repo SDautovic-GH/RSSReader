@@ -1,4 +1,4 @@
-import type { BootConfig, ExcerptLines, TextScale, ThemeMode } from '../types';
+import type { BootConfig, ExcerptLines, PodcastSortMode, TextScale, ThemeMode } from '../types';
 
 const BOOT_KEY = 'today_v2_boot';
 const DESKTOP_MQ = '(min-width: 901px), (hover: hover) and (pointer: fine)';
@@ -18,6 +18,10 @@ function normalizeExcerptLines(val: unknown): ExcerptLines {
   return val === 0 || val === 4 ? val : 2;
 }
 
+function normalizePodcastSort(val: unknown): PodcastSortMode {
+  return val === 'oldest' || val === 'by-show' ? val : 'newest';
+}
+
 export function readBootConfig(): BootConfig {
   try {
     const raw = localStorage.getItem(BOOT_KEY);
@@ -29,6 +33,7 @@ export function readBootConfig(): BootConfig {
         textScale: 'default',
         showImages: true,
         excerptLines: 2,
+        podcastSort: 'newest',
       };
     }
     const parsed = JSON.parse(raw) as Partial<BootConfig>;
@@ -43,6 +48,7 @@ export function readBootConfig(): BootConfig {
       textScale: normalizeTextScale(parsed.textScale),
       showImages: parsed.showImages !== false,
       excerptLines: normalizeExcerptLines(parsed.excerptLines),
+      podcastSort: normalizePodcastSort(parsed.podcastSort),
     };
   } catch {
     return {
@@ -52,6 +58,7 @@ export function readBootConfig(): BootConfig {
       textScale: 'default',
       showImages: true,
       excerptLines: 2,
+      podcastSort: 'newest',
     };
   }
 }

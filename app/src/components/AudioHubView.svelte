@@ -3,6 +3,7 @@
   import { formatRelativeTime, isSafeHttpUrl } from '../lib/sanitize';
   import { appStore } from '../state/app.svelte';
   import { audioStore, formatAudioTime, parseDurationSeconds } from '../state/audio.svelte';
+  import type { PodcastEpisode, PodcastSortMode } from '../types';
 
   const filteredVoice = $derived(
     appStore.showPlayedAudio
@@ -19,15 +20,84 @@
   const hasPlayedVoice = $derived(appStore.voiceQueueItems.some((v) => v.played));
   const hasPlayedPodcasts = $derived(appStore.podcastEpisodes.some((e) => e.played));
 
+  let failedArt = $state<Record<string, boolean>>({});
+  let retriedArt = new Set<string>();
+
   function showTitleFor(podcastId: string): string {
     return appStore.podcastShows.find((s) => s.id === podcastId)?.title ?? 'Podcast';
   }
 
-  function artworkFor(podcastId: string, epImg: string): string {
-    if (isSafeHttpUrl(epImg)) return epImg;
-    const show = appStore.podcastShows.find((s) => s.id === podcastId);
-    const candidate = show?.artwork || show?.image || '';
-    return isSafeHttpUrl(candidate) ? candidate : '';
+  function normalizeArtUrl(raw: string): string {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) return '';
+    if (trimmed.startsWith('//')) return `https:${trimmed}`;
+    return isSafeHttpUrl(trimmed) ? trimmed : '';
+  }
+
+  function rawArtworkFor(ep: PodcastEpisode): string {
+    const epUrl = normalizeArtUrl(ep.image);
+    if (epUrl) return epUrl;
+    const show = appStore.podcastShows.find((s) => s.id === ep.podcastId);
+    return normalizeArtUrl(show?.artwork || '') || normalizeArtUrl(show?.image || '');
+  }
+
+  function displayArtworkFor(ep: PodcastEpisode): string {
+    const raw = rawArtworkFor(ep);
+    if (!raw) return '';
+    const cached = appStore.podcastArtCache[raw];
+    if (cached) return cached;
+    if (failedArt[raw]) return '';
+    return raw;
+  }
+
+  async function handleArtError(ep: PodcastEpisode): Promise<void> {
+    const raw = rawArtworkFor(ep);
+    if (!raw || retriedArt.has(raw)) {
+      if (raw) failedArt = { ...failedArt, [raw]: true };
+      return;
+    }
+    retriedArt.add(raw);
+    const dataUrl = await appStore.resolvePodcastArt(raw);
+    if (!dataUrl) {
+      failedArt = { ...failedArt, [raw]: true };
+    }
+  }
+
+  function progressKeyFor(ep: PodcastEpisode): string {
+    return `pd:${ep.podcastId}:${ep.id}`;
+  }
+
+  function progressPctFor(ep: PodcastEpisode): number {
+    const saved = audioStore.progressMap[progressKeyFor(ep)]?.pos || 0;
+    const dur = parseDurationSeconds(ep.duration, ep.durationSec);
+    if (dur <= 0 || saved <= 0) return 0;
+    return Math.min(100, Math.round((saved / dur) * 100));
+  }
+
+  function durationLabelFor(ep: PodcastEpisode): string {
+    const dur = parseDurationSeconds(ep.duration, ep.durationSec);
+    if (dur <= 0) return '';
+    const saved = audioStore.progressMap[progressKeyFor(ep)]?.pos || 0;
+    if (saved > 10 && dur - saved >= 30) {
+      return `${Math.max(1, Math.round((dur - saved) / 60))}m left`;
+    }
+    return formatAudioTime(dur);
+  }
+
+  function shouldShowGroupHeading(index: number): boolean {
+    if (appStore.podcastSort !== 'by-show' || appStore.selectedPodcastId) return false;
+    if (index === 0) return true;
+    return filteredEpisodes[index].podcastId !== filteredEpisodes[index - 1].podcastId;
+  }
+
+  function handleShowFilterChange(event: Event): void {
+    const val = (event.currentTarget as HTMLSelectElement).value;
+    appStore.selectedPodcastId = val || null;
+  }
+
+  function handleSortChange(event: Event): void {
+    const val = (event.currentTarget as HTMLSelectElement).value as PodcastSortMode;
+    appStore.setPodcastSort(val);
   }
 
   function statusLabel(status: string, played: boolean): string {
@@ -155,34 +225,36 @@
       </div>
     {/if}
   {:else}
-    {#if appStore.podcastShows.length > 0}
-      <div class="shows-bar" role="group" aria-label="Filter by podcast">
-        <button
-          type="button"
-          class={['show-pill', appStore.selectedPodcastId === null && 'active']}
-          onclick={() => (appStore.selectedPodcastId = null)}
+    <div class="podcast-controls">
+      <div class="dropdown-row">
+        <select
+          class="select-pill"
+          aria-label="Filter by podcast"
+          value={appStore.selectedPodcastId ?? ''}
+          onchange={handleShowFilterChange}
         >
-          All Shows
-        </button>
-        {#each appStore.podcastShows as show (show.id)}
-          <button
-            type="button"
-            class={['show-pill', appStore.selectedPodcastId === show.id && 'active']}
-            onclick={() => (appStore.selectedPodcastId = show.id)}
-          >
-            <span class="truncate">{show.title}</span>
-            {#if appStore.unplayedCountForShow(show.id) > 0}
-              <span class="pill-count">{appStore.unplayedCountForShow(show.id)}</span>
-            {/if}
-          </button>
-        {/each}
-      </div>
-    {/if}
+          <option value="">All Podcasts ({appStore.unplayedPodcastCount})</option>
+          {#each appStore.podcastShows as show (show.id)}
+            <option value={show.id}>
+              {show.title}{appStore.unplayedCountForShow(show.id) > 0
+                ? ` (${appStore.unplayedCountForShow(show.id)})`
+                : ''}
+            </option>
+          {/each}
+        </select>
 
-    <div class="toolbar">
-      <span class="toolbar-meta">
-        {appStore.unplayedPodcastCount} unplayed
-      </span>
+        <select
+          class="select-pill"
+          aria-label="Sort episodes"
+          value={appStore.podcastSort}
+          onchange={handleSortChange}
+        >
+          <option value="newest">Most recent</option>
+          <option value="oldest">Oldest first</option>
+          <option value="by-show">By podcast</option>
+        </select>
+      </div>
+
       {#if hasPlayedPodcasts}
         <button
           type="button"
@@ -205,88 +277,98 @@
       </section>
     {:else}
       <div class="audio-list">
-        {#each filteredEpisodes as ep (`${ep.podcastId}:${ep.id}`)}
+        {#each filteredEpisodes as ep, idx (`${ep.podcastId}:${ep.id}`)}
+          {#if shouldShowGroupHeading(idx)}
+            <h3 class="show-group-heading">
+              {ep.showTitle || ep.podcastTitle || showTitleFor(ep.podcastId)}
+            </h3>
+          {/if}
+
           <article class={['audio-card podcast-card', ep.played && 'is-played']}>
-            <div class="podcast-row">
-              {#if appStore.showImages && artworkFor(ep.podcastId, ep.image)}
-                <img
-                  src={artworkFor(ep.podcastId, ep.image)}
-                  alt=""
-                  class="episode-art"
-                  loading="lazy"
-                  referrerpolicy="no-referrer"
-                />
-              {:else}
-                <div class="episode-art-fallback" aria-hidden="true">
-                  <Icon name="podcast" size={24} />
-                </div>
-              {/if}
-
-              <div class="episode-content">
-                <div class="card-top">
-                  <div class="meta-line">
-                    {#if !appStore.selectedPodcastId}
-                      <span class="source-name">
-                        {ep.showTitle || ep.podcastTitle || showTitleFor(ep.podcastId)}
-                      </span>
-                    {/if}
-                    {#if ep.publishedAt > 0}
-                      <span class="dur-label">{formatRelativeTime(ep.publishedAt)}</span>
-                    {/if}
-                    {#if parseDurationSeconds(ep.duration, ep.durationSec) > 0}
-                      <span class="dur-label">
-                        {formatAudioTime(parseDurationSeconds(ep.duration, ep.durationSec))}
-                      </span>
-                    {/if}
-                  </div>
-
-                  <div class="card-actions">
-                    {#if ep.audioUrl}
-                      <button
-                        type="button"
-                        class={[
-                          'icon-act',
-                          audioStore.track?.key === `p:${ep.podcastId}:${ep.id}` &&
-                            audioStore.playing &&
-                            'is-accent',
-                        ]}
-                        aria-label={
-                          audioStore.track?.key === `p:${ep.podcastId}:${ep.id}` &&
-                          audioStore.playing
-                            ? 'Pause episode'
-                            : 'Play episode'
-                        }
-                        onclick={() => appStore.playEpisode(ep)}
-                      >
-                        <Icon
-                          name={
-                            audioStore.track?.key === `p:${ep.podcastId}:${ep.id}` &&
-                            audioStore.playing
-                              ? 'pause'
-                              : 'play'
-                          }
-                          size={16}
-                        />
-                      </button>
-                    {/if}
-                    <button
-                      type="button"
-                      class={['icon-act', ep.played && 'is-accent']}
-                      aria-label={ep.played ? 'Mark unplayed' : 'Mark played'}
-                      title={ep.played ? 'Mark unplayed' : 'Mark played'}
-                      onclick={() => void appStore.markEpisodePlayed(ep, !ep.played)}
-                    >
-                      <Icon name="check" size={16} />
-                    </button>
-                  </div>
-                </div>
-
+            <div class="podcast-head">
+              <div class="episode-copy">
                 <h2 class="card-title">{ep.title}</h2>
                 {#if ep.excerpt && appStore.excerptLines > 0}
                   <p class={['card-excerpt', appStore.excerptLines === 4 && 'clamp-4']}>
                     {ep.excerpt}
                   </p>
                 {/if}
+              </div>
+
+              {#if displayArtworkFor(ep)}
+                <img
+                  src={displayArtworkFor(ep)}
+                  alt=""
+                  class="episode-art"
+                  loading="lazy"
+                  referrerpolicy="no-referrer"
+                  onerror={() => void handleArtError(ep)}
+                />
+              {:else}
+                <div class="episode-art-fallback" aria-hidden="true">
+                  <Icon name="podcast" size={26} />
+                </div>
+              {/if}
+            </div>
+
+            {#if progressPctFor(ep) > 0}
+              <div class="progress-track" aria-hidden="true">
+                <span class="progress-fill" style:width={`${progressPctFor(ep)}%`}></span>
+              </div>
+            {/if}
+
+            <div class="podcast-bar">
+              <div class="meta-line">
+                {#if !appStore.selectedPodcastId}
+                  <span class="source-name">
+                    {ep.showTitle || ep.podcastTitle || showTitleFor(ep.podcastId)}
+                  </span>
+                {/if}
+                {#if ep.publishedAt > 0}
+                  <span class="dur-label">{formatRelativeTime(ep.publishedAt)}</span>
+                {/if}
+                {#if durationLabelFor(ep)}
+                  <span class="dur-label">{durationLabelFor(ep)}</span>
+                {/if}
+              </div>
+
+              <div class="card-actions">
+                {#if ep.audioUrl}
+                  <button
+                    type="button"
+                    class={[
+                      'icon-act',
+                      'play-circle',
+                      audioStore.track?.key === progressKeyFor(ep) &&
+                        audioStore.playing &&
+                        'is-playing',
+                    ]}
+                    aria-label={
+                      audioStore.track?.key === progressKeyFor(ep) && audioStore.playing
+                        ? 'Pause episode'
+                        : 'Play episode'
+                    }
+                    onclick={() => appStore.playEpisode(ep)}
+                  >
+                    <Icon
+                      name={
+                        audioStore.track?.key === progressKeyFor(ep) && audioStore.playing
+                          ? 'pause'
+                          : 'play'
+                      }
+                      size={14}
+                    />
+                  </button>
+                {/if}
+                <button
+                  type="button"
+                  class={['icon-act', ep.played && 'is-accent']}
+                  aria-label={ep.played ? 'Mark unplayed' : 'Mark played'}
+                  title={ep.played ? 'Mark unplayed' : 'Mark played'}
+                  onclick={() => void appStore.markEpisodePlayed(ep, !ep.played)}
+                >
+                  <Icon name="check" size={16} />
+                </button>
               </div>
             </div>
           </article>
@@ -300,84 +382,82 @@
   .audio-hub {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-  }
-
-  .shows-bar {
-    display: flex;
     gap: 8px;
-    overflow-x: auto;
-    padding: 4px 14px 8px;
-    scrollbar-width: none;
   }
 
-  .shows-bar::-webkit-scrollbar {
-    display: none;
-  }
-
-  .show-pill {
-    display: inline-flex;
+  .podcast-controls {
+    display: flex;
     align-items: center;
-    gap: 6px;
-    min-height: 32px;
-    padding-inline: 12px;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 4px 0 10px;
+  }
+
+  .dropdown-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .select-pill {
+    min-height: 36px;
+    max-width: min(100%, 280px);
+    padding: 6px 12px;
     border-radius: var(--radius-pill);
     background-color: var(--bg-elevated);
-    border: 1px solid var(--hairline);
-    color: var(--text-2);
-    font-size: 13px;
+    border: 1px solid var(--border);
+    color: var(--text-1);
+    font-size: 13.5px;
     font-weight: 500;
-    white-space: nowrap;
-    flex-shrink: 0;
-  }
-
-  .show-pill.active {
-    background-color: var(--accent-soft);
-    border-color: transparent;
-    color: var(--accent);
-    font-weight: 600;
-  }
-
-  .pill-count {
-    font-size: 11.5px;
-    font-variant-numeric: tabular-nums;
-    opacity: 0.8;
-  }
-
-  .truncate {
-    max-width: 180px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    cursor: pointer;
   }
 
   .toolbar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 4px 14px 10px;
+    padding: 4px 0 10px;
     font-size: 13px;
     color: var(--text-3);
   }
 
   @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
-    .shows-bar,
+    .podcast-controls,
     .toolbar {
+      padding-inline: 14px;
+    }
+
+    .show-group-heading {
       padding-inline: 14px;
     }
   }
 
   .pill-btn {
-    min-height: 28px;
-    padding-inline: 10px;
+    min-height: 32px;
+    padding-inline: 12px;
     border-radius: var(--radius-pill);
     background-color: var(--bg-elevated);
+    border: 1px solid var(--hairline);
     color: var(--text-2);
     font-size: 12.5px;
     font-weight: 500;
+    flex-shrink: 0;
   }
 
   .pill-btn:hover {
     color: var(--text-1);
+  }
+
+  .show-group-heading {
+    margin: 14px 0 6px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-3);
   }
 
   .audio-list {
@@ -388,7 +468,7 @@
   .audio-card {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 10px;
     margin: 0 0 18px 0;
     padding: 14px;
     border-radius: 0 0 12px 12px;
@@ -412,17 +492,26 @@
     }
   }
 
-  .podcast-row {
+  .podcast-head {
     display: flex;
-    gap: 14px;
     align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .episode-copy {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
   }
 
   .episode-art,
   .episode-art-fallback {
-    width: 72px;
-    height: 72px;
-    border-radius: var(--radius-sm);
+    width: 88px;
+    height: 88px;
+    border-radius: 10px;
     flex-shrink: 0;
     object-fit: cover;
     background-color: var(--bg-elevated);
@@ -435,19 +524,27 @@
     color: var(--text-3);
   }
 
-  .episode-content {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
+  .progress-track {
+    width: 100%;
+    height: 2.5px;
+    border-radius: var(--radius-pill);
+    background-color: var(--hairline);
+    overflow: hidden;
   }
 
-  .card-top {
+  .progress-fill {
+    display: block;
+    height: 100%;
+    background-color: var(--accent);
+    border-radius: var(--radius-pill);
+  }
+
+  .card-top,
+  .podcast-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 10px;
   }
 
   .meta-line {
@@ -489,7 +586,7 @@
   .card-actions {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: 6px;
     flex-shrink: 0;
   }
 
@@ -510,6 +607,16 @@
 
   .icon-act.is-accent {
     color: var(--accent);
+  }
+
+  .play-circle {
+    background-color: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .play-circle.is-playing {
+    background-color: var(--accent);
+    color: #ffffff;
   }
 
   .card-title {
