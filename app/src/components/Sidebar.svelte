@@ -205,16 +205,18 @@
                           ]}
                           onclick={() => appStore.setView('feed', feed.url)}
                         >
-                          {#if resolveFaviconUrl(feed.favicon, undefined, feed.url)}
-                            <img
-                              src={resolveFaviconUrl(feed.favicon, undefined, feed.url)}
-                              alt=""
-                              class="feed-favicon"
-                              loading="lazy"
-                              referrerpolicy="no-referrer"
-                            />
-                          {:else}
-                            <span class="feed-fallback-icon"><Icon name="rss" size={14} /></span>
+                          {#if appStore.showSourceIcons}
+                            {#if resolveFaviconUrl(feed.favicon, undefined, feed.url)}
+                              <img
+                                src={resolveFaviconUrl(feed.favicon, undefined, feed.url)}
+                                alt=""
+                                class="feed-favicon"
+                                loading="lazy"
+                                referrerpolicy="no-referrer"
+                              />
+                            {:else}
+                              <span class="feed-fallback-icon"><Icon name="rss" size={14} /></span>
+                            {/if}
                           {/if}
                           <span class="truncate">{feed.name}</span>
                           {#if (folder.feedUnreadCounts[feed.url] ?? 0) > 0}
@@ -403,7 +405,7 @@
     padding: 6px 12px;
     border-radius: var(--radius-md);
     color: var(--text-2);
-    font-size: 14.5px;
+    font-size: calc(14.5px * var(--app-zoom, 1));
     font-weight: 500;
     text-align: start;
   }
@@ -593,7 +595,7 @@
     min-width: 0;
     min-height: 34px;
     padding-inline: 4px 2px;
-    font-size: 14px;
+    font-size: calc(14px * var(--app-zoom, 1));
     font-weight: 500;
     text-align: start;
   }
@@ -614,7 +616,7 @@
     min-height: 32px;
     padding: 4px 10px 4px 6px;
     border-radius: var(--radius-sm);
-    font-size: 13.5px;
+    font-size: calc(13.5px * var(--app-zoom, 1));
     color: var(--text-2);
     text-align: start;
   }

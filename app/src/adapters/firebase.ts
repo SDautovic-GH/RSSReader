@@ -45,6 +45,7 @@ import type {
   ReadStateSnapshot,
   Story,
   UiPrefsSnapshot,
+  VoicePrefsSnapshot,
   VoiceQueueItem,
 } from '../types';
 import type { DataAdapter, Unsubscribe } from './types';
@@ -338,11 +339,61 @@ export class FirebaseAdapter implements DataAdapter {
     const snap = await getDoc(this.userDoc(uid, 'state', 'uiPrefs'));
     if (!snap.exists()) return null;
     const data = snap.data() as Record<string, unknown>;
+    const rawRefresh = Number(data.autoRefresh);
     return {
       categoryOrder: Array.isArray(data.categoryOrder) ? (data.categoryOrder as string[]) : [],
       todayExcluded: Array.isArray(data.todayExcluded) ? (data.todayExcluded as string[]) : [],
       muteWords: Array.isArray(data.muteWords) ? (data.muteWords as string[]) : [],
+      autoRefresh:
+        Number.isFinite(rawRefresh) && rawRefresh >= 0 && rawRefresh <= 10080
+          ? Math.round(rawRefresh)
+          : undefined,
     };
+  }
+
+  async saveUiPrefs(
+    uid: string,
+    patch: { autoRefresh?: number; muteWords?: string[] },
+  ): Promise<void> {
+    const payload: Record<string, unknown> = { updatedAt: new Date().toISOString() };
+    if (typeof patch.autoRefresh === 'number' && Number.isFinite(patch.autoRefresh)) {
+      payload.autoRefresh = Math.max(0, Math.min(10080, Math.round(patch.autoRefresh)));
+    }
+    if (Array.isArray(patch.muteWords)) {
+      payload.muteWords = patch.muteWords.slice(0, 500).map((w) => String(w).slice(0, 200));
+    }
+    await setDoc(this.userDoc(uid, 'state', 'uiPrefs'), payload, { merge: true });
+  }
+
+  async loadVoicePrefs(uid: string): Promise<VoicePrefsSnapshot | null> {
+    const snap = await getDoc(this.userDoc(uid, 'state', 'voiceConfig'));
+    if (!snap.exists()) return null;
+    const d = snap.data() as Record<string, unknown>;
+    const voiceName =
+      typeof d.voiceName === 'string' && /^[a-zA-Z0-9._-]{1,120}$/.test(d.voiceName)
+        ? d.voiceName
+        : 'en-US-Chirp3-HD-Charon';
+    const voiceTier: 'chirp3' | 'wavenet' = d.voiceTier === 'wavenet' ? 'wavenet' : 'chirp3';
+    return {
+      voiceName,
+      voiceTier,
+      autoMarkRead: d.autoMarkRead !== false,
+    };
+  }
+
+  async saveVoicePrefs(uid: string, patch: Partial<VoicePrefsSnapshot>): Promise<void> {
+    // Strictly write only client-writable voicePrefFields() — never touch server quota/feedToken.
+    const payload: Record<string, unknown> = { updatedAt: Date.now() };
+    if (typeof patch.voiceName === 'string' && /^[a-zA-Z0-9._-]{1,120}$/.test(patch.voiceName)) {
+      payload.voiceName = patch.voiceName;
+    }
+    if (patch.voiceTier === 'chirp3' || patch.voiceTier === 'wavenet') {
+      payload.voiceTier = patch.voiceTier;
+    }
+    if (typeof patch.autoMarkRead === 'boolean') {
+      payload.autoMarkRead = patch.autoMarkRead;
+    }
+    await setDoc(this.userDoc(uid, 'state', 'voiceConfig'), payload, { merge: true });
   }
 
   private mapStoryDoc(docId: string, s: Record<string, unknown>): Story | null {
@@ -661,7 +712,10 @@ export class FirebaseAdapter implements DataAdapter {
 
   async triggerVoiceSynthesize(
     item: VoiceQueueItem,
+    voicePrefs?: Partial<VoicePrefsSnapshot>,
   ): Promise<{ ok: boolean; error?: string; patch?: Partial<VoiceQueueItem> }> {
+    const voiceName = voicePrefs?.voiceName || 'en-US-Chirp3-HD-Charon';
+    const voiceTier = voicePrefs?.voiceTier || (voiceName.includes('Wavenet') ? 'wavenet' : 'chirp3');
     const res = await this.authedPost(VOICE_SYNTH_URL, {
       action: 'synthesize',
       id: item.id,
@@ -671,8 +725,8 @@ export class FirebaseAdapter implements DataAdapter {
       bodyHtml: item.body || '',
       bodyText: '',
       audioUrl: item.audioSource === 'native' ? item.audioUrl : '',
-      voiceTier: 'chirp3',
-      voiceName: 'en-US-Chirp3-HD-Charon',
+      voiceTier,
+      voiceName,
       allowSnippet: false,
       forceResynthesize: false,
     });

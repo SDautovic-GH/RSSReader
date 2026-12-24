@@ -13,6 +13,7 @@ import type {
   ReadStateSnapshot,
   Story,
   UiPrefsSnapshot,
+  VoicePrefsSnapshot,
   VoiceQueueItem,
 } from '../types';
 import type { DataAdapter, Unsubscribe } from './types';
@@ -321,7 +322,35 @@ export class LocalAdapter implements DataAdapter {
   async markReadHashes(): Promise<void> {}
 
   async loadUiPrefs(): Promise<UiPrefsSnapshot | null> {
-    return { categoryOrder: ['Technology', 'World'], todayExcluded: [], muteWords: [] };
+    const saved = await db.getMeta<{ autoRefresh?: number; muteWords?: string[] }>('local_ui_prefs');
+    return {
+      categoryOrder: ['Technology', 'World'],
+      todayExcluded: [],
+      muteWords: Array.isArray(saved?.muteWords) ? saved.muteWords : [],
+      autoRefresh: typeof saved?.autoRefresh === 'number' ? saved.autoRefresh : 30,
+    };
+  }
+
+  async saveUiPrefs(
+    _uid: string,
+    patch: { autoRefresh?: number; muteWords?: string[] },
+  ): Promise<void> {
+    const prev = (await db.getMeta<Record<string, unknown>>('local_ui_prefs')) ?? {};
+    await db.setMeta('local_ui_prefs', { ...prev, ...patch });
+  }
+
+  async loadVoicePrefs(): Promise<VoicePrefsSnapshot | null> {
+    const saved = await db.getMeta<VoicePrefsSnapshot>('local_voice_prefs');
+    return saved ?? { voiceName: 'en-US-Chirp3-HD-Charon', voiceTier: 'chirp3', autoMarkRead: true };
+  }
+
+  async saveVoicePrefs(_uid: string, patch: Partial<VoicePrefsSnapshot>): Promise<void> {
+    const prev = (await db.getMeta<VoicePrefsSnapshot>('local_voice_prefs')) ?? {
+      voiceName: 'en-US-Chirp3-HD-Charon',
+      voiceTier: 'chirp3' as const,
+      autoMarkRead: true,
+    };
+    await db.setMeta('local_voice_prefs', { ...prev, ...patch });
   }
 
   async pullCloudStories(

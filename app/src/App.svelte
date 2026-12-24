@@ -59,6 +59,7 @@
   });
 
   function scrollToSection(id: string): void {
+    appStore.activeJumpSection = id;
     const target = document.getElementById(`sec-${id}`);
     if (target) {
       target.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -430,7 +431,8 @@
                 {#each appStore.todaySections as sec (sec.id)}
                   <button
                     type="button"
-                    class="jump-pill"
+                    class={['jump-pill', appStore.activeJumpSection === sec.id && 'is-active']}
+                    aria-current={appStore.activeJumpSection === sec.id ? 'true' : undefined}
                     onclick={() => scrollToSection(sec.id)}
                   >
                     <span>{sec.name}</span>
@@ -445,6 +447,7 @@
                 <section id={`sec-${sec.id}`} class="cat-section">
                   <header class="cat-header">
                     <h2 class="cat-title">{sec.name}</h2>
+                    <span class="cat-rule" aria-hidden="true"></span>
                     <span class="cat-count">{sec.stories.length}</span>
                   </header>
 
@@ -614,7 +617,7 @@
   }
 
   .header-title {
-    font-size: 19px;
+    font-size: calc(19px * var(--app-zoom, 1));
     font-weight: 700;
     letter-spacing: -0.02em;
     color: var(--text-1);
@@ -625,7 +628,7 @@
 
   .header-meta {
     margin-block-start: 2px;
-    font-size: 12px;
+    font-size: calc(12px * var(--app-zoom, 1));
     color: var(--text-3);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -677,17 +680,19 @@
     padding-block-end: 132px;
   }
 
+  /* Today Jump Bar: non-sticky ghost pills matching Build 804 */
   .jump-bar {
-    position: sticky;
-    inset-block-start: 0;
+    position: relative;
     z-index: 10;
     display: flex;
-    gap: 8px;
+    gap: 6px;
     overflow-x: auto;
     scrollbar-width: none;
-    padding: 6px 0 12px;
-    margin-block-end: 6px;
-    background-color: var(--bg-canvas);
+    -webkit-overflow-scrolling: touch;
+    scroll-behavior: smooth;
+    padding: 12px 0 16px;
+    background: transparent;
+    width: 100%;
   }
 
   .jump-bar::-webkit-scrollbar {
@@ -697,27 +702,39 @@
   .jump-pill {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    min-height: 30px;
-    padding-inline: 12px;
-    border-radius: var(--radius-pill);
-    background-color: var(--bg-elevated);
-    border: 1px solid var(--hairline);
-    font-size: 12.5px;
-    font-weight: 550;
-    color: var(--text-2);
+    align-self: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 9px 16px;
+    border-radius: 9999px;
+    border: 1px solid var(--ghost-border);
+    background-color: var(--ghost-bg);
+    color: var(--text-3);
+    font-size: calc(13px * var(--app-zoom, 1));
+    font-weight: 400;
+    line-height: 1;
     white-space: nowrap;
     flex-shrink: 0;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
   }
 
-  .jump-pill:hover {
-    border-color: var(--accent);
-    color: var(--accent);
+  .jump-pill:not(.is-active):hover,
+  .jump-pill:not(.is-active):active {
+    color: var(--text-1);
+    border-color: var(--ghost-hover-border);
+    background-color: var(--ghost-hover-bg);
+  }
+
+  .jump-pill.is-active {
+    background-color: var(--ghost-active-bg);
+    border-color: var(--ghost-active-border);
+    color: var(--text-1);
+    font-weight: 500;
   }
 
   .jump-count {
-    font-size: 11.5px;
-    color: var(--text-3);
+    font-size: 0.88em;
+    opacity: 0.65;
     font-variant-numeric: tabular-nums;
   }
 
@@ -728,53 +745,67 @@
   }
 
   .cat-section {
-    scroll-margin-block-start: 56px;
+    scroll-margin-block-start: 24px;
   }
 
   .cat-header {
     display: flex;
-    align-items: baseline;
-    gap: 8px;
-    margin-block-end: 10px;
+    align-items: center;
+    width: 100%;
+    padding: 2px 0 8px;
   }
 
   .cat-title {
-    font-size: 12.5px;
-    font-weight: 700;
+    font-size: calc(12.5px * var(--app-zoom, 1));
+    font-weight: 600;
     letter-spacing: 0.05em;
     text-transform: uppercase;
     color: var(--text-2);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .cat-rule {
+    flex: 1 1 auto;
+    height: 1px;
+    background-color: var(--cat-rule);
+    margin-inline: 10px;
+    min-width: 16px;
   }
 
   .cat-count {
-    font-size: 12px;
+    font-size: calc(12px * var(--app-zoom, 1));
     font-variant-numeric: tabular-nums;
     color: var(--text-3);
+    flex-shrink: 0;
   }
 
   .cat-end {
     display: flex;
     justify-content: flex-end;
-    padding-block-start: 2px;
+    padding-block-start: 4px;
   }
 
   .mark-section-btn {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    min-height: 30px;
-    padding-inline: 12px;
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--hairline);
-    background-color: var(--bg-elevated);
+    justify-content: center;
+    gap: 6px;
+    padding: 8.5px 16px;
+    border-radius: 9999px;
+    border: 1px solid var(--ghost-border);
+    background-color: var(--ghost-bg);
     color: var(--text-3);
-    font-size: 12.5px;
-    font-weight: 550;
+    font-size: calc(13.5px * var(--app-zoom, 1));
+    font-weight: 400;
+    line-height: 1;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
   }
 
   .mark-section-btn:hover {
+    background-color: var(--ghost-hover-bg);
+    border-color: var(--ghost-hover-border);
     color: var(--text-1);
-    border-color: var(--border);
   }
 
   .today-footer {
@@ -787,44 +818,49 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    min-height: 38px;
-    padding-inline: 18px;
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--border);
-    background-color: var(--bg-elevated);
-    color: var(--text-1);
-    font-size: 13.5px;
-    font-weight: 600;
+    padding: 10px 18px;
+    border-radius: 9999px;
+    border: 1px solid var(--ghost-border);
+    background-color: var(--ghost-bg);
+    color: var(--text-2);
+    font-size: calc(13.5px * var(--app-zoom, 1));
+    font-weight: 500;
+    line-height: 1;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
   }
 
   .mark-all-btn:hover {
-    background-color: var(--accent-soft);
-    border-color: var(--accent);
-    color: var(--accent);
+    background-color: var(--ghost-hover-bg);
+    border-color: var(--ghost-hover-border);
+    color: var(--text-1);
   }
 
+  /* Borderless mobile sub-tab switcher mirroring Today */
   .mobile-switcher {
     display: none;
-    gap: 4px;
-    padding: 4px;
-    margin-block-end: 12px;
-    border-radius: var(--radius-md);
-    background-color: var(--bg-elevated);
-    border: 1px solid var(--hairline);
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 4px 14px 10px;
+    margin-block-end: 8px;
+    border-block-end: 1px solid var(--hairline);
+    background: transparent;
   }
 
   .switch-btn {
-    flex: 1;
-    min-height: 34px;
-    border-radius: var(--radius-sm);
-    font-size: 13.5px;
-    font-weight: 550;
+    min-height: 32px;
+    padding: 6px 14px;
+    border-radius: 9999px;
+    font-size: calc(13.5px * var(--app-zoom, 1));
+    font-weight: 500;
     color: var(--text-3);
+    background: transparent;
+    white-space: nowrap;
   }
 
   .switch-btn.active {
-    background-color: var(--accent-soft);
-    color: var(--accent);
+    background-color: var(--ghost-active-bg);
+    color: var(--text-1);
     font-weight: 600;
   }
 
@@ -852,11 +888,11 @@
 
     .mobile-switcher {
       display: flex;
-      margin-inline: 14px;
+      margin-inline: 0;
     }
 
     .content-inner {
-      padding: 8px 0 calc(92px + env(safe-area-inset-bottom, 0px));
+      padding: 4px 0 calc(92px + env(safe-area-inset-bottom, 0px));
     }
 
     .main-pane.is-reading .content-inner {
@@ -864,7 +900,15 @@
     }
 
     .jump-bar {
-      padding-inline: 14px;
+      padding: 14px 14px;
+    }
+
+    .jump-pill {
+      padding: 8px 15px;
+    }
+
+    .cat-section {
+      scroll-margin-block-start: calc(max(env(safe-area-inset-top, 0px), 24px) + 12px);
     }
 
     .cat-header {
@@ -998,7 +1042,7 @@
     justify-content: space-between;
     min-height: 44px;
     padding-inline: 2px 6px;
-    font-size: 15.5px;
+    font-size: calc(15.5px * var(--app-zoom, 1));
     font-weight: 550;
     color: var(--text-1);
     text-align: start;
@@ -1025,7 +1069,7 @@
     gap: 8px;
     min-width: 0;
     min-height: 38px;
-    font-size: 14.5px;
+    font-size: calc(14.5px * var(--app-zoom, 1));
     color: var(--text-2);
     text-align: start;
   }

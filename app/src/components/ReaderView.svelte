@@ -199,7 +199,7 @@
 
   <div class="reader-article">
     <div class="reader-meta">
-      {#if favicon}
+      {#if appStore.showSourceIcons && favicon}
         <img src={favicon} alt="" class="meta-icon" referrerpolicy="no-referrer" />
       {/if}
       <span class="meta-source">{story.source || host}</span>
@@ -221,25 +221,27 @@
       <p class="extract-note">Loading full article…</p>
     {/if}
 
-    {#if showLeadImage}
-      <figure class="lead-figure">
-        <img
-          src={story.image}
-          alt=""
-          class="lead-img"
-          referrerpolicy="no-referrer"
-          onerror={() => (leadFailed = true)}
-        />
-      </figure>
-    {/if}
+    <div class="reader-body-surface">
+      {#if showLeadImage}
+        <figure class="lead-figure">
+          <img
+            src={story.image}
+            alt=""
+            class="lead-img"
+            referrerpolicy="no-referrer"
+            onerror={() => (leadFailed = true)}
+          />
+        </figure>
+      {/if}
 
-    {#if story.body}
-      <div bind:this={bodyEl} class={['reader-prose', isNewsletter && 'is-newsletter']}></div>
-    {:else if story.excerpt}
-      <div class="reader-prose">
-        <p>{story.excerpt}</p>
-      </div>
-    {/if}
+      {#if story.body}
+        <div bind:this={bodyEl} class={['reader-prose', isNewsletter && 'is-newsletter']}></div>
+      {:else if story.excerpt}
+        <div class="reader-prose">
+          <p>{story.excerpt}</p>
+        </div>
+      {/if}
+    </div>
 
     <div class="reader-footer-actions">
       {#if hasThinBody && !appStore.extractingStory && isSafeHttpUrl(story.link)}
@@ -440,6 +442,17 @@
       padding-inline: 16px;
       padding-block-start: calc(64px + env(safe-area-inset-top, 0px));
     }
+
+    .lead-figure,
+    .reader-prose :global(figure) {
+      margin: 0 -16px 20px;
+      width: calc(100% + 32px);
+    }
+
+    .lead-img,
+    .reader-prose :global(figure img) {
+      border-radius: 0;
+    }
   }
 
   .reader-article {
@@ -454,7 +467,7 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 6px;
-    font-size: calc(13px * var(--app-scale));
+    font-size: calc(13px * var(--app-zoom, 1));
     color: var(--text-3);
     margin-block-end: 10px;
   }
@@ -472,13 +485,32 @@
   }
 
   .reader-title {
-    font-size: calc(26px * var(--app-scale));
+    font-family: var(--font-reading);
+    font-size: calc(26px * var(--app-scale) * var(--app-zoom, 1));
     line-height: 1.24;
     font-weight: 720;
     letter-spacing: -0.025em;
     color: var(--text-1);
-    margin-block-end: 18px;
+    padding-block-end: 12px;
+    margin-block-end: 14px;
+    border-block-end: 1px solid var(--reader-divider);
     text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+
+  .reader-body-surface {
+    border-radius: 0 0 12px 12px;
+    padding: 12px 16px 22px;
+    margin-inline: -16px;
+    background: var(--reader-body-grad);
+  }
+
+  @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
+    .reader-body-surface {
+      background: var(--reader-body-grad-mob);
+      margin-inline: -16px;
+      padding: 14px 16px 22px;
+    }
   }
 
   .reader-title a:hover {
@@ -504,7 +536,8 @@
   }
 
   .reader-prose {
-    font-size: calc(17px * var(--app-scale));
+    font-family: var(--font-reading);
+    font-size: calc(17px * var(--app-scale) * var(--app-zoom, 1));
     line-height: 1.68;
     color: var(--text-2);
     overflow-wrap: break-word;
@@ -608,7 +641,9 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 10px;
-    margin-block-start: 28px;
+    margin-block-start: 22px;
+    padding-block-start: 18px;
+    border-block-start: 1px solid var(--reader-divider);
   }
 
   .open-original-btn {

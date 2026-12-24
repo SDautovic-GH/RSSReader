@@ -9,6 +9,7 @@
   let pressedOutside = false;
   let mainTab = $state<'settings' | 'library'>('settings');
   let subTab = $state<'feeds' | 'podcasts'>('feeds');
+  let muteInput = $state('');
 
   const feedsByFolder = $derived.by(() => {
     const map = new Map<string, Feed[]>();
@@ -29,6 +30,13 @@
   const sortedPodcasts = $derived(
     [...appStore.podcastShows].sort((a, b) => a.title.localeCompare(b.title)),
   );
+
+  function submitMuteWord(): void {
+    const word = muteInput.trim();
+    if (!word) return;
+    appStore.addMuteWord(word);
+    muteInput = '';
+  }
 
   function confirmDeleteFeed(feed: Feed): void {
     if (confirm(`Remove "${feed.name}"?`)) {
@@ -160,6 +168,29 @@
 
     <div class="settings-scroll">
       {#if mainTab === 'settings'}
+        <!-- REFRESH -->
+        <section class="settings-group">
+          <h2 class="settings-section-label">Refresh</h2>
+          <div class="settings-list">
+            <div class="settings-row">
+              <label class="settings-item-label" for="pref-auto-refresh">Auto-Refresh</label>
+              <select
+                id="pref-auto-refresh"
+                class="settings-select"
+                value={String(appStore.autoRefresh)}
+                onchange={(e) =>
+                  appStore.setAutoRefresh(Number((e.currentTarget as HTMLSelectElement).value))}
+              >
+                <option value="0">Off</option>
+                <option value="15">15 minutes</option>
+                <option value="30">30 minutes</option>
+                <option value="60">1 hour</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <!-- APPEARANCE -->
         <section class="settings-group">
           <h2 class="settings-section-label">Appearance</h2>
           <div class="settings-list">
@@ -198,6 +229,40 @@
               </div>
             </div>
 
+            <div class="settings-row settings-row-stacked">
+              <div class="range-head">
+                <label class="settings-item-label" for="app-zoom-slider">App Zoom</label>
+                <span class="settings-value" id="app-zoom-val">{appStore.appZoom}%</span>
+              </div>
+              <input
+                id="app-zoom-slider"
+                type="range"
+                min="100"
+                max="150"
+                step="5"
+                value={appStore.appZoom}
+                class="settings-range"
+                oninput={(e) =>
+                  appStore.setAppZoom(Number((e.currentTarget as HTMLInputElement).value))}
+              />
+            </div>
+
+            <div class="settings-row">
+              <label class="settings-item-label" for="pref-font-family">Font</label>
+              <select
+                id="pref-font-family"
+                class="settings-select"
+                value={appStore.fontFamily}
+                onchange={(e) =>
+                  appStore.setFontFamily((e.currentTarget as HTMLSelectElement).value)}
+              >
+                <option value="system">San Francisco</option>
+                <option value="serif">Georgia</option>
+                <option value="charter">Charter</option>
+                <option value="rounded">Rounded</option>
+              </select>
+            </div>
+
             <div class="settings-row">
               <label class="settings-item-label" for="pref-text-scale">Text Size</label>
               <select
@@ -213,14 +278,28 @@
                 <option value="large">XL</option>
               </select>
             </div>
+
+            <div class="settings-row">
+              <span class="settings-item-label">Show source icons</span>
+              <button
+                type="button"
+                class="toggle-switch"
+                data-on={appStore.showSourceIcons ? 'true' : 'false'}
+                role="switch"
+                aria-checked={appStore.showSourceIcons}
+                aria-label="Show source icons"
+                onclick={() => appStore.setShowSourceIcons(!appStore.showSourceIcons)}
+              ></button>
+            </div>
           </div>
         </section>
 
+        <!-- CARDS & STORIES -->
         <section class="settings-group">
-          <h2 class="settings-section-label">Cards</h2>
+          <h2 class="settings-section-label">Cards &amp; Stories</h2>
           <div class="settings-list">
             <div class="settings-row">
-              <span class="settings-item-label">Show Pictures</span>
+              <span class="settings-item-label">Show pictures</span>
               <button
                 type="button"
                 class="toggle-switch"
@@ -233,7 +312,7 @@
             </div>
 
             <div class="settings-row">
-              <label class="settings-item-label" for="pref-excerpt-lines">Preview Excerpt</label>
+              <label class="settings-item-label" for="pref-excerpt-lines">Preview excerpt</label>
               <select
                 id="pref-excerpt-lines"
                 class="settings-select"
@@ -248,15 +327,127 @@
                 <option value="4">4 lines</option>
               </select>
             </div>
+
+            <div class="settings-row">
+              <label class="settings-item-label" for="pref-sort-order">Sort order</label>
+              <select
+                id="pref-sort-order"
+                class="settings-select"
+                value={appStore.sortOrder}
+                onchange={(e) =>
+                  appStore.setSortOrder(
+                    (e.currentTarget as HTMLSelectElement).value === 'asc' ? 'asc' : 'desc',
+                  )}
+              >
+                <option value="desc">Newest first</option>
+                <option value="asc">Oldest first</option>
+              </select>
+            </div>
+
+            <div class="settings-row">
+              <div class="settings-row-copy">
+                <span class="settings-item-label">Deduplicate by title</span>
+                <p class="settings-hint">Hide duplicate coverage of the same headline</p>
+              </div>
+              <button
+                type="button"
+                class="toggle-switch"
+                data-on={appStore.dedupTitles ? 'true' : 'false'}
+                role="switch"
+                aria-checked={appStore.dedupTitles}
+                aria-label="Deduplicate by title"
+                onclick={() => appStore.setDedupTitles(!appStore.dedupTitles)}
+              ></button>
+            </div>
+
+            <div class="settings-row settings-row-stacked">
+              <div class="settings-row-copy">
+                <label class="settings-item-label" for="mute-word-input">Muted words</label>
+                <p class="settings-hint">Hidden from Today and lists; Search and Saved still show them</p>
+              </div>
+              <form
+                class="mute-row"
+                onsubmit={(e) => {
+                  e.preventDefault();
+                  submitMuteWord();
+                }}
+              >
+                <input
+                  id="mute-word-input"
+                  type="text"
+                  class="mute-input"
+                  placeholder="Add a word or phrase"
+                  autocomplete="off"
+                  bind:value={muteInput}
+                />
+                <button type="submit" class="pill-btn pill-primary">Add</button>
+              </form>
+              {#if appStore.muteWords.length > 0}
+                <div class="mute-chips">
+                  {#each appStore.muteWords as word (word)}
+                    <button
+                      type="button"
+                      class="mute-chip"
+                      aria-label={`Remove muted word ${word}`}
+                      onclick={() => appStore.removeMuteWord(word)}
+                    >
+                      <span>{word}</span>
+                      <Icon name="x" size={12} />
+                    </button>
+                  {/each}
+                </div>
+              {/if}
+            </div>
           </div>
         </section>
 
+        <!-- VOICE & AUDIO -->
         <section class="settings-group">
-          <h2 class="settings-section-label">Audio</h2>
+          <h2 class="settings-section-label">Voice &amp; Audio</h2>
           <div class="settings-list">
             <div class="settings-row">
+              <label class="settings-item-label" for="pref-voice-name">Article voice</label>
+              <select
+                id="pref-voice-name"
+                class="settings-select"
+                value={appStore.voiceName}
+                onchange={(e) =>
+                  appStore.setVoiceName((e.currentTarget as HTMLSelectElement).value)}
+              >
+                <optgroup label="Chirp 3 HD">
+                  <option value="en-US-Chirp3-HD-Charon">Charon (HD)</option>
+                  <option value="en-US-Chirp3-HD-Aoede">Aoede (HD)</option>
+                  <option value="en-US-Chirp3-HD-Fenrir">Fenrir (HD)</option>
+                  <option value="en-US-Chirp3-HD-Kore">Kore (HD)</option>
+                  <option value="en-US-Chirp3-HD-Puck">Puck (HD)</option>
+                </optgroup>
+                <optgroup label="WaveNet">
+                  <option value="en-US-Wavenet-D">WaveNet D</option>
+                  <option value="en-US-Wavenet-F">WaveNet F</option>
+                  <option value="en-US-Wavenet-J">WaveNet J</option>
+                </optgroup>
+              </select>
+            </div>
+
+            <div class="settings-row">
               <div class="settings-row-copy">
-                <span class="settings-item-label">Show Played Episodes</span>
+                <span class="settings-item-label">Auto-mark read when finished</span>
+                <p class="settings-hint">Mark Listen Later articles read on completion</p>
+              </div>
+              <button
+                type="button"
+                class="toggle-switch"
+                data-on={appStore.voiceAutoMarkRead ? 'true' : 'false'}
+                role="switch"
+                aria-checked={appStore.voiceAutoMarkRead}
+                aria-label="Auto-mark read when finished"
+                onclick={() => appStore.setVoiceAutoMarkRead(!appStore.voiceAutoMarkRead)}
+              ></button>
+            </div>
+
+            <div class="settings-row">
+              <div class="settings-row-copy">
+                <span class="settings-item-label">Show played episodes</span>
                 <p class="settings-hint">Keep finished items visible in Listen Later and Podcasts</p>
               </div>
               <button
@@ -272,6 +463,7 @@
           </div>
         </section>
 
+        <!-- ACCOUNT -->
         <section class="settings-group">
           <h2 class="settings-section-label">Account</h2>
           <div class="settings-list">
@@ -303,6 +495,13 @@
                 {/if}
               </div>
             </div>
+            <button
+              type="button"
+              class="settings-row settings-action-row"
+              onclick={() => appStore.resetDisplayDefaults()}
+            >
+              Reset display defaults
+            </button>
           </div>
         </section>
       {:else}
@@ -529,7 +728,7 @@
   }
 
   .settings-title {
-    font-size: 18px;
+    font-size: calc(18px * var(--app-zoom, 1));
     font-weight: 700;
     letter-spacing: -0.02em;
     color: var(--text-1);
@@ -573,7 +772,7 @@
   }
 
   .settings-section-label {
-    font-size: 12px;
+    font-size: calc(12px * var(--app-zoom, 1));
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.06em;
@@ -604,12 +803,51 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+    width: 100%;
     padding: 12px 14px;
     border-block-end: 1px solid rgba(148, 163, 184, 0.14);
+    text-align: start;
   }
 
   .settings-row:last-child {
     border-block-end: none;
+  }
+
+  .settings-row-stacked {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .settings-action-row {
+    color: var(--link);
+    font-size: calc(14px * var(--app-zoom, 1));
+    font-weight: 500;
+    justify-content: center;
+  }
+
+  .settings-action-row:hover {
+    background-color: rgba(148, 163, 184, 0.1);
+  }
+
+  .range-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .settings-value {
+    font-size: calc(14px * var(--app-zoom, 1));
+    font-weight: 600;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .settings-range {
+    width: 100%;
+    cursor: pointer;
+    accent-color: var(--accent);
   }
 
   .settings-row-copy {
@@ -621,7 +859,7 @@
   }
 
   .settings-item-label {
-    font-size: 14.5px;
+    font-size: calc(14px * var(--app-zoom, 1));
     font-weight: 500;
     color: var(--text-1);
     overflow: hidden;
@@ -630,9 +868,45 @@
   }
 
   .settings-hint {
-    font-size: 12px;
+    font-size: calc(12px * var(--app-zoom, 1));
     line-height: 1.35;
     color: var(--text-3);
+  }
+
+  /* Muted words */
+  .mute-row {
+    display: flex;
+    gap: 8px;
+  }
+
+  .mute-input {
+    flex: 1;
+    min-width: 0;
+    height: 34px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background-color: var(--bg-canvas);
+    color: var(--text-1);
+    font-size: calc(13.5px * var(--app-zoom, 1));
+  }
+
+  .mute-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .mute-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background-color: var(--ghost-active-bg);
+    border: 1px solid var(--ghost-active-border);
+    color: var(--text-1);
+    font-size: calc(12.5px * var(--app-zoom, 1));
   }
 
   /* Exact Build 804 pill segmented control */
@@ -641,7 +915,7 @@
     padding: 2px;
     background-color: rgba(120, 120, 128, 0.18);
     border-radius: 999px;
-    font-size: 13px;
+    font-size: calc(13px * var(--app-zoom, 1));
     font-weight: 600;
     flex-shrink: 0;
   }
@@ -733,7 +1007,7 @@
     border: 1px solid var(--border);
     background-color: rgba(120, 120, 128, 0.14);
     color: var(--text-1);
-    font-size: 13px;
+    font-size: calc(13px * var(--app-zoom, 1));
     font-weight: 500;
     cursor: pointer;
     -webkit-appearance: none;
@@ -767,9 +1041,10 @@
     border: 1px solid var(--border);
     background-color: var(--bg-elevated);
     color: var(--text-1);
-    font-size: 13px;
+    font-size: calc(13px * var(--app-zoom, 1));
     font-weight: 600;
     white-space: nowrap;
+    flex-shrink: 0;
   }
 
   .pill-btn:hover:not(:disabled) {
@@ -830,7 +1105,7 @@
   }
 
   .fm-folder-name {
-    font-size: 12px;
+    font-size: calc(12px * var(--app-zoom, 1));
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -838,7 +1113,7 @@
   }
 
   .fm-folder-count {
-    font-size: 12px;
+    font-size: calc(12px * var(--app-zoom, 1));
     font-variant-numeric: tabular-nums;
     color: var(--text-3);
   }
@@ -846,7 +1121,7 @@
   .fm-empty {
     padding: 28px 12px;
     text-align: center;
-    font-size: 14px;
+    font-size: calc(14px * var(--app-zoom, 1));
     color: var(--text-3);
   }
 
@@ -874,7 +1149,7 @@
   }
 
   .feed-row-name {
-    font-size: 15px;
+    font-size: calc(15px * var(--app-zoom, 1));
     font-weight: 600;
     color: var(--text-1);
     overflow: hidden;
@@ -883,7 +1158,7 @@
   }
 
   .feed-row-cat {
-    font-size: 12.5px;
+    font-size: calc(12.5px * var(--app-zoom, 1));
     color: var(--text-3);
     overflow: hidden;
     text-overflow: ellipsis;

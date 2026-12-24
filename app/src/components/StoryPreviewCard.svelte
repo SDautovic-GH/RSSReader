@@ -84,17 +84,19 @@
 
   <div class="card-meta">
     <div class="source-meta">
-      {#if favicon && !faviconFailed}
-        <img
-          src={favicon}
-          alt=""
-          class="source-icon"
-          loading="lazy"
-          referrerpolicy="no-referrer"
-          onerror={handleFaviconError}
-        />
-      {:else}
-        <span class="source-dot" aria-hidden="true"></span>
+      {#if appStore.showSourceIcons}
+        {#if favicon && !faviconFailed}
+          <img
+            src={favicon}
+            alt=""
+            class="source-icon"
+            loading="lazy"
+            referrerpolicy="no-referrer"
+            onerror={handleFaviconError}
+          />
+        {:else}
+          <span class="source-dot" aria-hidden="true"></span>
+        {/if}
       {/if}
       <div class="meta-text">
         <span class="source-name">{story.source || fallbackHost}</span>
@@ -272,16 +274,19 @@
   }
 
   .card-title {
-    font-size: calc(18px * var(--app-scale));
+    font-family: var(--font-reading);
+    font-size: calc(18px * var(--app-scale) * var(--app-zoom, 1));
     line-height: 1.32;
     font-weight: 650;
     letter-spacing: -0.012em;
     color: var(--text-1);
     text-wrap: pretty;
+    overflow-wrap: break-word;
   }
 
   .card-excerpt {
-    font-size: calc(15px * var(--app-scale));
+    font-family: var(--font-reading);
+    font-size: calc(15px * var(--app-scale) * var(--app-zoom, 1));
     line-height: 1.48;
     color: var(--text-2);
     display: -webkit-box;
@@ -313,7 +318,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    font-size: calc(13px * var(--app-scale));
+    font-size: calc(13px * var(--app-scale) * var(--app-zoom, 1));
     color: var(--text-3);
     min-width: 0;
   }

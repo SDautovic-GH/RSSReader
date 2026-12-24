@@ -8,10 +8,13 @@ import { getGoogleFaviconUrl, resolveFaviconUrl } from '../lib/sanitize';
 import { countWords, isNewsletterStory } from '../lib/tidyArticle';
 import { audioStore, parseDurationSeconds } from './audio.svelte';
 import {
+  applyAppZoom,
   applyBootPrefs,
+  applyFontFamily,
   applySidebarCollapsed,
   applyTextScale,
   applyTheme,
+  defaultBootConfig,
   readBootConfig,
   writeBootConfig,
 } from '../storage/boot';
@@ -155,8 +158,19 @@ class AppStore {
   followingCollapsed = $state(true);
   theme = $state<ThemeMode>('system');
   textScale = $state<TextScale>('default');
+  appZoom = $state(100);
+  fontFamily = $state('system');
+  showSourceIcons = $state(true);
   showImages = $state(true);
   excerptLines = $state<ExcerptLines>(2);
+  sortOrder = $state<'desc' | 'asc'>('desc');
+  dedupTitles = $state(true);
+  autoRefresh = $state(30);
+  muteWords = $state<string[]>([]);
+  voiceName = $state('en-US-Chirp3-HD-Charon');
+  voiceTier = $state<'chirp3' | 'wavenet'>('chirp3');
+  voiceAutoMarkRead = $state(true);
+  activeJumpSection = $state<string | null>(null);
   settingsOpen = $state(false);
   addFeedOpen = $state(false);
   addPodcastOpen = $state(false);
@@ -170,6 +184,7 @@ class AppStore {
   private adapter: DataAdapter | null = null;
   private unsubs: Unsubscribe[] = [];
   private secondaryTimer: ReturnType<typeof setTimeout> | null = null;
+  private autoRefreshTimer: ReturnType<typeof setInterval> | null = null;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private progressSaveTimer: ReturnType<typeof setTimeout> | null = null;
   private toastSeq = 0;
@@ -183,8 +198,13 @@ class AppStore {
     this.sidebarCollapsed = boot.sidebarCollapsed;
     this.followingCollapsed = boot.followingCollapsed;
     this.textScale = boot.textScale;
+    this.appZoom = boot.appZoom;
+    this.fontFamily = boot.fontFamily;
+    this.showSourceIcons = boot.showSourceIcons;
     this.showImages = boot.showImages;
     this.excerptLines = boot.excerptLines;
+    this.sortOrder = boot.sortOrder;
+    this.dedupTitles = boot.dedupTitles;
     this.podcastSort = boot.podcastSort;
   }
 
@@ -263,11 +283,38 @@ class AppStore {
   }
 
   private orderedStories = $derived.by(() =>
-    [...this.stories].sort((a, b) => b.publishedAt - a.publishedAt),
+    [...this.stories].sort((a, b) =>
+      this.sortOrder === 'asc' ? a.publishedAt - b.publishedAt : b.publishedAt - a.publishedAt,
+    ),
   );
 
+  private isMuted(story: Story): boolean {
+    if (this.muteWords.length === 0) return false;
+    const hay = `${story.title} ${story.excerpt} ${story.source}`.toLowerCase();
+    return this.muteWords.some((w) => w && hay.includes(w.toLowerCase()));
+  }
+
+  private applyDedup(list: Story[]): Story[] {
+    if (!this.dedupTitles) return list;
+    const seen = new Set<string>();
+    const out: Story[] = [];
+    for (const s of list) {
+      const norm = s.title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim()
+        .slice(0, 64);
+      if (norm.length >= 18) {
+        if (seen.has(norm)) continue;
+        seen.add(norm);
+      }
+      out.push(s);
+    }
+    return out;
+  }
+
   private unreadStories = $derived.by(() =>
-    this.orderedStories.filter((s) => !isStoryRead(s.link, this.readHashes)),
+    this.orderedStories.filter((s) => !isStoryRead(s.link, this.readHashes) && !this.isMuted(s)),
   );
 
   unreadCount = $derived.by(() =>
@@ -321,20 +368,22 @@ class AppStore {
       const cutoff = Date.now() - ONE_DAY_MS;
       const eligible = this.unreadStories.filter((s) => !this.todayExcluded.has(s.feedUrl));
       const last24h = eligible.filter((s) => s.publishedAt >= cutoff);
-      return last24h.length > 0 ? last24h : eligible.slice(0, 80);
+      return this.applyDedup(last24h.length > 0 ? last24h : eligible.slice(0, 80));
     }
 
     if (this.activeView === 'folder' && this.activeFolder) {
       const folderFeedUrls = new Set(
         this.feeds.filter((f) => (f.category || 'General') === this.activeFolder).map((f) => f.url),
       );
-      return this.unreadStories.filter(
-        (s) => folderFeedUrls.has(s.feedUrl) || s.category === this.activeFolder,
+      return this.applyDedup(
+        this.unreadStories.filter(
+          (s) => folderFeedUrls.has(s.feedUrl) || s.category === this.activeFolder,
+        ),
       );
     }
 
     if (this.activeView === 'feed' && this.activeFeedUrl) {
-      return this.unreadStories.filter((s) => s.feedUrl === this.activeFeedUrl);
+      return this.applyDedup(this.unreadStories.filter((s) => s.feedUrl === this.activeFeedUrl));
     }
 
     if (this.activeView === 'read-later') {
@@ -474,8 +523,13 @@ class AppStore {
       sidebarCollapsed: this.sidebarCollapsed,
       followingCollapsed: this.followingCollapsed,
       textScale: this.textScale,
+      appZoom: this.appZoom,
+      fontFamily: this.fontFamily,
+      showSourceIcons: this.showSourceIcons,
       showImages: this.showImages,
       excerptLines: this.excerptLines,
+      sortOrder: this.sortOrder,
+      dedupTitles: this.dedupTitles,
       podcastSort: this.podcastSort,
     };
   }
@@ -602,9 +656,26 @@ class AppStore {
         if (!prefs) return;
         this.categoryOrder = prefs.categoryOrder;
         this.todayExcluded = new Set(prefs.todayExcluded);
+        this.muteWords = Array.isArray(prefs.muteWords) ? prefs.muteWords : [];
+        if (typeof prefs.autoRefresh === 'number') {
+          this.autoRefresh = prefs.autoRefresh;
+          this.resetAutoRefreshTimer();
+        }
       })
       .catch((err) => {
         console.warn('[uiPrefs]', err instanceof Error ? err.message : err);
+      });
+
+    void this.adapter
+      .loadVoicePrefs(uid)
+      .then((vp) => {
+        if (!vp) return;
+        this.voiceName = vp.voiceName;
+        this.voiceTier = vp.voiceTier;
+        this.voiceAutoMarkRead = vp.autoMarkRead;
+      })
+      .catch((err) => {
+        console.warn('[voicePrefs]', err instanceof Error ? err.message : err);
       });
 
     void this.refresh();
@@ -1016,7 +1087,9 @@ class AppStore {
       this.voiceQueueRaw = this.voiceQueueRaw.map((v) =>
         v.link === item.link ? { ...v, status: 'generating' } : v,
       );
-      void this.adapter.triggerVoiceSynthesize(item).then((res) => {
+      void this.adapter
+        .triggerVoiceSynthesize(item, { voiceName: this.voiceName, voiceTier: this.voiceTier })
+        .then((res) => {
         if (!res.ok) {
           this.voiceQueueRaw = this.voiceQueueRaw.map((v) =>
             v.link === item.link
@@ -1194,6 +1267,12 @@ class AppStore {
     if (track.kind === 'voice') {
       const item = this.voiceQueueRaw.find((v) => v.link === track.link);
       if (item && !item.played) void this.markVoicePlayed(item, true);
+      if (this.voiceAutoMarkRead && track.link) {
+        const story = this.storyMap.get(track.link);
+        if (story && !isStoryRead(story.link, this.readHashes)) {
+          void this.markRead(story, true);
+        }
+      }
     } else if (track.kind === 'podcast' && track.podcastId && track.episodeId) {
       const ep = (this.episodesByShow[track.podcastId] ?? []).find((e) => e.id === track.episodeId);
       if (ep && !ep.played) void this.markEpisodePlayed(ep, true);
@@ -1571,6 +1650,24 @@ class AppStore {
     this.persistBoot();
   }
 
+  setAppZoom(pct: number): void {
+    const clamped = Math.max(100, Math.min(150, Math.round(pct / 5) * 5));
+    this.appZoom = clamped;
+    applyAppZoom(clamped);
+    this.persistBoot();
+  }
+
+  setFontFamily(key: string): void {
+    this.fontFamily = key;
+    applyFontFamily(key);
+    this.persistBoot();
+  }
+
+  setShowSourceIcons(show: boolean): void {
+    this.showSourceIcons = show;
+    this.persistBoot();
+  }
+
   setShowImages(show: boolean): void {
     this.showImages = show;
     this.persistBoot();
@@ -1579,6 +1676,99 @@ class AppStore {
   setExcerptLines(lines: ExcerptLines): void {
     this.excerptLines = lines;
     this.persistBoot();
+  }
+
+  setSortOrder(order: 'desc' | 'asc'): void {
+    this.sortOrder = order;
+    this.persistBoot();
+  }
+
+  setDedupTitles(enabled: boolean): void {
+    this.dedupTitles = enabled;
+    this.persistBoot();
+  }
+
+  setAutoRefresh(minutes: number): void {
+    const clean = [0, 15, 30, 60].includes(minutes) ? minutes : 30;
+    this.autoRefresh = clean;
+    this.resetAutoRefreshTimer();
+    if (this.adapter && this.user) {
+      void this.adapter
+        .saveUiPrefs(this.user.uid, { autoRefresh: clean })
+        .catch((e) => console.warn('[autoRefresh]', e));
+    }
+  }
+
+  private resetAutoRefreshTimer(): void {
+    if (this.autoRefreshTimer) {
+      clearInterval(this.autoRefreshTimer);
+      this.autoRefreshTimer = null;
+    }
+    if (this.autoRefresh > 0 && this.user) {
+      this.autoRefreshTimer = setInterval(() => {
+        if (!document.hidden && this.syncStatus !== 'syncing') {
+          void this.refresh();
+        }
+      }, this.autoRefresh * 60_000);
+    }
+  }
+
+  addMuteWord(raw: string): void {
+    const word = raw.trim();
+    if (!word) return;
+    if (this.muteWords.some((w) => w.toLowerCase() === word.toLowerCase())) return;
+    const next = [...this.muteWords, word];
+    this.muteWords = next;
+    if (this.adapter && this.user) {
+      void this.adapter
+        .saveUiPrefs(this.user.uid, { muteWords: next })
+        .catch((e) => console.warn('[muteWords]', e));
+    }
+  }
+
+  removeMuteWord(word: string): void {
+    const next = this.muteWords.filter((w) => w !== word);
+    this.muteWords = next;
+    if (this.adapter && this.user) {
+      void this.adapter
+        .saveUiPrefs(this.user.uid, { muteWords: next })
+        .catch((e) => console.warn('[muteWords]', e));
+    }
+  }
+
+  setVoiceName(name: string): void {
+    const tier: 'chirp3' | 'wavenet' = name.includes('Wavenet') ? 'wavenet' : 'chirp3';
+    this.voiceName = name;
+    this.voiceTier = tier;
+    if (this.adapter && this.user) {
+      void this.adapter
+        .saveVoicePrefs(this.user.uid, { voiceName: name, voiceTier: tier })
+        .catch((e) => console.warn('[voiceName]', e));
+    }
+  }
+
+  setVoiceAutoMarkRead(enabled: boolean): void {
+    this.voiceAutoMarkRead = enabled;
+    if (this.adapter && this.user) {
+      void this.adapter
+        .saveVoicePrefs(this.user.uid, { autoMarkRead: enabled })
+        .catch((e) => console.warn('[voiceAutoMarkRead]', e));
+    }
+  }
+
+  resetDisplayDefaults(): void {
+    const d = defaultBootConfig();
+    this.textScale = d.textScale;
+    this.appZoom = d.appZoom;
+    this.fontFamily = d.fontFamily;
+    this.showSourceIcons = d.showSourceIcons;
+    this.showImages = d.showImages;
+    this.excerptLines = d.excerptLines;
+    this.sortOrder = d.sortOrder;
+    this.dedupTitles = d.dedupTitles;
+    applyBootPrefs(this.currentBootConfig());
+    this.persistBoot();
+    this.notify('Display defaults restored');
   }
 
   openSettings(): void {
@@ -1629,6 +1819,10 @@ class AppStore {
   destroy(): void {
     if (this.toastTimer) clearTimeout(this.toastTimer);
     if (this.progressSaveTimer) clearTimeout(this.progressSaveTimer);
+    if (this.autoRefreshTimer) {
+      clearInterval(this.autoRefreshTimer);
+      this.autoRefreshTimer = null;
+    }
     this.detachListeners();
     this.adapter?.destroy();
     this.adapter = null;

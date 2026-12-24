@@ -10,6 +10,14 @@ const TEXT_SCALE_VALUES: Record<TextScale, number> = {
   large: 1.16,
 };
 
+export const FONT_FAMILY_MAP: Record<string, string> = {
+  system:
+    '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+  serif: 'Georgia, "Iowan Old Style", "Palatino Linotype", serif',
+  charter: '"Charter", "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif',
+  rounded: 'ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, sans-serif',
+};
+
 function normalizeTextScale(val: unknown): TextScale {
   return val === 'compact' || val === 'comfortable' || val === 'large' ? val : 'default';
 }
@@ -22,20 +30,41 @@ function normalizePodcastSort(val: unknown): PodcastSortMode {
   return val === 'oldest' || val === 'by-show' ? val : 'newest';
 }
 
+function normalizeAppZoom(val: unknown): number {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return 100;
+  return Math.max(100, Math.min(150, Math.round(n / 5) * 5));
+}
+
+function normalizeFontFamily(val: unknown): string {
+  return typeof val === 'string' && val in FONT_FAMILY_MAP ? val : 'system';
+}
+
+function normalizeSortOrder(val: unknown): 'desc' | 'asc' {
+  return val === 'asc' ? 'asc' : 'desc';
+}
+
+export function defaultBootConfig(): BootConfig {
+  return {
+    theme: 'system',
+    sidebarCollapsed: false,
+    followingCollapsed: true,
+    textScale: 'default',
+    appZoom: 100,
+    fontFamily: 'system',
+    showSourceIcons: true,
+    showImages: true,
+    excerptLines: 2,
+    sortOrder: 'desc',
+    dedupTitles: true,
+    podcastSort: 'newest',
+  };
+}
+
 export function readBootConfig(): BootConfig {
   try {
     const raw = localStorage.getItem(BOOT_KEY);
-    if (!raw) {
-      return {
-        theme: 'system',
-        sidebarCollapsed: false,
-        followingCollapsed: true,
-        textScale: 'default',
-        showImages: true,
-        excerptLines: 2,
-        podcastSort: 'newest',
-      };
-    }
+    if (!raw) return defaultBootConfig();
     const parsed = JSON.parse(raw) as Partial<BootConfig>;
     const theme: ThemeMode =
       parsed.theme === 'dark' || parsed.theme === 'light' || parsed.theme === 'system'
@@ -46,20 +75,17 @@ export function readBootConfig(): BootConfig {
       sidebarCollapsed: Boolean(parsed.sidebarCollapsed),
       followingCollapsed: parsed.followingCollapsed !== false,
       textScale: normalizeTextScale(parsed.textScale),
+      appZoom: normalizeAppZoom(parsed.appZoom),
+      fontFamily: normalizeFontFamily(parsed.fontFamily),
+      showSourceIcons: parsed.showSourceIcons !== false,
       showImages: parsed.showImages !== false,
       excerptLines: normalizeExcerptLines(parsed.excerptLines),
+      sortOrder: normalizeSortOrder(parsed.sortOrder),
+      dedupTitles: parsed.dedupTitles !== false,
       podcastSort: normalizePodcastSort(parsed.podcastSort),
     };
   } catch {
-    return {
-      theme: 'system',
-      sidebarCollapsed: false,
-      followingCollapsed: true,
-      textScale: 'default',
-      showImages: true,
-      excerptLines: 2,
-      podcastSort: 'newest',
-    };
+    return defaultBootConfig();
   }
 }
 
@@ -78,6 +104,16 @@ export function isDesktopDevice(): boolean {
 export function applyTextScale(scale: TextScale): void {
   const num = TEXT_SCALE_VALUES[scale] ?? 1;
   document.documentElement.style.setProperty('--app-scale', String(num));
+}
+
+export function applyAppZoom(pct: number): void {
+  const clamped = normalizeAppZoom(pct);
+  document.documentElement.style.setProperty('--app-zoom', String(clamped / 100));
+}
+
+export function applyFontFamily(key: string): void {
+  const stack = FONT_FAMILY_MAP[normalizeFontFamily(key)] ?? FONT_FAMILY_MAP.system;
+  document.documentElement.style.setProperty('--font-reading', stack);
 }
 
 export function applyTheme(theme: ThemeMode): void {
@@ -111,5 +147,7 @@ export function applySidebarCollapsed(collapsed: boolean): void {
 export function applyBootPrefs(config: BootConfig): void {
   applyTheme(config.theme);
   applyTextScale(config.textScale);
+  applyAppZoom(config.appZoom);
+  applyFontFamily(config.fontFamily);
   applySidebarCollapsed(config.sidebarCollapsed);
 }

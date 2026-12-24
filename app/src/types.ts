@@ -24,8 +24,13 @@ export interface BootConfig {
   sidebarCollapsed: boolean;
   followingCollapsed: boolean;
   textScale: TextScale;
+  appZoom: number;
+  fontFamily: string;
+  showSourceIcons: boolean;
   showImages: boolean;
   excerptLines: ExcerptLines;
+  sortOrder: 'desc' | 'asc';
+  dedupTitles: boolean;
   podcastSort: PodcastSortMode;
 }
 
@@ -73,6 +78,13 @@ export interface UiPrefsSnapshot {
   categoryOrder: string[];
   todayExcluded: string[];
   muteWords: string[];
+  autoRefresh?: number;
+}
+
+export interface VoicePrefsSnapshot {
+  voiceName: string;
+  voiceTier: 'chirp3' | 'wavenet';
+  autoMarkRead: boolean;
 }
 
 export interface FolderGroup {

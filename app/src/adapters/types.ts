@@ -11,6 +11,7 @@ import type {
   ReadStateSnapshot,
   Story,
   UiPrefsSnapshot,
+  VoicePrefsSnapshot,
   VoiceQueueItem,
 } from '../types';
 
@@ -36,6 +37,9 @@ export interface DataAdapter {
   markReadHash(uid: string, hash: string, isRead: boolean): Promise<void>;
   markReadHashes(uid: string, hashes: string[], isRead: boolean): Promise<void>;
   loadUiPrefs(uid: string): Promise<UiPrefsSnapshot | null>;
+  saveUiPrefs(uid: string, patch: { autoRefresh?: number; muteWords?: string[] }): Promise<void>;
+  loadVoicePrefs(uid: string): Promise<VoicePrefsSnapshot | null>;
+  saveVoicePrefs(uid: string, patch: Partial<VoicePrefsSnapshot>): Promise<void>;
   pullCloudStories(
     uid: string,
     sinceMs: number,
@@ -71,7 +75,10 @@ export interface DataAdapter {
   addToVoiceQueue(uid: string, item: VoiceQueueItem): Promise<void>;
   markVoiceItemPlayed(uid: string, item: VoiceQueueItem, played: boolean): Promise<void>;
   removeVoiceItem(uid: string, item: VoiceQueueItem): Promise<void>;
-  triggerVoiceSynthesize(item: VoiceQueueItem): Promise<{ ok: boolean; error?: string; patch?: Partial<VoiceQueueItem> }>;
+  triggerVoiceSynthesize(
+    item: VoiceQueueItem,
+    voicePrefs?: Partial<VoicePrefsSnapshot>,
+  ): Promise<{ ok: boolean; error?: string; patch?: Partial<VoiceQueueItem> }>;
   subscribePodcasts(
     uid: string,
     onShows: (shows: PodcastShow[]) => void,

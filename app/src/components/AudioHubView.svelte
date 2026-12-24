@@ -651,7 +651,7 @@
     gap: 8px;
     min-width: 0;
     flex-wrap: wrap;
-    font-size: calc(12.5px * var(--app-scale));
+    font-size: calc(12.5px * var(--app-scale) * var(--app-zoom, 1));
     color: var(--text-3);
   }
 
@@ -718,14 +718,16 @@
   }
 
   .card-title {
-    font-size: calc(16.5px * var(--app-scale));
+    font-family: var(--font-reading);
+    font-size: calc(16.5px * var(--app-scale) * var(--app-zoom, 1));
     line-height: 1.32;
     font-weight: 650;
     color: var(--text-1);
   }
 
   .card-excerpt {
-    font-size: calc(14.5px * var(--app-scale));
+    font-family: var(--font-reading);
+    font-size: calc(14.5px * var(--app-scale) * var(--app-zoom, 1));
     line-height: 1.46;
     color: var(--text-2);
     display: -webkit-box;

@@ -122,7 +122,7 @@
   }
 
   .track-title {
-    font-size: 13.5px;
+    font-size: calc(13.5px * var(--app-zoom, 1));
     font-weight: 600;
     color: var(--text-1);
     overflow: hidden;
@@ -131,7 +131,7 @@
   }
 
   .track-sub {
-    font-size: 12px;
+    font-size: calc(12px * var(--app-zoom, 1));
     color: var(--text-3);
     overflow: hidden;
     text-overflow: ellipsis;
