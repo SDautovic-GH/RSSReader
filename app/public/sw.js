@@ -1,4 +1,4 @@
-const CACHE_NAME = 'today-v2-shell-v1';
+const CACHE_NAME = 'brief-shell-v1';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -47,7 +47,7 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((k) => k !== CACHE_NAME && k.startsWith('today-v2-'))
+            .filter((k) => k !== CACHE_NAME && (k.startsWith('brief-') || k.startsWith('today-v2-')))
             .map((k) => caches.delete(k)),
         ),
       )

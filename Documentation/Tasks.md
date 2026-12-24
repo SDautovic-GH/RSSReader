@@ -14,8 +14,8 @@
 
 - [x] **Phase 0 Audio Hub Console setup (one-time):** Cloud Text-to-Speech API enabled on `rss-reader-fyi`, Firebase Cloud Storage bucket `rss-reader-fyi.firebasestorage.app` initialized in `us-east1` with 14-day delete lifecycle rule on `voice-audio/`, and Firestore Rules verified active. *(Completed: 2026-12-23)*
 
-- [ ] **Today v2 Clean Rebuild (dedicated subdomain, `app/`):**
-  - [x] **Phase 0:** Scaffold self-contained Svelte 5 + TypeScript + Vite app in `app/` (pure 2-pane + single-column layout, layered CSS tokens with 0 `!important`, dual `FirebaseAdapter`/`LocalAdapter`, read-only Firestore sync, `TodayV2DB`, root SW/manifest, native `<dialog>` sign-in). *(Completed: 2026-12-24)*
+- [ ] **Brief clean rebuild (`brief.dautovic.com`, `app/`):**
+  - [x] **Phase 0:** Scaffold self-contained Svelte 5 + TypeScript + Vite app in `app/` as **Brief** (`brief.dautovic.com`; pure 2-pane + single-column layout, layered CSS tokens with 0 `!important`, dual `FirebaseAdapter`/`LocalAdapter`, read-only Firestore sync, `TodayV2DB`, root SW/manifest, native `<dialog>` sign-in). *(Completed: 2026-12-24)*
   - [ ] **Phase 1:** Media Cards + focused Reader (`tidyArticle` / `tidyEmail` reflow, lightbox, `safeSetHTML`), Read/Unread tombstone sync + Undo bar, keyboard triage (`j`/`k`/`Enter`/`r`/`s`/`l`/`o`/`[`/`Esc`), mobile swipe gestures.
   - [ ] **Phase 2:** Durable `Read Later`, `Saved`, 90-day `History`, Search, Bluesky rich rendering, Feed Manager/OPML, consolidated Settings.
   - [ ] **Phase 3:** Audio Hub (`Listen Later` Neural TTS + private `voiceFeed`, `Podcasts`, shared persistent mini-player with Lock Screen `MediaSession`).

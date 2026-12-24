@@ -90,11 +90,11 @@
   <form class="signin-form" onsubmit={handleSubmit}>
     <div class="heading-row">
       <span class="brand-dot" aria-hidden="true"></span>
-      <h1 id="signin-title" class="title">Today</h1>
+      <h1 id="signin-title" class="title">Brief</h1>
     </div>
     <p class="subtitle">
       {mode === 'signin'
-        ? 'Sign in with your Today account to preview your live feeds.'
+        ? 'Sign in with your Today account to sync your live feeds.'
         : 'Create a new account to start syncing your feeds.'}
     </p>
 

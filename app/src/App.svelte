@@ -30,7 +30,7 @@
   });
 
   const statusText = $derived.by(() => {
-    const base = `v2 Preview · ${appStore.feeds.length} feeds · ${appStore.stories.length} stories · ${appStore.unreadCount} unread`;
+    const base = `Brief Preview · ${appStore.feeds.length} feeds · ${appStore.stories.length} stories · ${appStore.unreadCount} unread`;
     if (appStore.mode === 'local') return `${base} · Local`;
     if (appStore.syncStatus === 'syncing') return `${base} · Syncing…`;
     if (appStore.syncStatus === 'error') return `${base} · Error`;

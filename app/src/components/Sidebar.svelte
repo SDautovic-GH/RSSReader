@@ -45,7 +45,7 @@
         <span class="brand-panel-icon"><Icon name="panel-left" size={18} /></span>
       </span>
       {#if !appStore.sidebarCollapsed}
-        <span class="brand-name">Today</span>
+        <span class="brand-name">Brief</span>
       {/if}
     </button>
 
