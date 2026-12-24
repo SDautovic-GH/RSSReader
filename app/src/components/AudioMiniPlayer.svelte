@@ -19,9 +19,10 @@
           type="button"
           class="ctrl-btn"
           aria-label="Skip back 15 seconds"
+          title="-15s"
           onclick={() => audioStore.skip(-15)}
         >
-          <Icon name="skip-back" size={17} />
+          <Icon name="skip-back" size={16} />
         </button>
 
         <button
@@ -37,9 +38,10 @@
           type="button"
           class="ctrl-btn"
           aria-label="Skip forward 15 seconds"
+          title="+15s"
           onclick={() => audioStore.skip(15)}
         >
-          <Icon name="skip-forward" size={17} />
+          <Icon name="skip-forward" size={16} />
         </button>
 
         <button

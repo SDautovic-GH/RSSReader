@@ -157,11 +157,11 @@
       <rect x="6" y="4" width="4" height="16" rx="1" fill="currentColor" stroke="none" />
       <rect x="14" y="4" width="4" height="16" rx="1" fill="currentColor" stroke="none" />
     {:else if name === 'skip-back'}
-      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-      <path d="M3 3v5h5" />
+      <polygon points="11 19 2 12 11 5 11 19" fill="currentColor" stroke="none" />
+      <polygon points="22 19 13 12 22 5 22 19" fill="currentColor" stroke="none" />
     {:else if name === 'skip-forward'}
-      <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
-      <path d="M21 3v5h-5" />
+      <polygon points="13 19 22 12 13 5 13 19" fill="currentColor" stroke="none" />
+      <polygon points="2 19 11 12 2 5 2 19" fill="currentColor" stroke="none" />
     {:else if name === 'x'}
       <path d="M18 6 6 18M6 6l12 12" />
     {:else if name === 'trash'}

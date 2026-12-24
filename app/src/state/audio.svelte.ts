@@ -42,15 +42,22 @@ class AudioPlayerStore {
   private audio: HTMLAudioElement | null = null;
   private lastPosReportAt = 0;
   private lastSaveAt = 0;
+  private lastMetaKey = '';
   private onProgressSave: ((positions: Record<string, AudioProgressEntry>) => void) | null = null;
   private onRateChange: ((track: AudioTrack, rate: number) => void) | null = null;
   private onEnded: ((track: AudioTrack) => void) | null = null;
 
   private ensureAudio(): HTMLAudioElement {
     if (this.audio) return this.audio;
-    const el = new Audio();
-    el.preload = 'none';
+    const el = document.createElement('audio');
+    el.id = 'brief-media-audio';
+    el.setAttribute('playsinline', '');
+    el.setAttribute('webkit-playsinline', '');
+    el.setAttribute('referrerpolicy', 'no-referrer');
+    el.preload = 'auto';
+    el.style.display = 'none';
     (el as HTMLAudioElement & { referrerPolicy?: string }).referrerPolicy = 'no-referrer';
+    document.body.appendChild(el);
 
     el.addEventListener('play', () => {
       this.playing = true;
@@ -68,11 +75,26 @@ class AudioPlayerStore {
     el.addEventListener('playing', () => {
       this.loading = false;
       this.error = '';
+      // Re-bind Media Session once the iOS audio session is active so Lock Screen ±15s buttons stay enabled.
+      this.wireMediaSessionHandlers();
+      if (this.track) this.updateMediaSessionMetadata(this.track);
+      this.updateMediaSessionPlaybackState();
+      this.syncPositionState(true);
     });
     el.addEventListener('loadedmetadata', () => {
       if (Number.isFinite(el.duration) && el.duration > 0) {
         this.duration = el.duration;
       }
+      this.syncPositionState(true);
+    });
+    el.addEventListener('durationchange', () => {
+      if (Number.isFinite(el.duration) && el.duration > 0) {
+        this.duration = el.duration;
+      }
+      this.syncPositionState(true);
+    });
+    el.addEventListener('seeked', () => {
+      this.currentTime = el.currentTime || 0;
       this.syncPositionState(true);
     });
     el.addEventListener('timeupdate', () => {
@@ -147,6 +169,9 @@ class AudioPlayerStore {
 
     const isSame = this.track?.key === next.key;
     if (isSame) {
+      this.wireMediaSessionHandlers();
+      this.updateMediaSessionMetadata(next);
+      this.updateMediaSessionPlaybackState();
       if (el.paused) {
         el.play().catch(() => {
           this.error = 'Playback was blocked. Tap play again.';
@@ -199,7 +224,9 @@ class AudioPlayerStore {
       }
     }
 
+    this.wireMediaSessionHandlers();
     this.updateMediaSessionMetadata(next);
+    this.updateMediaSessionPlaybackState();
     el.play().catch(() => {
       this.loading = false;
       this.playing = false;
@@ -271,6 +298,7 @@ class AudioPlayerStore {
     this.currentTime = 0;
     this.duration = 0;
     this.error = '';
+    this.lastMetaKey = '';
     if ('mediaSession' in navigator) {
       navigator.mediaSession.playbackState = 'none';
     }
@@ -293,11 +321,15 @@ class AudioPlayerStore {
   private updateMediaSessionMetadata(track: AudioTrack): void {
     if (!('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') return;
     try {
+      const art = track.artwork || new URL('/icon-512.png', location.href).href;
+      const metaKey = `${track.key}|${track.title || ''}|${track.subtitle || ''}|${art}`;
+      if (this.lastMetaKey === metaKey) return;
+      this.lastMetaKey = metaKey;
       navigator.mediaSession.metadata = new MediaMetadata({
         title: track.title,
         artist: track.subtitle,
         album: track.kind === 'podcast' ? 'Brief Podcasts' : 'Brief Listen Later',
-        artwork: track.artwork ? [{ src: track.artwork, sizes: '512x512' }] : [],
+        artwork: [{ src: art, sizes: '512x512', type: 'image/png' }],
       });
     } catch {
       // Ignore MediaMetadata errors on older browsers.
@@ -336,15 +368,36 @@ class AudioPlayerStore {
         // Action unsupported on this browser.
       }
     };
-    safeSet('play', () => this.togglePlay());
-    safeSet('pause', () => this.pause());
+    safeSet('play', () => {
+      if (this.audio?.paused) {
+        this.audio.play().catch(() => {});
+      }
+    });
+    safeSet('pause', () => {
+      if (this.audio && !this.audio.paused) {
+        this.audio.pause();
+      }
+    });
     safeSet('seekbackward', (details) => this.skip(-(details.seekOffset || 15)));
     safeSet('seekforward', (details) => this.skip(details.seekOffset || 15));
-    // Map Lock Screen prev/next buttons to ±15s skip (matches Build 803 for iOS Lock Screen).
+    // Map Lock Screen prev/next buttons to ±15s skip (matches Classic Today for iOS Lock Screen & AirPods).
     safeSet('previoustrack', () => this.skip(-15));
     safeSet('nexttrack', () => this.skip(15));
     safeSet('seekto', (details) => {
-      if (typeof details.seekTime === 'number') this.seek(details.seekTime);
+      if (!this.audio || typeof details.seekTime !== 'number' || !Number.isFinite(details.seekTime)) return;
+      if (details.fastSeek && typeof this.audio.fastSeek === 'function') {
+        const clamped = Math.max(0, this.duration > 0 ? Math.min(details.seekTime, this.duration) : details.seekTime);
+        try {
+          this.audio.fastSeek(clamped);
+          this.currentTime = clamped;
+          this.syncPositionState(true);
+          this.saveCurrentProgress(true);
+          return;
+        } catch {
+          // Fall through to standard seek.
+        }
+      }
+      this.seek(details.seekTime);
     });
   }
 }
