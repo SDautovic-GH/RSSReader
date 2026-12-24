@@ -215,7 +215,7 @@
 </article>
 
 <style>
-  /* Media Cards: borderless, square-top / rounded-bottom bottom-fade surface (matching Build 804) */
+  /* Editorial cards: cohesive surface + hairline border for text/small-thumb cards; bottom-fade kept for Full hero photos. */
   .media-card {
     position: relative;
     isolation: isolate;
@@ -224,31 +224,44 @@
     width: 100%;
     margin: 0 0 18px 0;
     padding: 0;
-    border-radius: 0 0 12px 12px;
+    border-radius: 14px;
+    border: 1px solid var(--card-border);
     overflow: hidden;
-    background: linear-gradient(to top, var(--mc-text-stop-1) 0%, var(--mc-text-stop-2) 48%, transparent 94%);
-    transition: background 150ms ease;
+    background: var(--card-surface);
+    transition: background-color 150ms ease, border-color 150ms ease;
   }
 
   .media-card.has-hero {
+    border-radius: 0 0 12px 12px;
+    border: none;
     background: var(--mc-photo-bg);
   }
 
   @media (min-width: 901px), (hover: hover) and (pointer: fine) {
     .media-card:hover {
-      background: linear-gradient(to top, var(--mc-text-hover-1) 0%, var(--mc-text-hover-2) 48%, transparent 95%);
+      background: var(--card-surface-hover);
+      border-color: var(--card-border-hover);
     }
 
     .media-card.has-hero:hover {
       background: var(--mc-photo-bg-hover);
     }
 
-    .triage-actions {
-      opacity: 0.72;
-      transition: opacity 150ms ease;
+    .media-card:hover .card-thumb-img {
+      transform: scale(1.03);
     }
 
-    .media-card:hover .triage-actions {
+    .triage-actions .act-btn:not(.active) {
+      opacity: 0.25;
+      transition: opacity 150ms ease, background-color 150ms ease, color 150ms ease;
+    }
+
+    .triage-actions .act-btn.active {
+      opacity: 1;
+    }
+
+    .media-card:hover .triage-actions .act-btn,
+    .media-card:focus-within .triage-actions .act-btn {
       opacity: 1;
     }
   }
@@ -256,6 +269,10 @@
   @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
     .media-card {
       margin-block-end: 16px;
+    }
+
+    .triage-actions .act-btn:not(.active) {
+      opacity: 0.62;
     }
   }
 
@@ -344,6 +361,7 @@
   }
 
   .card-thumb {
+    position: relative;
     flex: 0 0 auto;
     width: calc(82px * var(--app-zoom, 1));
     max-width: 30%;
@@ -353,11 +371,21 @@
     background-color: var(--bg-elevated);
   }
 
+  .card-thumb::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--thumb-ring);
+    pointer-events: none;
+  }
+
   .card-thumb-img {
     width: 100%;
     height: 100%;
     object-fit: cover;
     display: block;
+    transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 
   .card-title {
@@ -368,6 +396,7 @@
     letter-spacing: -0.012em;
     color: var(--text-1);
     text-wrap: pretty;
+    hanging-punctuation: first last;
     overflow-wrap: break-word;
   }
 
@@ -376,6 +405,7 @@
     font-size: calc(15px * var(--text-scale, 1) * var(--app-zoom, 1));
     line-height: 1.48;
     color: var(--text-2);
+    hanging-punctuation: first last;
     display: -webkit-box;
     -webkit-line-clamp: var(--excerpt-lines, 4);
     line-clamp: var(--excerpt-lines, 4);
@@ -393,6 +423,7 @@
     font-size: calc(15px * var(--text-scale, 1) * var(--app-zoom, 1));
     line-height: 1.48;
     color: var(--text-2);
+    hanging-punctuation: first last;
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: var(--excerpt-lines, 4);

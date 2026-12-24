@@ -216,6 +216,20 @@
     backdrop-filter: blur(8px);
   }
 
+  @media (prefers-reduced-motion: no-preference) {
+    .sheet-dialog[open] {
+      transition: opacity 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
+        transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    @starting-style {
+      .sheet-dialog[open] {
+        opacity: 0;
+        transform: translateY(6px) scale(0.985);
+      }
+    }
+  }
+
   .sheet-body {
     display: flex;
     flex-direction: column;
@@ -293,7 +307,7 @@
   }
 
   .switch-link:hover {
-    text-decoration: underline;
+    opacity: 0.8;
   }
 
   .form-error {

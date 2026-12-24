@@ -291,7 +291,7 @@
   }
 
   .text-btn:hover {
-    text-decoration: underline;
+    opacity: 0.8;
   }
 
   .local-divider {

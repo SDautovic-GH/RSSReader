@@ -112,7 +112,7 @@
                 filled={appStore.activeView === item.view}
               />
               {#if appStore.sidebarCollapsed && showRailBadge(item.view) && countFor(item.view) > 0}
-                <span class="rail-badge">
+                <span class={['rail-badge', item.view !== 'today' && 'is-secondary']}>
                   {countFor(item.view) > 99 ? '99+' : countFor(item.view)}
                 </span>
               {/if}
@@ -492,6 +492,11 @@
     font-weight: 700;
     line-height: 15px;
     text-align: center;
+  }
+
+  .rail-badge.is-secondary {
+    background-color: var(--badge-neutral-bg);
+    color: var(--badge-neutral-fg);
   }
 
   .smart-label {

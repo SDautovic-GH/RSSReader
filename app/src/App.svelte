@@ -152,7 +152,14 @@
         <div class="header-titles">
           <div class="title-row">
             <img src="/favicon.svg" alt="" class="mobile-brand-logo" width="24" height="24" />
-            <h1 class="header-title">{heading}</h1>
+            <h1
+              class={[
+                'header-title',
+                appStore.activeView === 'today' && appStore.mobileTab !== 'library' && 'is-masthead',
+              ]}
+            >
+              {heading}
+            </h1>
           </div>
           <p class="header-meta">{statusText}</p>
         </div>
@@ -465,8 +472,8 @@
                 <section id={`sec-${sec.id}`} class="cat-section">
                   <header class="cat-header">
                     <h2 class="cat-title">{sec.name}</h2>
-                    <span class="cat-rule" aria-hidden="true"></span>
                     <span class="cat-count">{sec.stories.length}</span>
+                    <span class="cat-rule" aria-hidden="true"></span>
                   </header>
 
                   <div class="story-stream">
@@ -648,6 +655,11 @@
     white-space: nowrap;
   }
 
+  .header-title.is-masthead {
+    font-size: calc(23px * var(--app-zoom, 1));
+    letter-spacing: -0.03em;
+  }
+
   .header-meta {
     margin-block-start: 2px;
     font-size: calc(12px * var(--app-zoom, 1));
@@ -814,7 +826,7 @@
     flex: 1 1 auto;
     height: 1px;
     background-color: var(--cat-rule);
-    margin-inline: 10px;
+    margin-inline-start: 10px;
     min-width: 16px;
   }
 
@@ -822,6 +834,7 @@
     font-size: calc(12px * var(--app-zoom, 1));
     font-variant-numeric: tabular-nums;
     color: var(--text-3);
+    margin-inline-start: 8px;
     flex-shrink: 0;
   }
 

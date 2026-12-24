@@ -249,7 +249,32 @@
           <span>Read full story at {host || 'source'}</span>
           <Icon name="external" size={15} />
         </a>
+      {:else if isSafeHttpUrl(story.link)}
+        <a {href} target="_blank" rel="noopener noreferrer" class="footer-pill-btn">
+          <Icon name="external" size={15} />
+          <span>Open original</span>
+        </a>
       {/if}
+
+      <button
+        type="button"
+        class={['footer-pill-btn', inLater && 'is-on']}
+        aria-pressed={inLater}
+        onclick={() => void appStore.toggleReadLater(story)}
+      >
+        <Icon name="bookmark" size={15} filled={inLater} />
+        <span>{inLater ? 'In Read Later' : 'Read Later'}</span>
+      </button>
+
+      <button
+        type="button"
+        class={['footer-pill-btn', isSaved && 'is-on']}
+        aria-pressed={isSaved}
+        onclick={() => void appStore.toggleSaved(story)}
+      >
+        <Icon name="star" size={15} filled={isSaved} />
+        <span>{isSaved ? 'Saved' : 'Save'}</span>
+      </button>
 
       <button
         type="button"
@@ -539,7 +564,8 @@
     font-family: var(--font-reading);
     font-size: calc(17px * var(--text-scale, 1) * var(--app-zoom, 1));
     line-height: 1.68;
-    color: var(--text-2);
+    color: var(--text-reader-body);
+    hanging-punctuation: first last;
     overflow-wrap: break-word;
   }
 
@@ -567,14 +593,20 @@
 
   .reader-prose :global(a) {
     color: var(--link);
-    text-decoration: underline;
-    text-underline-offset: 2px;
+    text-decoration: none;
+    transition: opacity 140ms ease;
+  }
+
+  .reader-prose :global(a:hover) {
+    opacity: 0.8;
   }
 
   .reader-prose :global(blockquote) {
-    margin: 1.1em 0;
-    padding: 0.25em 0 0.25em 16px;
-    border-inline-start: 3px solid var(--rule);
+    margin: 1.25em 0;
+    padding: 12px 16px;
+    border-inline-start: 3px solid var(--accent);
+    border-radius: 0 10px 10px 0;
+    background-color: var(--card-surface);
     color: var(--text-2);
   }
 
@@ -659,24 +691,29 @@
     font-weight: 600;
   }
 
+  .footer-pill-btn,
   .footer-unread-btn {
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    min-height: 42px;
-    padding-inline: 16px;
+    min-height: 40px;
+    padding-inline: 15px;
     border-radius: var(--radius-pill);
     border: 1px solid var(--border);
     background-color: var(--bg-elevated);
     color: var(--text-2);
-    font-size: 14px;
+    font-size: 13.5px;
     font-weight: 550;
+    transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
   }
 
+  .footer-pill-btn:hover,
   .footer-unread-btn:hover {
     color: var(--text-1);
+    border-color: var(--card-border-hover);
   }
 
+  .footer-pill-btn.is-on,
   .footer-unread-btn.is-unread {
     background-color: var(--accent-soft);
     border-color: var(--accent);

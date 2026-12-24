@@ -793,6 +793,20 @@
     backdrop-filter: blur(8px);
   }
 
+  @media (prefers-reduced-motion: no-preference) {
+    .settings-dialog[open] {
+      transition: opacity 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
+        transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    @starting-style {
+      .settings-dialog[open] {
+        opacity: 0;
+        transform: translateY(6px) scale(0.985);
+      }
+    }
+  }
+
   .settings-shell {
     display: flex;
     flex-direction: column;
