@@ -7967,6 +7967,10 @@
                 gap: 5px;
             }
 
+            .audio-card-actions {
+                gap: 6px;
+            }
+
             .audio-mini-btn:not(.is-icon) {
                 padding: 0 10px;
             }
@@ -8127,6 +8131,13 @@
 
             body.tts-on #brief-undo-bar {
                 bottom: calc(max(0px, env(safe-area-inset-bottom, 0px) - 8px) + 132px);
+            }
+        }
+
+        @media (min-width: 901px),
+        (hover: hover) and (pointer: fine) {
+            body.audio-media-on #brief-undo-bar {
+                bottom: 148px;
             }
         }
 
@@ -22370,6 +22381,13 @@
             window.refreshAudioHubIfVisible?.();
         };
 
+        window.markPodcastEpisodePlayedUI = (podcastId, epId) => {
+            window.podcastsStore?.setEpisodePlayed?.(podcastId, epId, true);
+            window.showBriefUndo?.('Marked played', () => {
+                window.podcastsStore?.setEpisodePlayed?.(podcastId, epId, false);
+            });
+        };
+
         window.markAllPodcastEpisodesPlayed = async () => {
             const shows = window.podcastsStore?.listShows?.() || [];
             const selectedId = (window._selectedPodcastId && shows.some(s => s.id === window._selectedPodcastId))
@@ -22379,7 +22397,13 @@
             const label = selectedId ? (shows.find(s => s.id === selectedId)?.title || 'this podcast') : 'all podcasts';
             if (!confirm(`Remove ${unplayed.length} unplayed episode${unplayed.length === 1 ? '' : 's'} from ${label}? (They will be marked played and hidden; future episodes will still appear.)`)) return;
             await Promise.all(unplayed.map(e => window.podcastsStore?.setEpisodePlayed?.(e.podcastId, e.id, true)));
-            window.showToast?.(`Cleared ${unplayed.length} episode${unplayed.length === 1 ? '' : 's'}`);
+            if (window.showBriefUndo) {
+                window.showBriefUndo(`Marked ${unplayed.length} played`, () => {
+                    unplayed.forEach(e => window.podcastsStore?.setEpisodePlayed?.(e.podcastId, e.id, false));
+                });
+            } else {
+                window.showToast?.(`Cleared ${unplayed.length} episode${unplayed.length === 1 ? '' : 's'}`);
+            }
             window.refreshAudioHubIfVisible?.();
         };
 
@@ -22623,7 +22647,7 @@
                                 ${ep.description ? `<button type="button" class="audio-mini-btn is-icon${expanded ? ' is-active' : ''}" onclick="window.togglePodcastNotes('${progKeyJs}')" title="${expanded ? 'Hide show notes' : 'Show notes'}" aria-label="${expanded ? 'Hide show notes' : 'Show notes'}"><svg aria-hidden="true"><use href="#icon-notes"/></svg></button>` : ''}
                                 ${ep.played
                                     ? `<button type="button" class="audio-mini-btn" onclick="window.podcastsStore?.setEpisodePlayed?.('${pidJs}', '${eidJs}', false)">Restore</button>`
-                                    : `<button type="button" class="audio-mini-btn is-icon" onclick="window.podcastsStore?.setEpisodePlayed?.('${pidJs}', '${eidJs}', true)" title="Mark played" aria-label="Mark played"><svg aria-hidden="true"><use href="#icon-check"/></svg></button>`}
+                                    : `<button type="button" class="audio-mini-btn is-icon" onclick="window.markPodcastEpisodePlayedUI('${pidJs}', '${eidJs}')" title="Mark played" aria-label="Mark played"><svg aria-hidden="true"><use href="#icon-check"/></svg></button>`}
                             </div>
                         </div>
                         ${expanded && ep.description ? `<div class="podcast-ep-notes">${linkifyShowNotesTimestamps(ep.description, ep.podcastId, ep.id, dur)}</div>` : ''}
@@ -28783,7 +28807,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 791;
+        window.APP_BUILD = 792;
 
         (async function initApp() {
             try {
