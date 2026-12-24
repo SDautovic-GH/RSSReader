@@ -1881,6 +1881,20 @@ class AppStore {
     }
   }
 
+  moveCategoryOrder(folderName: string, delta: -1 | 1): void {
+    const list = this.folders.map((f) => f.name);
+    const idx = list.indexOf(folderName);
+    const target = idx + delta;
+    if (idx < 0 || target < 0 || target >= list.length) return;
+    [list[idx], list[target]] = [list[target], list[idx]];
+    this.categoryOrder = list;
+    if (this.adapter && this.user) {
+      void this.adapter
+        .saveUiPrefs(this.user.uid, { categoryOrder: list })
+        .catch((err) => console.warn('[uiPrefs]', err instanceof Error ? err.message : err));
+    }
+  }
+
   setVoiceName(name: string): void {
     const tier: 'chirp3' | 'wavenet' = name.includes('Wavenet') ? 'wavenet' : 'chirp3';
     this.voiceName = name;

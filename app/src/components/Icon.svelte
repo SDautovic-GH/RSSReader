@@ -9,6 +9,7 @@
     | 'headphones'
     | 'podcast'
     | 'folder'
+    | 'chevron-left'
     | 'chevron-right'
     | 'chevron-down'
     | 'chevron-up'
@@ -102,6 +103,8 @@
       <path d="M12 13v8M8.5 16.5a5 5 0 1 1 7 0M5.5 19.5a9 9 0 1 1 13 0" />
     {:else if name === 'folder'}
       <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+    {:else if name === 'chevron-left'}
+      <path d="m15 18-6-6 6-6" />
     {:else if name === 'chevron-right'}
       <path d="m9 18 6-6-6-6" />
     {:else if name === 'chevron-down'}

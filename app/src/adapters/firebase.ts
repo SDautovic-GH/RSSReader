@@ -353,7 +353,7 @@ export class FirebaseAdapter implements DataAdapter {
 
   async saveUiPrefs(
     uid: string,
-    patch: { autoRefresh?: number; muteWords?: string[] },
+    patch: { autoRefresh?: number; muteWords?: string[]; categoryOrder?: string[] },
   ): Promise<void> {
     const payload: Record<string, unknown> = { updatedAt: new Date().toISOString() };
     if (typeof patch.autoRefresh === 'number' && Number.isFinite(patch.autoRefresh)) {
@@ -361,6 +361,11 @@ export class FirebaseAdapter implements DataAdapter {
     }
     if (Array.isArray(patch.muteWords)) {
       payload.muteWords = patch.muteWords.slice(0, 500).map((w) => String(w).slice(0, 200));
+    }
+    if (Array.isArray(patch.categoryOrder)) {
+      payload.categoryOrder = patch.categoryOrder
+        .slice(0, 500)
+        .map((c) => String(c).slice(0, 200));
     }
     await setDoc(this.userDoc(uid, 'state', 'uiPrefs'), payload, { merge: true });
   }

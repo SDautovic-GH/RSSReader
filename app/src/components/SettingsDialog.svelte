@@ -20,8 +20,17 @@
       list.push(f);
       map.set(cat, list);
     }
+    const orderIndex = new Map<string, number>();
+    appStore.categoryOrder.forEach((name, idx) => orderIndex.set(name, idx));
     return Array.from(map.entries())
-      .sort(([a], [b]) => a.localeCompare(b))
+      .sort(([a], [b]) => {
+        const ai = orderIndex.get(a);
+        const bi = orderIndex.get(b);
+        if (ai !== undefined && bi !== undefined) return ai - bi;
+        if (ai !== undefined) return -1;
+        if (bi !== undefined) return 1;
+        return a.localeCompare(b);
+      })
       .map(([folder, feeds]) => ({
         folder,
         feeds: [...feeds].sort((a, b) => a.name.localeCompare(b.name)),
@@ -504,6 +513,44 @@
                 </div>
               {/if}
             </div>
+
+            {#if appStore.folders.length > 1}
+              <div class="settings-row settings-row-stacked">
+                <div class="settings-row-copy">
+                  <span class="settings-item-label">Section order</span>
+                  <p class="settings-hint">Move folders up or down in Today and the sidebar</p>
+                </div>
+                <div class="section-order-list">
+                  {#each appStore.folders as folder, idx (folder.name)}
+                    <div class="section-order-row">
+                      <span class="section-order-name">{folder.name}</span>
+                      <div class="order-move-group">
+                        <button
+                          type="button"
+                          class="order-move-btn"
+                          aria-label={`Move ${folder.name} up`}
+                          title="Move up"
+                          disabled={idx === 0}
+                          onclick={() => appStore.moveCategoryOrder(folder.name, -1)}
+                        >
+                          <Icon name="chevron-up" size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          class="order-move-btn"
+                          aria-label={`Move ${folder.name} down`}
+                          title="Move down"
+                          disabled={idx === appStore.folders.length - 1}
+                          onclick={() => appStore.moveCategoryOrder(folder.name, 1)}
+                        >
+                          <Icon name="chevron-down" size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  {/each}
+                </div>
+              </div>
+            {/if}
           </div>
         </section>
 
@@ -670,11 +717,35 @@
           {#if feedsByFolder.length === 0}
             <p class="fm-empty">No feeds yet. Tap Add feed to get started.</p>
           {:else}
-            {#each feedsByFolder as group (group.folder)}
+            {#each feedsByFolder as group, idx (group.folder)}
               <div class="fm-folder">
                 <div class="fm-folder-head">
                   <span class="fm-folder-name">{group.folder}</span>
-                  <span class="fm-folder-count">{group.feeds.length}</span>
+                  <div class="fm-folder-right">
+                    <span class="fm-folder-count">{group.feeds.length}</span>
+                    {#if feedsByFolder.length > 1}
+                      <button
+                        type="button"
+                        class="order-move-btn"
+                        aria-label={`Move ${group.folder} up`}
+                        title="Move up"
+                        disabled={idx === 0}
+                        onclick={() => appStore.moveCategoryOrder(group.folder, -1)}
+                      >
+                        <Icon name="chevron-up" size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        class="order-move-btn"
+                        aria-label={`Move ${group.folder} down`}
+                        title="Move down"
+                        disabled={idx === feedsByFolder.length - 1}
+                        onclick={() => appStore.moveCategoryOrder(group.folder, 1)}
+                      >
+                        <Icon name="chevron-down" size={14} />
+                      </button>
+                    {/if}
+                  </div>
                 </div>
                 {#each group.feeds as feed (feed.url)}
                   <div class="feed-row">
@@ -1082,6 +1153,65 @@
     border: 1px solid var(--ghost-active-border);
     color: var(--text-1);
     font-size: calc(12.5px * var(--app-zoom, 1));
+  }
+
+  .section-order-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-block-start: 2px;
+  }
+
+  .section-order-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background-color: var(--bg-subtle);
+  }
+
+  .section-order-name {
+    font-size: calc(13.5px * var(--app-zoom, 1));
+    font-weight: 500;
+    color: var(--text-1);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .order-move-group,
+  .fm-folder-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .order-move-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border);
+    background-color: var(--bg-elevated);
+    color: var(--text-2);
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease, opacity 140ms ease;
+  }
+
+  .order-move-btn:hover:not(:disabled) {
+    background-color: var(--card-surface-hover);
+    color: var(--text-1);
+  }
+
+  .order-move-btn:disabled {
+    opacity: 0.28;
+    cursor: default;
   }
 
   /* Exact Build 804 pill segmented control */

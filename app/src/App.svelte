@@ -20,6 +20,17 @@
   import type { Feed, PodcastShow } from './types';
 
   let showJumpTop = $state(false);
+  let jumpBarEl = $state<HTMLElement | null>(null);
+  let jumpCanLeft = $state(false);
+  let jumpCanRight = $state(false);
+  let jumpHoldUntil = 0;
+
+  const activeJumpId = $derived(
+    appStore.activeJumpSection &&
+      appStore.todaySections.some((s) => s.id === appStore.activeJumpSection)
+      ? appStore.activeJumpSection
+      : (appStore.todaySections[0]?.id ?? null),
+  );
 
   const heading = $derived(
     appStore.mobileTab === 'library'
@@ -60,11 +71,101 @@
     document.title = count > 0 ? `(${count}) Brief` : 'Brief';
   });
 
-  function scrollToSection(id: string): void {
+  function updateJumpNav(): void {
+    const bar = jumpBarEl;
+    if (!bar) {
+      jumpCanLeft = false;
+      jumpCanRight = false;
+      return;
+    }
+    const maxScroll = Math.max(0, bar.scrollWidth - bar.clientWidth);
+    jumpCanLeft = maxScroll > 6 && bar.scrollLeft > 8;
+    jumpCanRight = maxScroll > 6 && bar.scrollLeft < maxScroll - 8;
+  }
+
+  function centerJumpPill(pill: HTMLElement | null, instant = false): void {
+    const bar = jumpBarEl;
+    if (!bar || !pill) return;
+    const maxLeft = Math.max(0, bar.scrollWidth - bar.clientWidth);
+    const bRect = bar.getBoundingClientRect();
+    const pRect = pill.getBoundingClientRect();
+    const pillLeft = pRect.left - bRect.left + bar.scrollLeft;
+    const targetLeft = Math.max(
+      0,
+      Math.min(maxLeft, pillLeft - bar.clientWidth / 2 + pill.offsetWidth / 2),
+    );
+    bar.scrollTo({ left: targetLeft, behavior: instant ? 'auto' : 'smooth' });
+    setTimeout(updateJumpNav, 320);
+  }
+
+  function centerJumpPillById(id: string | null, instant = false): void {
+    if (!id || !jumpBarEl) return;
+    const pill = jumpBarEl.querySelector<HTMLElement>(`[data-jump-id="${CSS.escape(id)}"]`);
+    centerJumpPill(pill, instant);
+  }
+
+  function nudgeJumpBar(delta: number): void {
+    if (!jumpBarEl) return;
+    jumpBarEl.scrollBy({ left: delta, behavior: 'smooth' });
+    setTimeout(updateJumpNav, 320);
+  }
+
+  function handleJumpWheel(event: WheelEvent): void {
+    const bar = jumpBarEl;
+    if (!bar || bar.scrollWidth <= bar.clientWidth) return;
+    if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+      event.preventDefault();
+      bar.scrollLeft += event.deltaY;
+      updateJumpNav();
+    }
+  }
+
+  $effect(() => {
+    const bar = jumpBarEl;
+    void appStore.todaySections.length;
+    if (!bar) {
+      jumpCanLeft = false;
+      jumpCanRight = false;
+      return;
+    }
+    const ro = new ResizeObserver(() => updateJumpNav());
+    ro.observe(bar);
+    bar.addEventListener('wheel', handleJumpWheel, { passive: false });
+    const raf = requestAnimationFrame(() => updateJumpNav());
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      bar.removeEventListener('wheel', handleJumpWheel);
+    };
+  });
+
+  function scrollToSection(id: string, pillEl?: HTMLElement | null): void {
     appStore.activeJumpSection = id;
+    jumpHoldUntil = Date.now() + 1400;
+    const pill =
+      pillEl ?? jumpBarEl?.querySelector<HTMLElement>(`[data-jump-id="${CSS.escape(id)}"]`) ?? null;
+    centerJumpPill(pill);
+
     const target = document.getElementById(`sec-${id}`);
-    if (target) {
-      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!target) return;
+
+    // Scroll the vertical container directly instead of scrollIntoView so WebKit does not cancel the horizontal pill slide.
+    if (isDesktopDevice()) {
+      const headerH = document.querySelector('.top-header')?.getBoundingClientRect().height || 64;
+      const top = Math.max(0, window.scrollY + target.getBoundingClientRect().top - headerH - 16);
+      window.scrollTo({ top, behavior: 'smooth' });
+    } else {
+      const scroller = document.querySelector<HTMLElement>('.content-scroll');
+      if (scroller) {
+        const top = Math.max(
+          0,
+          scroller.scrollTop +
+            target.getBoundingClientRect().top -
+            scroller.getBoundingClientRect().top -
+            12,
+        );
+        scroller.scrollTo({ top, behavior: 'smooth' });
+      }
     }
   }
 
@@ -94,6 +195,12 @@
   }
 
   function scrollToTop(): void {
+    if (appStore.activeView === 'today' && appStore.todaySections[0]) {
+      const firstId = appStore.todaySections[0].id;
+      appStore.activeJumpSection = firstId;
+      jumpHoldUntil = Date.now() + 1200;
+      centerJumpPillById(firstId);
+    }
     if (isDesktopDevice()) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
@@ -112,11 +219,34 @@
 
     const scroller = document.querySelector<HTMLElement>('.content-scroll');
     const updateJumpTop = () => {
-      const y = isDesktopDevice()
+      const isDesk = isDesktopDevice();
+      const y = isDesk
         ? window.scrollY || document.documentElement.scrollTop || 0
         : scroller?.scrollTop ?? 0;
       if (y > 360) showJumpTop = true;
       else if (y <= 240) showJumpTop = false;
+
+      if (appStore.activeView === 'today' && appStore.todaySections.length > 1 && Date.now() > jumpHoldUntil) {
+        let nextId: string | null = null;
+        if (y < 40) {
+          nextId = appStore.todaySections[0]?.id ?? null;
+        } else {
+          const threshold = isDesk
+            ? (document.querySelector('.top-header')?.getBoundingClientRect().height || 64) + 76
+            : (scroller?.getBoundingClientRect().top ?? 0) + 120;
+          const sections = document.querySelectorAll<HTMLElement>('.cat-section[id^="sec-"]');
+          for (const sec of sections) {
+            if (sec.getBoundingClientRect().top <= threshold) {
+              nextId = sec.id.slice(4);
+            }
+          }
+          if (!nextId) nextId = appStore.todaySections[0]?.id ?? null;
+        }
+        if (nextId && nextId !== activeJumpId) {
+          appStore.activeJumpSection = nextId;
+          centerJumpPillById(nextId);
+        }
+      }
     };
     window.addEventListener('scroll', updateJumpTop, { passive: true });
     scroller?.addEventListener('scroll', updateJumpTop, { passive: true });
@@ -457,19 +587,47 @@
             </section>
           {:else if appStore.activeView === 'today'}
             {#if appStore.todaySections.length > 1}
-              <nav class="jump-bar" aria-label="Jump to folder">
-                {#each appStore.todaySections as sec (sec.id)}
+              <div class="jump-wrap">
+                {#if jumpCanLeft}
                   <button
                     type="button"
-                    class={['jump-pill', appStore.activeJumpSection === sec.id && 'is-active']}
-                    aria-current={appStore.activeJumpSection === sec.id ? 'true' : undefined}
-                    onclick={() => scrollToSection(sec.id)}
+                    class="jump-nav-btn jump-nav-left"
+                    aria-label="Scroll categories left"
+                    onclick={() => nudgeJumpBar(-240)}
                   >
-                    <span>{sec.name}</span>
-                    <span class="jump-count">{sec.stories.length}</span>
+                    <Icon name="chevron-left" size={14} />
                   </button>
-                {/each}
-              </nav>
+                {/if}
+                <nav
+                  class="jump-bar"
+                  aria-label="Jump to folder"
+                  bind:this={jumpBarEl}
+                  onscroll={updateJumpNav}
+                >
+                  {#each appStore.todaySections as sec (sec.id)}
+                    <button
+                      type="button"
+                      data-jump-id={sec.id}
+                      class={['jump-pill', activeJumpId === sec.id && 'is-active']}
+                      aria-current={activeJumpId === sec.id ? 'true' : undefined}
+                      onclick={(e) => scrollToSection(sec.id, e.currentTarget as HTMLElement)}
+                    >
+                      <span>{sec.name}</span>
+                      <span class="jump-count">{sec.stories.length}</span>
+                    </button>
+                  {/each}
+                </nav>
+                {#if jumpCanRight}
+                  <button
+                    type="button"
+                    class="jump-nav-btn jump-nav-right"
+                    aria-label="Scroll categories right"
+                    onclick={() => nudgeJumpBar(240)}
+                  >
+                    <Icon name="chevron-right" size={14} />
+                  </button>
+                {/if}
+              </div>
             {/if}
 
             <div class="today-sections">
@@ -729,18 +887,62 @@
   }
 
   /* Today Jump Bar: non-sticky ghost pills matching Build 804 */
-  .jump-bar {
+  .jump-wrap {
     position: relative;
     z-index: 10;
     display: flex;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .jump-bar {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
     gap: 6px;
     overflow-x: auto;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
+    touch-action: pan-x pan-y;
     scroll-behavior: smooth;
     padding: 12px 0 16px;
     background: transparent;
     width: 100%;
+  }
+
+  .jump-nav-btn {
+    position: absolute;
+    top: 50%;
+    transform: translateY(calc(-50% - 2px));
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 9999px;
+    border: 1px solid var(--ghost-border);
+    background-color: var(--bg-canvas);
+    color: var(--text-2);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+    cursor: pointer;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+  }
+
+  .jump-nav-btn:hover {
+    background-color: var(--bg-elevated);
+    border-color: var(--ghost-hover-border);
+    color: var(--text-1);
+  }
+
+  .jump-nav-left {
+    inset-inline-start: 0;
+  }
+
+  .jump-nav-right {
+    inset-inline-end: 0;
   }
 
   .jump-bar::-webkit-scrollbar {
@@ -827,7 +1029,7 @@
   }
 
   .cat-title {
-    font-size: calc(12.5px * var(--app-zoom, 1));
+    font-size: calc(14.5px * var(--app-zoom, 1));
     font-weight: 600;
     letter-spacing: 0.05em;
     text-transform: uppercase;
@@ -845,7 +1047,7 @@
   }
 
   .cat-count {
-    font-size: calc(12px * var(--app-zoom, 1));
+    font-size: calc(13px * var(--app-zoom, 1));
     font-variant-numeric: tabular-nums;
     color: var(--text-3);
     margin-inline-start: 8px;
@@ -997,6 +1199,10 @@
 
     .jump-bar {
       padding: 14px 14px;
+    }
+
+    .jump-nav-btn {
+      display: none;
     }
 
     .jump-pill {

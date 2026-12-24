@@ -322,9 +322,15 @@ export class LocalAdapter implements DataAdapter {
   async markReadHashes(): Promise<void> {}
 
   async loadUiPrefs(): Promise<UiPrefsSnapshot | null> {
-    const saved = await db.getMeta<{ autoRefresh?: number; muteWords?: string[] }>('local_ui_prefs');
+    const saved = await db.getMeta<{
+      autoRefresh?: number;
+      muteWords?: string[];
+      categoryOrder?: string[];
+    }>('local_ui_prefs');
     return {
-      categoryOrder: ['Technology', 'World'],
+      categoryOrder: Array.isArray(saved?.categoryOrder)
+        ? saved.categoryOrder
+        : ['Technology', 'World'],
       todayExcluded: [],
       muteWords: Array.isArray(saved?.muteWords) ? saved.muteWords : [],
       autoRefresh: typeof saved?.autoRefresh === 'number' ? saved.autoRefresh : 30,
@@ -333,7 +339,7 @@ export class LocalAdapter implements DataAdapter {
 
   async saveUiPrefs(
     _uid: string,
-    patch: { autoRefresh?: number; muteWords?: string[] },
+    patch: { autoRefresh?: number; muteWords?: string[]; categoryOrder?: string[] },
   ): Promise<void> {
     const prev = (await db.getMeta<Record<string, unknown>>('local_ui_prefs')) ?? {};
     await db.setMeta('local_ui_prefs', { ...prev, ...patch });

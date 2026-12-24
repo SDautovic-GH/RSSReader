@@ -37,7 +37,10 @@ export interface DataAdapter {
   markReadHash(uid: string, hash: string, isRead: boolean): Promise<void>;
   markReadHashes(uid: string, hashes: string[], isRead: boolean): Promise<void>;
   loadUiPrefs(uid: string): Promise<UiPrefsSnapshot | null>;
-  saveUiPrefs(uid: string, patch: { autoRefresh?: number; muteWords?: string[] }): Promise<void>;
+  saveUiPrefs(
+    uid: string,
+    patch: { autoRefresh?: number; muteWords?: string[]; categoryOrder?: string[] },
+  ): Promise<void>;
   loadVoicePrefs(uid: string): Promise<VoicePrefsSnapshot | null>;
   saveVoicePrefs(uid: string, patch: Partial<VoicePrefsSnapshot>): Promise<void>;
   pullCloudStories(
