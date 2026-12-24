@@ -11037,6 +11037,14 @@
             z-index: 70;
         }
 
+        .form-sheet {
+            z-index: 80;
+        }
+
+        #feeds-overflow-menu {
+            z-index: 85;
+        }
+
         /* Feed row in Feeds tab */
         .feed-row {
             display: flex;
@@ -11201,6 +11209,28 @@
         .dark .segmented button[data-active="true"] {
             background: #4a4a52;
             color: #fff;
+        }
+
+        .fm-tabs {
+            display: flex;
+            width: 100%;
+            margin-bottom: 14px;
+        }
+
+        .fm-tabs button {
+            flex: 1 1 0;
+            justify-content: center;
+            min-width: 0;
+        }
+
+        #settings-modal .fm-tabs button[data-active="true"]:hover {
+            background-color: #fff !important;
+            color: #111827 !important;
+        }
+
+        .dark #settings-modal .fm-tabs button[data-active="true"]:hover {
+            background-color: #4a4a52 !important;
+            color: #fff !important;
         }
 
         .today-segmented,
@@ -13273,6 +13303,7 @@
                             <span class="smart-feed-text"><span class="label-full">Read Later</span><span
                                     class="label-short">Later</span></span>
                         </span>
+                        <span id="badge-read-later" class="feed-badge text-gray-400 hidden">0</span>
                     </button>
                     <button id="feed-btn-saved" onclick="setSmartFeed('saved')" title="Saved"
                         oncontextmenu="showFolderContextMenu(event,'smart','saved')"
@@ -13905,21 +13936,19 @@
 
             <!-- Feeds (the feed manager) -->
             <div id="settings-panel-feeds" class="px-5 pt-8 pb-6 overflow-y-auto flex-1 no-scrollbar">
-                <div class="flex items-center justify-between gap-2 mb-4">
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <button onclick="openAddFeedModal()" class="pill-btn pill-primary inline-flex">
-                            <svg class="w-4 h-4">
-                                <use href="#icon-plus" />
-                            </svg>
-                            Add feed
-                        </button>
-                        <button onclick="window.openAddPodcastModal()" class="pill-btn inline-flex">
-                            <svg class="w-4 h-4">
-                                <use href="#icon-podcast" />
-                            </svg>
-                            Add podcast
-                        </button>
-                    </div>
+                <div id="fm-tabs" class="segmented fm-tabs" role="tablist" aria-label="Manage Feeds or Podcasts">
+                    <button id="fm-tab-feeds" type="button" role="tab" data-active="true" aria-selected="true"
+                        onclick="window.switchFeedManagerTab('feeds')">Feeds</button>
+                    <button id="fm-tab-podcasts" type="button" role="tab" data-active="false" aria-selected="false"
+                        onclick="window.switchFeedManagerTab('podcasts')">Podcasts</button>
+                </div>
+                <div id="fm-actions-feeds" class="flex items-center justify-between gap-2 mb-4">
+                    <button onclick="openAddFeedModal()" class="pill-btn pill-primary inline-flex">
+                        <svg class="w-4 h-4">
+                            <use href="#icon-plus" />
+                        </svg>
+                        Add feed
+                    </button>
                     <div>
                         <button id="feeds-overflow-trigger" onclick="toggleFeedsOverflow(event)"
                             class="p-2 rounded-lg text-gray-500" title="More">
@@ -13930,6 +13959,15 @@
                         <input type="file" id="opml-import" class="hidden" accept=".opml,.xml"
                             onchange="importSubscriptions(event)">
                     </div>
+                </div>
+                <div id="fm-actions-podcasts" class="hidden flex items-center justify-between gap-2 mb-4">
+                    <button type="button" onclick="window.openAddPodcastModal()" class="pill-btn pill-primary inline-flex">
+                        <svg class="w-4 h-4">
+                            <use href="#icon-plus" />
+                        </svg>
+                        Add podcast
+                    </button>
+                    <span id="fm-podcasts-count" class="text-xs text-gray-500 dark:text-gray-400"></span>
                 </div>
                 <div id="local-feed-list" class="pb-2"></div>
             </div>
@@ -19840,8 +19878,16 @@
             if (!localList) return;
             const feeds = window.accountStates.local || [];
             const podShows = window.podcastsStore?.listShows?.() || [];
-            const buildPodcastsManagerSection = () => {
-                const podRows = podShows.length ? podShows.map(s => {
+            const activeSub = window._feedManagerTab === 'podcasts' ? 'podcasts' : 'feeds';
+            const podCountEl = document.getElementById('fm-podcasts-count');
+            if (podCountEl) podCountEl.textContent = podShows.length ? `${podShows.length} subscribed · streaming only` : '';
+            if (activeSub === 'podcasts') {
+                if (!podShows.length) {
+                    localList.innerHTML = `<div class="text-center py-8 text-gray-400 text-[14px]">No subscribed podcasts yet. Tap <span class="font-semibold text-blue-500">Add podcast</span> to subscribe.</div>`;
+                    return;
+                }
+                const sortedPods = podShows.slice().sort((a, b) => (a.title || '').trim().localeCompare((b.title || '').trim()));
+                localList.innerHTML = sortedPods.map(s => {
                     const idJs = escJs(s.id);
                     const titleJs = escJs(s.title || 'podcast');
                     const urlJs = escJs(s.feedUrl || '');
@@ -19867,23 +19913,11 @@
                             </button>
                         </div>
                     </div>`;
-                }).join('') : `<div class="feed-row"><div class="feed-row-cat">No subscribed podcasts yet.</div></div>`;
-                return `
-                <div class="fm-folder" data-cat-name="Podcasts">
-                    <div class="fm-folder-head">
-                        <div class="min-w-0 flex-1">
-                            <div class="fm-folder-name truncate">Podcasts</div>
-                            <div class="fm-folder-sub">${podShows.length} subscribed · streaming only</div>
-                        </div>
-                        <button type="button" onclick="closeSettings(); window.openAddPodcastModal();" class="feed-row-action edit" title="Add Podcast" aria-label="Add Podcast">
-                            <svg class="w-4 h-4"><use href="#icon-plus"/></svg>
-                        </button>
-                    </div>
-                    ${podRows}
-                </div>`;
-            };
+                }).join('');
+                return;
+            }
             if (feeds.length === 0) {
-                localList.innerHTML = `<div class="text-center py-8 text-gray-400 text-[14px]">No feeds yet. Tap <span class="font-semibold text-blue-500">Add feed</span> to get started.</div>` + buildPodcastsManagerSection();
+                localList.innerHTML = `<div class="text-center py-8 text-gray-400 text-[14px]">No feeds yet. Tap <span class="font-semibold text-blue-500">Add feed</span> to get started.</div>`;
                 return;
             }
             const groups = new Map();
@@ -19962,7 +19996,7 @@
             const summary = failing.length
                 ? `<div class="fm-summary">${failing.length === 1 ? '1 feed is' : failing.length + ' feeds are'} not loading: ${failing.map(esc).join(', ')}</div>`
                 : '';
-            localList.innerHTML = summary + html + buildPodcastsManagerSection();
+            localList.innerHTML = summary + html;
         }
 
         window.toggleFeedPreExtract = (feedId) => {
@@ -20280,13 +20314,15 @@
             // Unread stories older than Today's 24 hours: Today never shows them.
             const olderNote = document.getElementById('unread-older-note');
             if (olderNote) olderNote.textContent = '';
-            // Read Later and Saved show no count, on request; they dim when empty (always visible, unlike
+            // Read Later shows its count; Saved shows no count. Both dim when empty (always visible, unlike
             // category folders, which hide when read). History is a rolling window - never dimmed.
             const savedCount = (window.savedBucket && typeof window.savedBucket.list === 'function')
                 ? window.savedBucket.list().length : 0;
             const btnReadLater = document.getElementById('feed-btn-read-later');
+            const badgeReadLater = document.getElementById('badge-read-later');
             const btnSaved = document.getElementById('feed-btn-saved');
             if (btnReadLater) btnReadLater.classList.toggle('smart-empty', readLaterCount === 0);
+            if (badgeReadLater) { badgeReadLater.textContent = readLaterCount; badgeReadLater.classList.toggle('hidden', readLaterCount === 0); }
             if (btnSaved) btnSaved.classList.toggle('smart-empty', savedCount === 0);
             const mobSaved = document.getElementById('mob-tab-saved');
             if (mobSaved) mobSaved.classList.toggle('smart-empty', readLaterCount === 0 && savedCount === 0);
@@ -22482,10 +22518,7 @@
         };
 
         window.openPodcastsManager = () => {
-            window.openFeedManager?.();
-            requestAnimationFrame(() => setTimeout(() => {
-                document.querySelector('#settings-panel-feeds [data-cat-name="Podcasts"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }, 30));
+            window.openFeedManager?.('podcasts');
         };
 
         window.showPodcastsMenu = (from) => {
@@ -25960,10 +25993,34 @@
             window.sheetDrag(card, t => !!t.closest('.form-sheet-head'), () => card, close);
         });
 
-        // Following > Edit: Settings, on its Feeds tab - the feed manager.
-        window.openFeedManager = () => {
+        window._feedManagerTab = 'feeds';
+        window.switchFeedManagerTab = (sub) => {
+            const tab = sub === 'podcasts' ? 'podcasts' : 'feeds';
+            window._feedManagerTab = tab;
+            const feedsTab = document.getElementById('fm-tab-feeds');
+            const podsTab = document.getElementById('fm-tab-podcasts');
+            if (feedsTab) {
+                feedsTab.setAttribute('data-active', tab === 'feeds' ? 'true' : 'false');
+                feedsTab.setAttribute('aria-selected', tab === 'feeds' ? 'true' : 'false');
+            }
+            if (podsTab) {
+                podsTab.setAttribute('data-active', tab === 'podcasts' ? 'true' : 'false');
+                podsTab.setAttribute('aria-selected', tab === 'podcasts' ? 'true' : 'false');
+            }
+            document.getElementById('fm-actions-feeds')?.classList.toggle('hidden', tab !== 'feeds');
+            document.getElementById('fm-actions-podcasts')?.classList.toggle('hidden', tab !== 'podcasts');
+            window.closeFeedsOverflow?.();
+            const panel = document.getElementById('settings-panel-feeds');
+            if (panel) panel.scrollTop = 0;
+            renderLocalFeedList();
+        };
+
+        // Following > Edit: Settings, on its Subscriptions tab - Feeds or Podcasts.
+        window.openFeedManager = (sub = 'feeds') => {
+            window._feedManagerTab = sub === 'podcasts' ? 'podcasts' : 'feeds';
             if (!settingsSheetOpen()) window.toggleSettings('feeds');
             else window.switchSettingsTab('feeds');
+            window.switchFeedManagerTab(window._feedManagerTab);
         };
         // A feed's stories, from the manager: Settings closes and its list opens.
         window.openFeedFromManager = (name) => {
@@ -26029,8 +26086,9 @@
         // Which of the card's screens shows: 'feeds' (Edit), 'prefs' (the gear) or 'text' (Text size & zoom).
         window.switchSettingsTab = (tab) => {
             ['feeds', 'prefs', 'text'].forEach(t => document.getElementById(`settings-panel-${t}`).classList.toggle('hidden', t !== tab));
-            document.getElementById('settings-title').textContent = tab === 'feeds' ? 'Feeds' : tab === 'text' ? 'Text & Layout' : 'Settings';
+            document.getElementById('settings-title').textContent = tab === 'feeds' ? 'Subscriptions' : tab === 'text' ? 'Text & Layout' : 'Settings';
             document.getElementById('settings-back')?.classList.toggle('hidden', tab !== 'text');
+            if (tab === 'feeds') window.switchFeedManagerTab?.(window._feedManagerTab || 'feeds');
             const panel = document.getElementById(`settings-panel-${tab}`);
             if (panel) panel.scrollTop = 0;
         };
@@ -28976,7 +29034,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 797;
+        window.APP_BUILD = 798;
 
         (async function initApp() {
             try {
@@ -29963,6 +30021,7 @@
                     window.setSmartFeed('read-later');
                 }
                 if (typeof window.refreshUI === 'function') window.refreshUI();
+                if (typeof updateBadges === 'function') updateBadges();
             };
             document.addEventListener('readLaterBucket:change', syncReadLaterFromBucket);
             // First hydrate: an empty bucket with items in the legacy Set backfills only items whose full
