@@ -333,6 +333,14 @@
                               <button
                                 type="button"
                                 class="lib-del-btn"
+                                aria-label={`Edit ${feed.name}`}
+                                onclick={() => appStore.openEditFeed(feed)}
+                              >
+                                <Icon name="edit" size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                class="lib-del-btn"
                                 aria-label={`Remove ${feed.name}`}
                                 onclick={() => confirmDeleteFeed(feed)}
                               >
@@ -365,6 +373,22 @@
                           <span class="lib-count">{appStore.unplayedCountForShow(show.id)}</span>
                         {/if}
                       </button>
+                      <select
+                        class="lib-intro-select"
+                        aria-label={`Intro skip for ${show.title}`}
+                        title="Auto-skip intro on new episodes"
+                        value={String(appStore.getPodcastIntroSkip(show.id))}
+                        onchange={(e) =>
+                          appStore.setPodcastIntroSkip(
+                            show.id,
+                            Number((e.currentTarget as HTMLSelectElement).value),
+                          )}
+                      >
+                        <option value="0">Intro 0s</option>
+                        <option value="15">Skip 15s</option>
+                        <option value="30">Skip 30s</option>
+                        <option value="60">Skip 60s</option>
+                      </select>
                       <button
                         type="button"
                         class="lib-del-btn"
@@ -1026,6 +1050,17 @@
   .lib-del-btn:hover {
     background-color: var(--danger-bg);
     color: var(--danger);
+  }
+
+  .lib-intro-select {
+    min-height: 30px;
+    padding: 2px 6px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border);
+    background-color: var(--bg-elevated);
+    color: var(--text-2);
+    font-size: 12px;
+    flex-shrink: 0;
   }
 
   .lib-count {

@@ -249,6 +249,10 @@ export class FirebaseAdapter implements DataAdapter {
   }
 
   async addFeed(uid: string, feed: Feed): Promise<Feed> {
+    return this.updateFeed(uid, feed);
+  }
+
+  async updateFeed(uid: string, feed: Feed, oldDocId?: string): Promise<Feed> {
     const docId = feed.docId || feedDocIdFromUrl(feed.url);
     const category = (feed.category || feed.folder || 'General').trim().slice(0, 200) || 'General';
     const name = (feed.name || feed.title || feed.url).trim().slice(0, 300);
@@ -266,6 +270,9 @@ export class FirebaseAdapter implements DataAdapter {
       preExtract: feed.preExtract !== false,
     };
     await setDoc(this.userDoc(uid, 'feeds', docId), payload);
+    if (oldDocId && oldDocId !== docId) {
+      await deleteDoc(this.userDoc(uid, 'feeds', oldDocId)).catch(() => {});
+    }
     return { ...payload, favicon: payload.favicon || undefined };
   }
 
@@ -839,6 +846,15 @@ export class FirebaseAdapter implements DataAdapter {
     return { ok: true };
   }
 
+  async savePodcastPlaybackRate(uid: string, podcastId: string, rate: number): Promise<void> {
+    if (!podcastId || !Number.isFinite(rate) || rate < 0.5 || rate > 3) return;
+    await setDoc(
+      this.userDoc(uid, 'podcasts', podcastId),
+      { playbackRate: rate, updatedAt: Date.now() },
+      { merge: true },
+    );
+  }
+
   async setEpisodePlayed(
     uid: string,
     podcastId: string,
@@ -867,23 +883,33 @@ export class FirebaseAdapter implements DataAdapter {
 
   subscribeAudioProgress(
     uid: string,
-    onUpdate: (positions: Record<string, AudioProgressEntry>) => void,
+    onUpdate: (positions: Record<string, AudioProgressEntry>, introSkip: Record<string, number>) => void,
     onError?: (err: Error) => void,
   ): Unsubscribe {
     return onSnapshot(
       this.userDoc(uid, 'state', 'audioProgress'),
       (snap) => {
         if (!snap.exists()) {
-          onUpdate({});
+          onUpdate({}, {});
           return;
         }
         const data = snap.data() as Record<string, unknown>;
-        const raw = data.positions;
-        if (raw && typeof raw === 'object') {
-          onUpdate(raw as Record<string, AudioProgressEntry>);
-        } else {
-          onUpdate({});
+        const rawPos = data.positions;
+        const positions =
+          rawPos && typeof rawPos === 'object'
+            ? (rawPos as Record<string, AudioProgressEntry>)
+            : {};
+        const rawIntro = data.introSkip;
+        const introSkip: Record<string, number> = {};
+        if (rawIntro && typeof rawIntro === 'object') {
+          for (const [pid, sec] of Object.entries(rawIntro as Record<string, unknown>)) {
+            const n = Number(sec);
+            if (n === 0 || n === 15 || n === 30 || n === 60) {
+              introSkip[pid] = n;
+            }
+          }
         }
+        onUpdate(positions, introSkip);
       },
       (err) => onError?.(err),
     );
@@ -899,6 +925,14 @@ export class FirebaseAdapter implements DataAdapter {
     await setDoc(
       this.userDoc(uid, 'state', 'audioProgress'),
       { positions: Object.fromEntries(entries), updatedAt: Date.now() },
+      { merge: true },
+    );
+  }
+
+  async saveIntroSkip(uid: string, introSkip: Record<string, number>): Promise<void> {
+    await setDoc(
+      this.userDoc(uid, 'state', 'audioProgress'),
+      { introSkip, updatedAt: Date.now() },
       { merge: true },
     );
   }

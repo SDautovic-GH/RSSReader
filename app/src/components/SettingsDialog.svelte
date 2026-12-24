@@ -2,11 +2,41 @@
   import Icon from './Icon.svelte';
   import { exportFeedsToOpml, parseOpmlFeeds } from '../lib/feedShortcuts';
   import { appStore } from '../state/app.svelte';
-  import type { ExcerptLines, TextScale, ThemeMode } from '../types';
+  import type { ExcerptLines, Feed, PodcastShow, TextScale, ThemeMode } from '../types';
 
   let dialogEl: HTMLDialogElement | undefined = $state();
   let fileInputEl: HTMLInputElement | undefined = $state();
   let pressedOutside = false;
+  let subTab = $state<'feeds' | 'podcasts'>('feeds');
+
+  const sortedFeeds = $derived(
+    [...appStore.feeds].sort((a, b) => {
+      const cat = (a.category || 'General').localeCompare(b.category || 'General');
+      return cat !== 0 ? cat : a.name.localeCompare(b.name);
+    }),
+  );
+
+  const sortedPodcasts = $derived(
+    [...appStore.podcastShows].sort((a, b) => a.title.localeCompare(b.title)),
+  );
+
+  function confirmDeleteFeed(feed: Feed): void {
+    if (confirm(`Remove "${feed.name}"?`)) {
+      void appStore.deleteFeed(feed);
+    }
+  }
+
+  function confirmUnsubscribePodcast(show: PodcastShow): void {
+    if (confirm(`Unsubscribe from "${show.title}"?`)) {
+      void appStore.unsubscribePodcast(show);
+    }
+  }
+
+  function openPodcastShow(showId: string): void {
+    dialogEl?.close();
+    appStore.selectedPodcastId = showId;
+    appStore.setView('podcasts');
+  }
 
   function handleExportOpml(): void {
     const xml = exportFeedsToOpml(appStore.feeds);
@@ -217,57 +247,168 @@
     </section>
 
     <section class="group">
-      <h2 class="group-title">Account & Library</h2>
+      <div class="group-header-row">
+        <h2 class="group-title">Subscriptions</h2>
+        <div class="segmented" role="group" aria-label="Subscription type">
+          <button
+            type="button"
+            class={['seg-btn', subTab === 'feeds' && 'active']}
+            aria-pressed={subTab === 'feeds'}
+            onclick={() => (subTab = 'feeds')}
+          >
+            Feeds ({appStore.feeds.length})
+          </button>
+          <button
+            type="button"
+            class={['seg-btn', subTab === 'podcasts' && 'active']}
+            aria-pressed={subTab === 'podcasts'}
+            onclick={() => (subTab = 'podcasts')}
+          >
+            Podcasts ({appStore.podcastShows.length})
+          </button>
+        </div>
+      </div>
+
+      {#if subTab === 'feeds'}
+        <div class="account-actions">
+          <button
+            type="button"
+            class="action-btn is-accent"
+            onclick={() => {
+              dialogEl?.close();
+              appStore.openAddFeed();
+            }}
+          >
+            <Icon name="plus" size={15} />
+            <span>Add Feed</span>
+          </button>
+          <button type="button" class="action-btn" onclick={handleExportOpml} disabled={appStore.feeds.length === 0}>
+            <span>Export OPML</span>
+          </button>
+          <button type="button" class="action-btn" onclick={() => fileInputEl?.click()}>
+            <span>Import OPML</span>
+          </button>
+          <input
+            bind:this={fileInputEl}
+            type="file"
+            accept=".opml,.xml,text/xml,application/xml"
+            class="sr-only-input"
+            onchange={handleImportOpml}
+          />
+        </div>
+
+        <div class="sub-list" aria-label="Subscribed feeds">
+          {#if sortedFeeds.length === 0}
+            <p class="sub-empty">No feeds yet. Tap Add Feed to subscribe.</p>
+          {:else}
+            {#each sortedFeeds as feed (feed.url)}
+              <div class="sub-row">
+                <div class="sub-copy">
+                  <span class="sub-name">{feed.name}</span>
+                  <span class="sub-meta">{feed.category || 'General'}</span>
+                </div>
+                <div class="sub-actions">
+                  <button
+                    type="button"
+                    class="sub-icon-btn"
+                    aria-label={`Edit ${feed.name}`}
+                    title="Edit feed"
+                    onclick={() => {
+                      dialogEl?.close();
+                      appStore.openEditFeed(feed);
+                    }}
+                  >
+                    <Icon name="edit" size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    class="sub-icon-btn is-danger"
+                    aria-label={`Remove ${feed.name}`}
+                    title="Remove feed"
+                    onclick={() => confirmDeleteFeed(feed)}
+                  >
+                    <Icon name="trash" size={14} />
+                  </button>
+                </div>
+              </div>
+            {/each}
+          {/if}
+        </div>
+      {:else}
+        <div class="account-actions">
+          <button
+            type="button"
+            class="action-btn is-accent"
+            onclick={() => {
+              dialogEl?.close();
+              appStore.openAddPodcast();
+            }}
+          >
+            <Icon name="plus" size={15} />
+            <span>Add Podcast</span>
+          </button>
+        </div>
+
+        <div class="sub-list" aria-label="Subscribed podcasts">
+          {#if sortedPodcasts.length === 0}
+            <p class="sub-empty">No podcasts subscribed yet. Tap Add Podcast to subscribe.</p>
+          {:else}
+            {#each sortedPodcasts as show (show.id)}
+              <div class="sub-row">
+                <button
+                  type="button"
+                  class="sub-open-btn"
+                  onclick={() => openPodcastShow(show.id)}
+                >
+                  <span class="sub-name">{show.title}</span>
+                  <span class="sub-meta">{show.author || show.feedUrl}</span>
+                </button>
+                <div class="sub-actions">
+                  <select
+                    class="intro-select"
+                    aria-label={`Intro skip for ${show.title}`}
+                    title="Auto-skip intro on new episodes"
+                    value={String(appStore.getPodcastIntroSkip(show.id))}
+                    onchange={(e) =>
+                      appStore.setPodcastIntroSkip(
+                        show.id,
+                        Number((e.currentTarget as HTMLSelectElement).value),
+                      )}
+                  >
+                    <option value="0">Intro 0s</option>
+                    <option value="15">Skip 15s</option>
+                    <option value="30">Skip 30s</option>
+                    <option value="60">Skip 60s</option>
+                  </select>
+                  <button
+                    type="button"
+                    class="sub-icon-btn is-danger"
+                    aria-label={`Unsubscribe from ${show.title}`}
+                    title="Unsubscribe"
+                    onclick={() => confirmUnsubscribePodcast(show)}
+                  >
+                    <Icon name="trash" size={14} />
+                  </button>
+                </div>
+              </div>
+            {/each}
+          {/if}
+        </div>
+      {/if}
+    </section>
+
+    <section class="group">
+      <h2 class="group-title">Account</h2>
 
       <div class="account-meta">
         <p class="account-email">{appStore.user?.email || 'Not signed in'}</p>
         <p class="account-counts">
-          {appStore.feeds.length} feeds · {appStore.readLaterRaw.length} Read Later ·
-          {appStore.savedRaw.length} Saved · {appStore.voiceQueueRaw.length} Listen Later ·
-          {appStore.podcastShows.length} Podcasts
+          {appStore.readLaterRaw.length} Read Later ·
+          {appStore.savedRaw.length} Saved · {appStore.voiceQueueRaw.length} Listen Later
         </p>
       </div>
 
       <div class="account-actions">
-        <button
-          type="button"
-          class="action-btn"
-          onclick={() => {
-            dialogEl?.close();
-            appStore.openAddFeed();
-          }}
-        >
-          <Icon name="plus" size={16} />
-          <span>Add Feed</span>
-        </button>
-
-        <button
-          type="button"
-          class="action-btn"
-          onclick={() => {
-            dialogEl?.close();
-            appStore.openAddPodcast();
-          }}
-        >
-          <Icon name="podcast" size={16} />
-          <span>Add Podcast</span>
-        </button>
-
-        <button type="button" class="action-btn" onclick={handleExportOpml} disabled={appStore.feeds.length === 0}>
-          <span>Export OPML</span>
-        </button>
-
-        <button type="button" class="action-btn" onclick={() => fileInputEl?.click()}>
-          <span>Import OPML</span>
-        </button>
-        <input
-          bind:this={fileInputEl}
-          type="file"
-          accept=".opml,.xml,text/xml,application/xml"
-          class="sr-only-input"
-          onchange={handleImportOpml}
-        />
-
         <button
           type="button"
           class="action-btn"
@@ -291,8 +432,8 @@
 
 <style>
   .settings-dialog {
-    width: min(calc(100vw - 28px), 460px);
-    max-height: min(86vh, 720px);
+    width: min(calc(100vw - 24px), 520px);
+    max-height: min(88vh, 760px);
     padding: 0;
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
@@ -452,10 +593,119 @@
     cursor: default;
   }
 
+  .action-btn.is-accent {
+    background-color: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
   .action-btn.danger {
     color: var(--danger);
     border-color: var(--danger-bg);
     background-color: var(--danger-bg);
+  }
+
+  .group-header-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .sub-list {
+    display: flex;
+    flex-direction: column;
+    max-height: 220px;
+    overflow-y: auto;
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-md);
+    background-color: var(--bg-elevated);
+  }
+
+  .sub-empty {
+    padding: 16px;
+    font-size: 13px;
+    color: var(--text-3);
+    text-align: center;
+  }
+
+  .sub-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border-block-end: 1px solid var(--hairline);
+  }
+
+  .sub-row:last-child {
+    border-block-end: none;
+  }
+
+  .sub-copy,
+  .sub-open-btn {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    text-align: start;
+  }
+
+  .sub-name {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text-1);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sub-meta {
+    font-size: 12px;
+    color: var(--text-3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sub-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .sub-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: var(--radius-pill);
+    color: var(--text-3);
+  }
+
+  .sub-icon-btn:hover {
+    background-color: var(--bg-subtle);
+    color: var(--text-1);
+  }
+
+  .sub-icon-btn.is-danger:hover {
+    background-color: var(--danger-bg);
+    color: var(--danger);
+  }
+
+  .intro-select {
+    min-height: 28px;
+    padding: 2px 6px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border);
+    background-color: var(--bg-canvas);
+    color: var(--text-2);
+    font-size: 12px;
+    cursor: pointer;
   }
 
   .sr-only-input {

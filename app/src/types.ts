@@ -17,6 +17,7 @@ export type AppMode = 'cloud' | 'local';
 export type TextScale = 'compact' | 'default' | 'comfortable' | 'large';
 export type ExcerptLines = 0 | 2 | 4;
 export type PodcastSortMode = 'newest' | 'oldest' | 'by-show';
+export type IntroSkipSeconds = 0 | 15 | 30 | 60;
 
 export interface BootConfig {
   theme: ThemeMode;
@@ -179,6 +180,8 @@ export interface AudioTrack {
   link: string;
   podcastId?: string;
   episodeId?: string;
+  introSkip?: number;
+  playbackRate?: number;
 }
 
 export interface TodaySection {

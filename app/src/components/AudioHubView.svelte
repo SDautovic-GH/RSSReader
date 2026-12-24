@@ -253,6 +253,28 @@
           <option value="oldest">Oldest first</option>
           <option value="by-show">By podcast</option>
         </select>
+
+        {#if appStore.selectedPodcastId}
+          <select
+            class="select-pill"
+            aria-label="Intro skip"
+            title="Auto-skip intro on new episodes"
+            value={String(appStore.getPodcastIntroSkip(appStore.selectedPodcastId))}
+            onchange={(e) => {
+              if (appStore.selectedPodcastId) {
+                appStore.setPodcastIntroSkip(
+                  appStore.selectedPodcastId,
+                  Number((e.currentTarget as HTMLSelectElement).value),
+                );
+              }
+            }}
+          >
+            <option value="0">Intro 0s</option>
+            <option value="15">Skip 15s</option>
+            <option value="30">Skip 30s</option>
+            <option value="60">Skip 60s</option>
+          </select>
+        {/if}
       </div>
 
       <div class="podcast-right-actions">

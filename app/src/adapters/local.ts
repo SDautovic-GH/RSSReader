@@ -286,7 +286,14 @@ export class LocalAdapter implements DataAdapter {
   }
 
   async addFeed(_uid: string, feed: Feed): Promise<Feed> {
+    return this.updateFeed(_uid, feed);
+  }
+
+  async updateFeed(_uid: string, feed: Feed, oldDocId?: string): Promise<Feed> {
     const docId = feed.docId || feedDocIdFromUrl(feed.url);
+    if (oldDocId && oldDocId !== docId) {
+      await this.deleteFeed(_uid, oldDocId);
+    }
     const saved: Feed = {
       ...feed,
       id: feed.id || crypto.randomUUID(),
@@ -443,6 +450,14 @@ export class LocalAdapter implements DataAdapter {
     return { ok: true };
   }
 
+  async savePodcastPlaybackRate(_uid: string, podcastId: string, rate: number): Promise<void> {
+    const shows = await db.getAll<PodcastShow>('podcasts');
+    const match = shows.find((s) => s.id === podcastId);
+    if (match) {
+      await db.put('podcasts', { ...match, playbackRate: rate, updatedAt: Date.now() });
+    }
+  }
+
   async setEpisodePlayed(
     _uid: string,
     _podcastId: string,
@@ -462,10 +477,13 @@ export class LocalAdapter implements DataAdapter {
 
   subscribeAudioProgress(
     _uid: string,
-    onUpdate: (positions: Record<string, AudioProgressEntry>) => void,
+    onUpdate: (positions: Record<string, AudioProgressEntry>, introSkip: Record<string, number>) => void,
   ): Unsubscribe {
-    void db.getMeta<Record<string, AudioProgressEntry>>('audio_progress').then((p) => {
-      onUpdate(p ?? {});
+    void Promise.all([
+      db.getMeta<Record<string, AudioProgressEntry>>('audio_progress'),
+      db.getMeta<Record<string, number>>('podcast_intro_skip'),
+    ]).then(([p, intro]) => {
+      onUpdate(p ?? {}, intro ?? {});
     });
     return () => {};
   }
@@ -475,6 +493,10 @@ export class LocalAdapter implements DataAdapter {
     positions: Record<string, AudioProgressEntry>,
   ): Promise<void> {
     await db.setMeta('audio_progress', positions);
+  }
+
+  async saveIntroSkip(_uid: string, introSkip: Record<string, number>): Promise<void> {
+    await db.setMeta('podcast_intro_skip', introSkip);
   }
 
   destroy(): void {}

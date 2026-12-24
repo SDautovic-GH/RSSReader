@@ -297,6 +297,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
+    flex-shrink: 0;
   }
 
   .search-input-row input {
@@ -330,7 +331,8 @@
     gap: 6px;
     overflow-x: auto;
     scrollbar-width: none;
-    padding-block-end: 2px;
+    padding-block: 2px 4px;
+    flex-shrink: 0;
   }
 
   .scope-row::-webkit-scrollbar {
@@ -361,6 +363,7 @@
 
   .results-list {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
     display: flex;
     flex-direction: column;

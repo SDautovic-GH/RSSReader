@@ -43,6 +43,7 @@ class AudioPlayerStore {
   private lastPosReportAt = 0;
   private lastSaveAt = 0;
   private onProgressSave: ((positions: Record<string, AudioProgressEntry>) => void) | null = null;
+  private onRateChange: ((track: AudioTrack, rate: number) => void) | null = null;
   private onEnded: ((track: AudioTrack) => void) | null = null;
 
   private ensureAudio(): HTMLAudioElement {
@@ -112,6 +113,10 @@ class AudioPlayerStore {
     this.onProgressSave = cb;
   }
 
+  setOnRateChange(cb: (track: AudioTrack, rate: number) => void): void {
+    this.onRateChange = cb;
+  }
+
   setOnEnded(cb: (track: AudioTrack) => void): void {
     this.onEnded = cb;
   }
@@ -154,14 +159,30 @@ class AudioPlayerStore {
     this.track = next;
     this.duration = next.duration || 0;
     this.loading = true;
+    if (
+      typeof next.playbackRate === 'number' &&
+      Number.isFinite(next.playbackRate) &&
+      next.playbackRate >= 0.5 &&
+      next.playbackRate <= 3
+    ) {
+      this.rate = next.playbackRate;
+    }
     el.src = next.audioUrl;
+    el.defaultPlaybackRate = this.rate;
     el.playbackRate = this.rate;
 
     const saved = this.progressMap[next.key];
-    const startAt =
-      saved && saved.pos > 5 && (!saved.dur || saved.pos < saved.dur - 10)
-        ? Math.max(0, saved.pos - RESUME_REWIND_SEC)
-        : 0;
+    let startAt = 0;
+    if (saved && saved.pos > 5 && (!saved.dur || saved.pos < saved.dur - 10)) {
+      startAt = Math.max(0, saved.pos - RESUME_REWIND_SEC);
+    } else if (
+      next.kind === 'podcast' &&
+      typeof next.introSkip === 'number' &&
+      next.introSkip > 0 &&
+      (!next.duration || next.introSkip < next.duration - 15)
+    ) {
+      startAt = next.introSkip;
+    }
     this.currentTime = startAt;
     if (startAt > 0) {
       const seekOnce = () => {
@@ -171,7 +192,11 @@ class AudioPlayerStore {
           // Ignore seek errors before metadata is ready.
         }
       };
-      el.addEventListener('loadedmetadata', seekOnce, { once: true });
+      if (el.readyState >= 1) {
+        seekOnce();
+      } else {
+        el.addEventListener('loadedmetadata', seekOnce, { once: true });
+      }
     }
 
     this.updateMediaSessionMetadata(next);
@@ -224,8 +249,12 @@ class AudioPlayerStore {
     const idx = RATES.indexOf(this.rate);
     this.rate = RATES[(idx + 1) % RATES.length];
     if (this.audio) {
+      this.audio.defaultPlaybackRate = this.rate;
       this.audio.playbackRate = this.rate;
       this.syncPositionState(true);
+    }
+    if (this.track) {
+      this.onRateChange?.(this.track, this.rate);
     }
   }
 

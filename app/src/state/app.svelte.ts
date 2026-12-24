@@ -27,6 +27,7 @@ import type {
   Feed,
   FolderGroup,
   HistoryItem,
+  IntroSkipSeconds,
   PodcastEpisode,
   PodcastSearchResult,
   PodcastShow,
@@ -47,6 +48,7 @@ const META_CLOUD_TS = 'cloud_stories_ts';
 const META_CLOUD_V = 'cloud_stories_v2';
 const META_READ_HASHES = 'read_hashes';
 const META_AUDIO_PROGRESS = 'audio_progress';
+const META_INTRO_SKIP = 'podcast_intro_skip';
 
 export type MobileTab = 'today' | 'bookmarks' | 'audio' | 'library';
 
@@ -146,6 +148,8 @@ class AppStore {
   podcastSort = $state<PodcastSortMode>('newest');
   showPlayedAudio = $state(false);
   podcastArtCache = $state<Record<string, string>>({});
+  introSkipMap = $state<Record<string, number>>({});
+  editingFeed = $state<Feed | null>(null);
 
   sidebarCollapsed = $state(false);
   followingCollapsed = $state(true);
@@ -442,6 +446,7 @@ class AppStore {
     applyBootPrefs(this.currentBootConfig());
 
     audioStore.setOnProgressSave((positions) => this.scheduleSaveAudioProgress(positions));
+    audioStore.setOnRateChange((track, rate) => this.handleTrackRateChange(track, rate));
     audioStore.setOnEnded((track) => this.handleTrackEnded(track));
 
     // 1. Hydrate local cache immediately for instant first frame before Auth resolves.
@@ -513,6 +518,7 @@ class AppStore {
       cachedShows,
       cachedEpisodes,
       cachedProgress,
+      cachedIntroSkip,
     ] = await Promise.all([
       db.getAll<Feed>('feeds'),
       db.getAll<Story>('stories'),
@@ -524,6 +530,7 @@ class AppStore {
       db.getAll<PodcastShow>('podcasts'),
       db.getAll<PodcastEpisode>('podcastEpisodes'),
       db.getMeta<Record<string, AudioProgressEntry>>(META_AUDIO_PROGRESS),
+      db.getMeta<Record<string, number>>(META_INTRO_SKIP),
     ]);
 
     if (cachedFeeds.length > 0) this.feeds = cachedFeeds;
@@ -549,6 +556,7 @@ class AppStore {
       this.episodesByShow = map;
     }
     if (cachedProgress) audioStore.mergeProgress(cachedProgress);
+    if (cachedIntroSkip) this.introSkipMap = cachedIntroSkip;
   }
 
   private startSync(uid: string): void {
@@ -681,9 +689,13 @@ class AppStore {
     this.unsubs.push(
       this.adapter.subscribeAudioProgress(
         uid,
-        (positions) => {
+        (positions, introSkip) => {
           audioStore.mergeProgress(positions);
           void db.setMeta(META_AUDIO_PROGRESS, audioStore.progressMap);
+          if (Object.keys(introSkip).length > 0) {
+            this.introSkipMap = { ...this.introSkipMap, ...introSkip };
+            void db.setMeta(META_INTRO_SKIP, this.introSkipMap);
+          }
         },
         (err) => console.warn('[audioProgress]', err.message),
       ),
@@ -1081,6 +1093,25 @@ class AppStore {
     });
   }
 
+  getPodcastIntroSkip(podcastId: string): IntroSkipSeconds {
+    if (!podcastId) return 0;
+    const val = Number(this.introSkipMap[podcastId] || 0);
+    return val === 15 || val === 30 || val === 60 ? val : 0;
+  }
+
+  setPodcastIntroSkip(podcastId: string, sec: number): void {
+    if (!podcastId) return;
+    const clean: IntroSkipSeconds = sec === 15 || sec === 30 || sec === 60 ? sec : 0;
+    this.introSkipMap = { ...this.introSkipMap, [podcastId]: clean };
+    void db.setMeta(META_INTRO_SKIP, this.introSkipMap);
+    if (this.adapter && this.user) {
+      void this.adapter
+        .saveIntroSkip(this.user.uid, this.introSkipMap)
+        .catch((e) => console.warn('[introSkip]', e));
+    }
+    this.notify(clean > 0 ? `Intro skip set to ${clean}s` : 'Intro skip turned off');
+  }
+
   playEpisode(ep: PodcastEpisode): void {
     const show = this.podcastShows.find((s) => s.id === ep.podcastId);
     const dur = parseDurationSeconds(ep.duration, ep.durationSec);
@@ -1095,7 +1126,22 @@ class AppStore {
       link: ep.link,
       podcastId: ep.podcastId,
       episodeId: ep.id,
+      introSkip: this.getPodcastIntroSkip(ep.podcastId),
+      playbackRate: show?.playbackRate,
     });
+  }
+
+  private handleTrackRateChange(track: AudioTrack, rate: number): void {
+    if (track.kind !== 'podcast' || !track.podcastId) return;
+    const pid = track.podcastId;
+    this.podcastShows = this.podcastShows.map((s) =>
+      s.id === pid ? { ...s, playbackRate: rate } : s,
+    );
+    if (this.adapter && this.user) {
+      void this.adapter
+        .savePodcastPlaybackRate(this.user.uid, pid, rate)
+        .catch((e) => console.warn('[playbackRate]', e));
+    }
   }
 
   private pendingArtFetches = new Map<string, Promise<string | null>>();
@@ -1218,6 +1264,66 @@ class AppStore {
       return { ok: true, feed: saved };
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : 'Could not add feed.' };
+    }
+  }
+
+  openEditFeed(feed: Feed): void {
+    this.editingFeed = feed;
+    this.addFeedOpen = true;
+  }
+
+  async updateFeed(
+    original: Feed,
+    rawUrl: string,
+    title?: string,
+    category?: string,
+  ): Promise<{ ok: boolean; error?: string; feed?: Feed }> {
+    if (!this.adapter || !this.user) return { ok: false, error: 'Sign in required' };
+    const { url, suggestedTitle } = normalizeFeedInput(rawUrl);
+    if (!url) return { ok: false, error: 'Enter a valid feed URL or @handle.' };
+    const oldDocId = original.docId || feedDocIdFromUrl(original.url);
+    const newDocId = url === original.url ? oldDocId : feedDocIdFromUrl(url);
+    const cleanName = (title || '').trim() || suggestedTitle || url;
+    const cleanCat = (category || '').trim() || 'General';
+    const nextFeed: Feed = {
+      ...original,
+      docId: newDocId,
+      url,
+      name: cleanName,
+      title: cleanName,
+      category: cleanCat,
+      folder: cleanCat,
+      favicon:
+        url === original.url && original.favicon
+          ? original.favicon
+          : getGoogleFaviconUrl(url, 64),
+    };
+    try {
+      const saved = await this.adapter.updateFeed(this.user.uid, nextFeed, oldDocId);
+      if (url !== original.url) {
+        void db.delete('feeds', original.url);
+      }
+      this.feeds = this.feeds.map((f) => (f.url === original.url ? saved : f));
+      void db.put('feeds', saved);
+      let touched = false;
+      for (const [link, s] of this.storyMap) {
+        if (s.feedUrl === original.url) {
+          this.storyMap.set(link, {
+            ...s,
+            feedUrl: saved.url,
+            source: saved.name,
+            category: saved.category,
+          });
+          touched = true;
+        }
+      }
+      if (touched) {
+        this.stories = Array.from(this.storyMap.values());
+      }
+      this.notify(`Updated ${saved.name}`);
+      return { ok: true, feed: saved };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Could not update feed.' };
     }
   }
 
@@ -1482,11 +1588,13 @@ class AppStore {
   }
 
   openAddFeed(): void {
+    this.editingFeed = null;
     this.addFeedOpen = true;
   }
 
   closeAddFeed(): void {
     this.addFeedOpen = false;
+    this.editingFeed = null;
   }
 
   openAddPodcast(prefill?: { query?: string; url?: string }): void {

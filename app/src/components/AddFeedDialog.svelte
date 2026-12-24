@@ -13,6 +13,8 @@
   let errorMsg = $state('');
   let submitting = $state(false);
 
+  const isEditing = $derived(Boolean(appStore.editingFeed));
+
   const existingCategories = $derived.by(() => {
     const set = new Set<string>(appStore.folders.map((f) => f.name));
     if (set.size === 0) set.add('General');
@@ -23,7 +25,16 @@
     if (!dialogEl) return;
     if (appStore.addFeedOpen && !dialogEl.open) {
       errorMsg = '';
-      if (!selectedCategory) selectedCategory = existingCategories[0] || 'General';
+      if (appStore.editingFeed) {
+        feedUrl = appStore.editingFeed.url;
+        feedTitle = appStore.editingFeed.name;
+        selectedCategory = appStore.editingFeed.category || existingCategories[0] || 'General';
+      } else {
+        feedUrl = '';
+        feedTitle = '';
+        selectedCategory = existingCategories[0] || 'General';
+      }
+      newCategory = '';
       dialogEl.showModal();
       setTimeout(() => urlInputEl?.focus(), 40);
     } else if (!appStore.addFeedOpen && dialogEl.open) {
@@ -71,12 +82,14 @@
     errorMsg = '';
     const category =
       selectedCategory === '__new__' ? newCategory.trim() || 'General' : selectedCategory || 'General';
-    const res = await appStore.addFeed(feedUrl.trim(), feedTitle.trim(), category);
+    const res = appStore.editingFeed
+      ? await appStore.updateFeed(appStore.editingFeed, feedUrl.trim(), feedTitle.trim(), category)
+      : await appStore.addFeed(feedUrl.trim(), feedTitle.trim(), category);
     submitting = false;
     if (res.ok) {
       dialogEl?.close();
     } else {
-      errorMsg = res.error || 'Could not add feed.';
+      errorMsg = res.error || (appStore.editingFeed ? 'Could not update feed.' : 'Could not add feed.');
     }
   }
 
@@ -102,7 +115,7 @@
 >
   <form class="sheet-body" onsubmit={handleSubmit}>
     <header class="sheet-header">
-      <h1 id="add-feed-title" class="sheet-title">Add Feed</h1>
+      <h1 id="add-feed-title" class="sheet-title">{isEditing ? 'Edit Feed' : 'Add Feed'}</h1>
       <button
         type="button"
         class="close-btn"
@@ -162,10 +175,12 @@
       </div>
     {/if}
 
-    <button type="button" class="switch-link" onclick={switchToPodcast}>
-      <Icon name="podcast" size={14} />
-      <span>Adding a podcast? Search or add podcast →</span>
-    </button>
+    {#if !isEditing}
+      <button type="button" class="switch-link" onclick={switchToPodcast}>
+        <Icon name="podcast" size={14} />
+        <span>Adding a podcast? Search or add podcast →</span>
+      </button>
+    {/if}
 
     {#if errorMsg}
       <p class="form-error" role="alert">{errorMsg}</p>
@@ -176,7 +191,7 @@
         Cancel
       </button>
       <button type="submit" class="btn-primary" disabled={submitting || !feedUrl.trim()}>
-        {submitting ? 'Adding…' : 'Add Feed'}
+        {submitting ? (isEditing ? 'Saving…' : 'Adding…') : isEditing ? 'Save Changes' : 'Add Feed'}
       </button>
     </footer>
   </form>

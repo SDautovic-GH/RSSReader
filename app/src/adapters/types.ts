@@ -26,6 +26,7 @@ export interface DataAdapter {
   fetchFeeds(uid: string): Promise<Feed[]>;
   subscribeFeeds(uid: string, onUpdate: (feeds: Feed[]) => void, onError?: (err: Error) => void): Unsubscribe;
   addFeed(uid: string, feed: Feed): Promise<Feed>;
+  updateFeed(uid: string, feed: Feed, oldDocId?: string): Promise<Feed>;
   deleteFeed(uid: string, docId: string): Promise<void>;
   subscribeReadState(
     uid: string,
@@ -81,13 +82,15 @@ export interface DataAdapter {
   subscribePodcast(feedUrl: string): Promise<{ ok: boolean; podcast?: PodcastShow; error?: string }>;
   refreshPodcasts(podcastId?: string | null, force?: boolean): Promise<{ ok: boolean; newEpisodes?: number; error?: string }>;
   unsubscribePodcast(podcastId: string): Promise<{ ok: boolean; error?: string }>;
+  savePodcastPlaybackRate(uid: string, podcastId: string, rate: number): Promise<void>;
   setEpisodePlayed(uid: string, podcastId: string, episodeId: string, played: boolean): Promise<void>;
   fetchPodcastArt(url: string): Promise<string | null>;
   subscribeAudioProgress(
     uid: string,
-    onUpdate: (positions: Record<string, AudioProgressEntry>) => void,
+    onUpdate: (positions: Record<string, AudioProgressEntry>, introSkip: Record<string, number>) => void,
     onError?: (err: Error) => void,
   ): Unsubscribe;
   saveAudioProgress(uid: string, positions: Record<string, AudioProgressEntry>): Promise<void>;
+  saveIntroSkip(uid: string, introSkip: Record<string, number>): Promise<void>;
   destroy(): void;
 }
