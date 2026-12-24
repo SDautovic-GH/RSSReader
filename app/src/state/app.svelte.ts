@@ -15,6 +15,7 @@ import {
   applyTextScale,
   applyTheme,
   defaultBootConfig,
+  isDesktopDevice,
   readBootConfig,
   writeBootConfig,
 } from '../storage/boot';
@@ -1504,16 +1505,36 @@ class AppStore {
     }
   }
 
-  openStory(story: Story): void {
+  private getScrollTop(): number {
+    if (isDesktopDevice()) {
+      return window.scrollY || document.documentElement.scrollTop || 0;
+    }
+    return document.querySelector<HTMLElement>('.content-scroll')?.scrollTop ?? 0;
+  }
+
+  private setScrollTop(y: number, smooth = false): void {
+    if (isDesktopDevice()) {
+      window.scrollTo({ top: y, behavior: smooth ? 'smooth' : 'auto' });
+      return;
+    }
     const scroller = document.querySelector<HTMLElement>('.content-scroll');
-    if (scroller && !this.activeStory) {
-      this.savedScrollTop = scroller.scrollTop;
+    if (!scroller) return;
+    if (smooth) {
+      scroller.scrollTo({ top: y, behavior: 'smooth' });
+    } else {
+      scroller.scrollTop = y;
+    }
+  }
+
+  openStory(story: Story): void {
+    if (!this.activeStory) {
+      this.savedScrollTop = this.getScrollTop();
     }
     this.activeStory = story;
     if (!this.isDurableView && story.link && !isStoryRead(story.link, this.readHashes)) {
       void this.markRead(story, true);
     }
-    if (scroller) scroller.scrollTop = 0;
+    this.setScrollTop(0);
     if (
       this.mode === 'cloud' &&
       !story.bodyExtracted &&
@@ -1531,8 +1552,7 @@ class AppStore {
     this.extractingStory = false;
     const y = this.savedScrollTop;
     requestAnimationFrame(() => {
-      const scroller = document.querySelector<HTMLElement>('.content-scroll');
-      if (scroller) scroller.scrollTop = y;
+      this.setScrollTop(y);
     });
   }
 
@@ -1586,15 +1606,14 @@ class AppStore {
     } else if (view === 'listen-later' || view === 'podcasts') {
       this.mobileTab = 'audio';
     }
-    const scroller = document.querySelector<HTMLElement>('.content-scroll');
-    if (scroller) scroller.scrollTop = 0;
+    this.setScrollTop(0);
   }
 
   setMobileTab(tab: MobileTab): void {
     this.activeStory = null;
     this.extractingStory = false;
     if (tab === 'today' && this.mobileTab === 'today' && this.activeView === 'today') {
-      document.querySelector<HTMLElement>('.content-scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
+      this.setScrollTop(0, true);
       return;
     }
     this.mobileTab = tab;

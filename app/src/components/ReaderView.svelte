@@ -288,7 +288,7 @@
 
   .reader-toolbar {
     position: sticky;
-    inset-block-start: 0;
+    inset-block-start: var(--header-h);
     z-index: 15;
     display: flex;
     align-items: center;

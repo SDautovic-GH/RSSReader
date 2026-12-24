@@ -295,6 +295,10 @@
   @media (min-width: 901px), (hover: hover) and (pointer: fine) {
     .sidebar {
       display: flex;
+      position: sticky;
+      inset-block-start: 0;
+      align-self: start;
+      height: 100vh;
     }
   }
 

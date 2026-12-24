@@ -755,7 +755,7 @@
   }
 
   .settings-scroll {
-    flex: 1 1 0;
+    flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;

@@ -550,7 +550,11 @@
     .shell {
       position: relative;
       grid-template-columns: var(--sidebar-w) minmax(0, var(--content-max-w));
+      grid-template-rows: auto;
       justify-content: center;
+      height: auto;
+      min-height: 100vh;
+      overflow: visible;
     }
 
     .shell.sidebar-is-collapsed {
@@ -565,7 +569,7 @@
       height: 1px;
       background-color: var(--header-divider);
       pointer-events: none;
-      z-index: 20;
+      z-index: 26;
     }
   }
 
@@ -746,6 +750,29 @@
 
   .cat-section {
     scroll-margin-block-start: 24px;
+  }
+
+  @media (min-width: 901px), (hover: hover) and (pointer: fine) {
+    .main-pane {
+      height: auto;
+      min-height: 100vh;
+      overflow: visible;
+    }
+
+    .top-header {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 25;
+    }
+
+    .content-scroll {
+      flex: 1 0 auto;
+      overflow: visible;
+    }
+
+    .cat-section {
+      scroll-margin-block-start: calc(var(--header-h) + 16px);
+    }
   }
 
   .cat-header {
