@@ -26,6 +26,11 @@
     return base;
   });
 
+  $effect(() => {
+    const count = appStore.unreadCount;
+    document.title = count > 0 ? `(${count}) Brief` : 'Brief';
+  });
+
   onMount(() => {
     void appStore.init();
 
