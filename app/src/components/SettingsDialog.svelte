@@ -10,12 +10,21 @@
   let mainTab = $state<'settings' | 'library'>('settings');
   let subTab = $state<'feeds' | 'podcasts'>('feeds');
 
-  const sortedFeeds = $derived(
-    [...appStore.feeds].sort((a, b) => {
-      const cat = (a.category || 'General').localeCompare(b.category || 'General');
-      return cat !== 0 ? cat : a.name.localeCompare(b.name);
-    }),
-  );
+  const feedsByFolder = $derived.by(() => {
+    const map = new Map<string, Feed[]>();
+    for (const f of appStore.feeds) {
+      const cat = (f.category || 'General').trim() || 'General';
+      const list = map.get(cat) ?? [];
+      list.push(f);
+      map.set(cat, list);
+    }
+    return Array.from(map.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([folder, feeds]) => ({
+        folder,
+        feeds: [...feeds].sort((a, b) => a.name.localeCompare(b.name)),
+      }));
+  });
 
   const sortedPodcasts = $derived(
     [...appStore.podcastShows].sort((a, b) => a.title.localeCompare(b.title)),
@@ -64,25 +73,6 @@
     await appStore.importOpmlFeeds(entries);
   }
 
-  const THEME_OPTIONS: { value: ThemeMode; label: string }[] = [
-    { value: 'system', label: 'Auto' },
-    { value: 'dark', label: 'Dark' },
-    { value: 'light', label: 'Light' },
-  ];
-
-  const SCALE_OPTIONS: { value: TextScale; label: string }[] = [
-    { value: 'compact', label: 'Compact' },
-    { value: 'default', label: 'Default' },
-    { value: 'comfortable', label: 'Large' },
-    { value: 'large', label: 'XL' },
-  ];
-
-  const EXCERPT_OPTIONS: { value: ExcerptLines; label: string }[] = [
-    { value: 0, label: 'Off' },
-    { value: 2, label: '2 lines' },
-    { value: 4, label: '4 lines' },
-  ];
-
   $effect(() => {
     if (!dialogEl) return;
     if (appStore.settingsOpen && !dialogEl.open) {
@@ -130,12 +120,12 @@
   onpointerdown={handlePointerDown}
   onpointerup={handlePointerUp}
 >
-  <div class="settings-body">
-    <header class="settings-header">
+  <div class="settings-shell">
+    <header class="settings-head">
       <h1 id="settings-title" class="settings-title">Settings</h1>
       <button
         type="button"
-        class="close-btn"
+        class="settings-close"
         onclick={() => dialogEl?.close()}
         aria-label="Close settings"
       >
@@ -143,168 +133,184 @@
       </button>
     </header>
 
-    <div class="main-tabs" role="tablist" aria-label="Settings sections">
-      <button
-        type="button"
-        role="tab"
-        class={['main-tab-btn', mainTab === 'settings' && 'active']}
-        aria-selected={mainTab === 'settings'}
-        onclick={() => (mainTab = 'settings')}
-      >
-        Settings
-      </button>
-      <button
-        type="button"
-        role="tab"
-        class={['main-tab-btn', mainTab === 'library' && 'active']}
-        aria-selected={mainTab === 'library'}
-        onclick={() => (mainTab = 'library')}
-      >
-        Feeds & Podcasts
-      </button>
+    <div class="settings-top-tabs">
+      <div class="segmented segmented-full" role="tablist" aria-label="Settings sections">
+        <button
+          type="button"
+          role="tab"
+          class="seg-btn"
+          data-active={mainTab === 'settings' ? 'true' : 'false'}
+          aria-selected={mainTab === 'settings'}
+          onclick={() => (mainTab = 'settings')}
+        >
+          Settings
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="seg-btn"
+          data-active={mainTab === 'library' ? 'true' : 'false'}
+          aria-selected={mainTab === 'library'}
+          onclick={() => (mainTab = 'library')}
+        >
+          Feeds &amp; Podcasts
+        </button>
+      </div>
     </div>
 
-    {#if mainTab === 'settings'}
-      <section class="group">
-        <h2 class="group-title">Appearance</h2>
+    <div class="settings-scroll">
+      {#if mainTab === 'settings'}
+        <section class="settings-group">
+          <h2 class="settings-section-label">Appearance</h2>
+          <div class="settings-list">
+            <div class="settings-row">
+              <span class="settings-item-label">Theme</span>
+              <div class="segmented" role="group" aria-label="Theme">
+                <button
+                  type="button"
+                  class="seg-btn"
+                  data-active={appStore.theme === 'system' ? 'true' : 'false'}
+                  aria-pressed={appStore.theme === 'system'}
+                  onclick={() => appStore.setTheme('system' as ThemeMode)}
+                >
+                  Auto
+                </button>
+                <button
+                  type="button"
+                  class="seg-btn"
+                  data-active={appStore.theme === 'light' ? 'true' : 'false'}
+                  aria-pressed={appStore.theme === 'light'}
+                  onclick={() => appStore.setTheme('light' as ThemeMode)}
+                >
+                  <Icon name="sun" size={13} />
+                  <span>Light</span>
+                </button>
+                <button
+                  type="button"
+                  class="seg-btn"
+                  data-active={appStore.theme === 'dark' ? 'true' : 'false'}
+                  aria-pressed={appStore.theme === 'dark'}
+                  onclick={() => appStore.setTheme('dark' as ThemeMode)}
+                >
+                  <Icon name="moon" size={13} />
+                  <span>Dark</span>
+                </button>
+              </div>
+            </div>
 
-        <div class="setting-row">
-          <span class="setting-label">Theme</span>
-          <div class="segmented" role="group" aria-label="Theme">
-            {#each THEME_OPTIONS as opt (opt.value)}
+            <div class="settings-row">
+              <label class="settings-item-label" for="pref-text-scale">Text Size</label>
+              <select
+                id="pref-text-scale"
+                class="settings-select"
+                value={appStore.textScale}
+                onchange={(e) =>
+                  appStore.setTextScale((e.currentTarget as HTMLSelectElement).value as TextScale)}
+              >
+                <option value="compact">Compact</option>
+                <option value="default">Default</option>
+                <option value="comfortable">Large</option>
+                <option value="large">XL</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-group">
+          <h2 class="settings-section-label">Cards</h2>
+          <div class="settings-list">
+            <div class="settings-row">
+              <span class="settings-item-label">Show Pictures</span>
               <button
                 type="button"
-                class={['seg-btn', appStore.theme === opt.value && 'active']}
-                aria-pressed={appStore.theme === opt.value}
-                onclick={() => appStore.setTheme(opt.value)}
-              >
-                {opt.label}
-              </button>
-            {/each}
-          </div>
-        </div>
+                class="toggle-switch"
+                data-on={appStore.showImages ? 'true' : 'false'}
+                role="switch"
+                aria-checked={appStore.showImages}
+                aria-label="Show pictures"
+                onclick={() => appStore.setShowImages(!appStore.showImages)}
+              ></button>
+            </div>
 
-        <div class="setting-row">
-          <span class="setting-label">Text Size</span>
-          <div class="segmented" role="group" aria-label="Text size">
-            {#each SCALE_OPTIONS as opt (opt.value)}
+            <div class="settings-row">
+              <label class="settings-item-label" for="pref-excerpt-lines">Preview Excerpt</label>
+              <select
+                id="pref-excerpt-lines"
+                class="settings-select"
+                value={String(appStore.excerptLines)}
+                onchange={(e) =>
+                  appStore.setExcerptLines(
+                    Number((e.currentTarget as HTMLSelectElement).value) as ExcerptLines,
+                  )}
+              >
+                <option value="0">Off</option>
+                <option value="2">2 lines</option>
+                <option value="4">4 lines</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-group">
+          <h2 class="settings-section-label">Audio</h2>
+          <div class="settings-list">
+            <div class="settings-row">
+              <div class="settings-row-copy">
+                <span class="settings-item-label">Show Played Episodes</span>
+                <p class="settings-hint">Keep finished items visible in Listen Later and Podcasts</p>
+              </div>
               <button
                 type="button"
-                class={['seg-btn', appStore.textScale === opt.value && 'active']}
-                aria-pressed={appStore.textScale === opt.value}
-                onclick={() => appStore.setTextScale(opt.value)}
-              >
-                {opt.label}
-              </button>
-            {/each}
+                class="toggle-switch"
+                data-on={appStore.showPlayedAudio ? 'true' : 'false'}
+                role="switch"
+                aria-checked={appStore.showPlayedAudio}
+                aria-label="Show played episodes"
+                onclick={() => (appStore.showPlayedAudio = !appStore.showPlayedAudio)}
+              ></button>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section class="group">
-        <h2 class="group-title">Cards</h2>
-
-        <div class="setting-row">
-          <span class="setting-label">Show Pictures</span>
-          <div class="segmented" role="group" aria-label="Show pictures">
-            <button
-              type="button"
-              class={['seg-btn', appStore.showImages && 'active']}
-              aria-pressed={appStore.showImages}
-              onclick={() => appStore.setShowImages(true)}
-            >
-              On
-            </button>
-            <button
-              type="button"
-              class={['seg-btn', !appStore.showImages && 'active']}
-              aria-pressed={!appStore.showImages}
-              onclick={() => appStore.setShowImages(false)}
-            >
-              Off
-            </button>
+        <section class="settings-group">
+          <h2 class="settings-section-label">Account</h2>
+          <div class="settings-list">
+            <div class="settings-row">
+              <div class="settings-row-copy">
+                <span class="settings-item-label">{appStore.user?.email || 'Not signed in'}</span>
+                <p class="settings-hint">
+                  {appStore.feeds.length} feeds · {appStore.podcastShows.length} podcasts ·
+                  {appStore.savedRaw.length} saved
+                </p>
+              </div>
+              <div class="account-btn-group">
+                <button
+                  type="button"
+                  class="pill-btn"
+                  onclick={() => appStore.refresh()}
+                  disabled={appStore.syncStatus === 'syncing' || !appStore.user}
+                >
+                  {appStore.syncStatus === 'syncing' ? 'Syncing…' : 'Sync'}
+                </button>
+                {#if appStore.user && appStore.mode === 'cloud'}
+                  <button
+                    type="button"
+                    class="pill-btn is-danger"
+                    onclick={() => appStore.signOut()}
+                  >
+                    Sign Out
+                  </button>
+                {/if}
+              </div>
+            </div>
           </div>
-        </div>
-
-        <div class="setting-row">
-          <span class="setting-label">Preview Excerpt</span>
-          <div class="segmented" role="group" aria-label="Preview excerpt length">
-            {#each EXCERPT_OPTIONS as opt (opt.value)}
-              <button
-                type="button"
-                class={['seg-btn', appStore.excerptLines === opt.value && 'active']}
-                aria-pressed={appStore.excerptLines === opt.value}
-                onclick={() => appStore.setExcerptLines(opt.value)}
-              >
-                {opt.label}
-              </button>
-            {/each}
-          </div>
-        </div>
-      </section>
-
-      <section class="group">
-        <h2 class="group-title">Audio</h2>
-
-        <div class="setting-row">
-          <span class="setting-label">Show Played Episodes</span>
-          <div class="segmented" role="group" aria-label="Show played episodes">
-            <button
-              type="button"
-              class={['seg-btn', appStore.showPlayedAudio && 'active']}
-              aria-pressed={appStore.showPlayedAudio}
-              onclick={() => (appStore.showPlayedAudio = true)}
-            >
-              On
-            </button>
-            <button
-              type="button"
-              class={['seg-btn', !appStore.showPlayedAudio && 'active']}
-              aria-pressed={!appStore.showPlayedAudio}
-              onclick={() => (appStore.showPlayedAudio = false)}
-            >
-              Off
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <section class="group">
-        <h2 class="group-title">Account</h2>
-
-        <div class="account-meta">
-          <p class="account-email">{appStore.user?.email || 'Not signed in'}</p>
-          <p class="account-counts">
-            {appStore.readLaterRaw.length} Read Later ·
-            {appStore.savedRaw.length} Saved · {appStore.voiceQueueRaw.length} Listen Later
-          </p>
-        </div>
-
-        <div class="account-actions">
+        </section>
+      {:else}
+        <div class="segmented segmented-full fm-tabs" role="group" aria-label="Manage Feeds or Podcasts">
           <button
             type="button"
-            class="action-btn"
-            onclick={() => appStore.refresh()}
-            disabled={appStore.syncStatus === 'syncing' || !appStore.user}
-          >
-            <Icon name="refresh" size={16} />
-            <span>{appStore.syncStatus === 'syncing' ? 'Syncing…' : 'Refresh Now'}</span>
-          </button>
-
-          {#if appStore.user && appStore.mode === 'cloud'}
-            <button type="button" class="action-btn danger" onclick={() => appStore.signOut()}>
-              <Icon name="log-out" size={16} />
-              <span>Sign Out</span>
-            </button>
-          {/if}
-        </div>
-      </section>
-    {:else}
-      <section class="group">
-        <div class="segmented sub-switcher" role="group" aria-label="Subscription type">
-          <button
-            type="button"
-            class={['seg-btn', 'flex-1', subTab === 'feeds' && 'active']}
+            class="seg-btn"
+            data-active={subTab === 'feeds' ? 'true' : 'false'}
             aria-pressed={subTab === 'feeds'}
             onclick={() => (subTab = 'feeds')}
           >
@@ -312,7 +318,8 @@
           </button>
           <button
             type="button"
-            class={['seg-btn', 'flex-1', subTab === 'podcasts' && 'active']}
+            class="seg-btn"
+            data-active={subTab === 'podcasts' ? 'true' : 'false'}
             aria-pressed={subTab === 'podcasts'}
             onclick={() => (subTab = 'podcasts')}
           >
@@ -321,147 +328,161 @@
         </div>
 
         {#if subTab === 'feeds'}
-          <div class="account-actions">
+          <div class="fm-actions">
             <button
               type="button"
-              class="action-btn is-accent"
+              class="pill-btn pill-primary"
               onclick={() => {
                 dialogEl?.close();
                 appStore.openAddFeed();
               }}
             >
               <Icon name="plus" size={15} />
-              <span>Add Feed</span>
+              <span>Add feed</span>
             </button>
-            <button type="button" class="action-btn" onclick={handleExportOpml} disabled={appStore.feeds.length === 0}>
-              <span>Export OPML</span>
-            </button>
-            <button type="button" class="action-btn" onclick={() => fileInputEl?.click()}>
-              <span>Import OPML</span>
-            </button>
-            <input
-              bind:this={fileInputEl}
-              type="file"
-              accept=".opml,.xml,text/xml,application/xml"
-              class="sr-only-input"
-              onchange={handleImportOpml}
-            />
+            <div class="fm-opml-actions">
+              <button
+                type="button"
+                class="pill-btn"
+                onclick={handleExportOpml}
+                disabled={appStore.feeds.length === 0}
+              >
+                Export
+              </button>
+              <button type="button" class="pill-btn" onclick={() => fileInputEl?.click()}>
+                Import
+              </button>
+              <input
+                bind:this={fileInputEl}
+                type="file"
+                accept=".opml,.xml,text/xml,application/xml"
+                class="sr-only-input"
+                onchange={handleImportOpml}
+              />
+            </div>
           </div>
 
-          <div class="sub-list" aria-label="Subscribed feeds">
-            {#if sortedFeeds.length === 0}
-              <p class="sub-empty">No feeds yet. Tap Add Feed to subscribe.</p>
-            {:else}
-              {#each sortedFeeds as feed (feed.url)}
-                <div class="sub-row">
-                  <div class="sub-copy">
-                    <span class="sub-name">{feed.name}</span>
-                    <span class="sub-meta">{feed.category || 'General'}</span>
-                  </div>
-                  <div class="sub-actions">
-                    <button
-                      type="button"
-                      class="sub-icon-btn"
-                      aria-label={`Edit ${feed.name}`}
-                      title="Edit feed"
-                      onclick={() => {
-                        dialogEl?.close();
-                        appStore.openEditFeed(feed);
-                      }}
-                    >
-                      <Icon name="edit" size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      class="sub-icon-btn is-danger"
-                      aria-label={`Remove ${feed.name}`}
-                      title="Remove feed"
-                      onclick={() => confirmDeleteFeed(feed)}
-                    >
-                      <Icon name="trash" size={14} />
-                    </button>
-                  </div>
+          {#if feedsByFolder.length === 0}
+            <p class="fm-empty">No feeds yet. Tap Add feed to get started.</p>
+          {:else}
+            {#each feedsByFolder as group (group.folder)}
+              <div class="fm-folder">
+                <div class="fm-folder-head">
+                  <span class="fm-folder-name">{group.folder}</span>
+                  <span class="fm-folder-count">{group.feeds.length}</span>
                 </div>
-              {/each}
-            {/if}
-          </div>
+                {#each group.feeds as feed (feed.url)}
+                  <div class="feed-row">
+                    <div class="feed-row-copy">
+                      <span class="feed-row-name">{feed.name}</span>
+                      <span class="feed-row-cat">{feed.url}</span>
+                    </div>
+                    <div class="feed-row-actions">
+                      <button
+                        type="button"
+                        class="feed-row-action edit"
+                        aria-label={`Edit ${feed.name}`}
+                        title="Edit feed"
+                        onclick={() => {
+                          dialogEl?.close();
+                          appStore.openEditFeed(feed);
+                        }}
+                      >
+                        <Icon name="edit" size={16} />
+                      </button>
+                      <button
+                        type="button"
+                        class="feed-row-action remove"
+                        aria-label={`Remove ${feed.name}`}
+                        title="Remove feed"
+                        onclick={() => confirmDeleteFeed(feed)}
+                      >
+                        <Icon name="trash" size={16} />
+                      </button>
+                    </div>
+                  </div>
+                {/each}
+              </div>
+            {/each}
+          {/if}
         {:else}
-          <div class="account-actions">
+          <div class="fm-actions">
             <button
               type="button"
-              class="action-btn is-accent"
+              class="pill-btn pill-primary"
               onclick={() => {
                 dialogEl?.close();
                 appStore.openAddPodcast();
               }}
             >
               <Icon name="plus" size={15} />
-              <span>Add Podcast</span>
+              <span>Add podcast</span>
             </button>
+            <span class="fm-folder-count">{appStore.podcastShows.length} subscribed</span>
           </div>
 
-          <div class="sub-list" aria-label="Subscribed podcasts">
-            {#if sortedPodcasts.length === 0}
-              <p class="sub-empty">No podcasts subscribed yet. Tap Add Podcast to subscribe.</p>
-            {:else}
-              {#each sortedPodcasts as show (show.id)}
-                <div class="sub-row">
+          {#if sortedPodcasts.length === 0}
+            <p class="fm-empty">No subscribed podcasts yet. Tap Add podcast to subscribe.</p>
+          {:else}
+            {#each sortedPodcasts as show (show.id)}
+              <div class="feed-row">
+                <button
+                  type="button"
+                  class="feed-row-open"
+                  onclick={() => openPodcastShow(show.id)}
+                >
+                  <span class="feed-row-name">{show.title}</span>
+                  <span class="feed-row-cat">{show.author || show.feedUrl}</span>
+                </button>
+                <div class="feed-row-actions">
+                  <select
+                    class="feed-intro-select"
+                    aria-label={`Intro skip for ${show.title}`}
+                    title="Auto-skip intro on new episodes"
+                    value={String(appStore.getPodcastIntroSkip(show.id))}
+                    onchange={(e) =>
+                      appStore.setPodcastIntroSkip(
+                        show.id,
+                        Number((e.currentTarget as HTMLSelectElement).value),
+                      )}
+                  >
+                    <option value="0">Intro 0s</option>
+                    <option value="15">Skip 15s</option>
+                    <option value="30">Skip 30s</option>
+                    <option value="60">Skip 60s</option>
+                  </select>
                   <button
                     type="button"
-                    class="sub-open-btn"
-                    onclick={() => openPodcastShow(show.id)}
+                    class="feed-row-action remove"
+                    aria-label={`Unsubscribe from ${show.title}`}
+                    title="Unsubscribe"
+                    onclick={() => confirmUnsubscribePodcast(show)}
                   >
-                    <span class="sub-name">{show.title}</span>
-                    <span class="sub-meta">{show.author || show.feedUrl}</span>
+                    <Icon name="trash" size={16} />
                   </button>
-                  <div class="sub-actions">
-                    <select
-                      class="intro-select"
-                      aria-label={`Intro skip for ${show.title}`}
-                      title="Auto-skip intro on new episodes"
-                      value={String(appStore.getPodcastIntroSkip(show.id))}
-                      onchange={(e) =>
-                        appStore.setPodcastIntroSkip(
-                          show.id,
-                          Number((e.currentTarget as HTMLSelectElement).value),
-                        )}
-                    >
-                      <option value="0">Intro 0s</option>
-                      <option value="15">Skip 15s</option>
-                      <option value="30">Skip 30s</option>
-                      <option value="60">Skip 60s</option>
-                    </select>
-                    <button
-                      type="button"
-                      class="sub-icon-btn is-danger"
-                      aria-label={`Unsubscribe from ${show.title}`}
-                      title="Unsubscribe"
-                      onclick={() => confirmUnsubscribePodcast(show)}
-                    >
-                      <Icon name="trash" size={14} />
-                    </button>
-                  </div>
                 </div>
-              {/each}
-            {/if}
-          </div>
+              </div>
+            {/each}
+          {/if}
         {/if}
-      </section>
-    {/if}
+      {/if}
+    </div>
+
+    <p class="build-stamp">Brief</p>
   </div>
 </dialog>
 
 <style>
   .settings-dialog {
-    width: min(calc(100vw - 24px), 520px);
-    max-height: min(88vh, 760px);
+    width: min(calc(100vw - 28px), 480px);
+    max-height: 90vh;
     padding: 0;
     border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
+    border-radius: 16px;
     background-color: var(--bg-canvas);
     color: var(--text-1);
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.48);
-    overflow-y: auto;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+    overflow: hidden;
   }
 
   .settings-dialog::backdrop {
@@ -470,242 +491,390 @@
     backdrop-filter: blur(8px);
   }
 
-  .settings-body {
+  .settings-shell {
     display: flex;
     flex-direction: column;
-    gap: 20px;
-    padding: 20px 22px 24px;
+    max-height: 90vh;
+    min-height: 0;
   }
 
-  .settings-header {
+  @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
+    .settings-dialog {
+      width: 100%;
+      max-width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      max-height: 100dvh;
+      margin: 0;
+      border: none;
+      border-radius: 0;
+    }
+
+    .settings-shell {
+      height: 100%;
+      max-height: 100%;
+      padding-block-start: env(safe-area-inset-top, 0px);
+      padding-block-end: env(safe-area-inset-bottom, 0px);
+    }
+  }
+
+  .settings-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding-block-end: 12px;
+    padding: 14px 16px;
     border-block-end: 1px solid var(--hairline);
+    background-color: var(--bg-elevated);
+    flex-shrink: 0;
   }
 
   .settings-title {
-    font-size: 19px;
+    font-size: 18px;
     font-weight: 700;
     letter-spacing: -0.02em;
+    color: var(--text-1);
   }
 
-  .close-btn {
+  .settings-close {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     width: 34px;
     height: 34px;
-    border-radius: var(--radius-pill);
+    border-radius: 9999px;
     color: var(--text-3);
   }
 
-  .close-btn:hover {
+  .settings-close:hover {
     background-color: var(--bg-subtle);
     color: var(--text-1);
   }
 
-  .main-tabs {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 4px;
-    padding: 4px;
-    border-radius: var(--radius-md);
-    background-color: var(--bg-elevated);
-    border: 1px solid var(--hairline);
+  .settings-top-tabs {
+    padding: 12px 18px 4px;
+    flex-shrink: 0;
   }
 
-  .main-tab-btn {
-    min-height: 36px;
-    padding-inline: 10px;
-    border-radius: var(--radius-sm);
-    font-size: 13.5px;
-    font-weight: 550;
-    color: var(--text-3);
-    white-space: nowrap;
-  }
-
-  .main-tab-btn:hover:not(.active) {
-    color: var(--text-1);
-  }
-
-  .main-tab-btn.active {
-    background-color: var(--accent-soft);
-    color: var(--accent);
-    font-weight: 650;
-  }
-
-  .sub-switcher {
-    width: 100%;
-  }
-
-  .flex-1 {
-    flex: 1;
-  }
-
-  .group {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .group-title {
-    font-size: 11.5px;
-    font-weight: 600;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    color: var(--text-3);
-  }
-
-  .setting-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-
-  .setting-label {
-    font-size: 14.5px;
-    font-weight: 500;
-    color: var(--text-1);
-  }
-
-  .segmented {
-    display: inline-flex;
-    padding: 3px;
-    border-radius: var(--radius-sm);
-    background-color: var(--bg-elevated);
-    border: 1px solid var(--hairline);
-    gap: 2px;
-  }
-
-  .seg-btn {
-    min-height: 30px;
-    padding-inline: 10px;
-    border-radius: 6px;
-    font-size: 12.5px;
-    font-weight: 500;
-    color: var(--text-3);
-    white-space: nowrap;
-  }
-
-  .seg-btn:hover:not(.active) {
-    color: var(--text-1);
-  }
-
-  .seg-btn.active {
-    background-color: var(--accent-soft);
-    color: var(--accent);
-    font-weight: 600;
-  }
-
-  .account-meta {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 12px 14px;
-    border-radius: var(--radius-md);
-    background-color: var(--bg-elevated);
-    border: 1px solid var(--hairline);
-  }
-
-  .account-email {
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--text-1);
-    overflow-wrap: anywhere;
-  }
-
-  .account-counts {
-    font-size: 12.5px;
-    line-height: 1.45;
-    color: var(--text-3);
-  }
-
-  .account-actions {
-    display: flex;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-
-  .action-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    min-height: 38px;
-    padding-inline: 14px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border);
-    font-size: 13.5px;
-    font-weight: 550;
-    color: var(--text-1);
-  }
-
-  .action-btn:hover:not(:disabled) {
-    background-color: var(--bg-subtle);
-  }
-
-  .action-btn:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-
-  .action-btn.is-accent {
-    background-color: var(--accent-soft);
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-
-  .action-btn.danger {
-    color: var(--danger);
-    border-color: var(--danger-bg);
-    background-color: var(--danger-bg);
-  }
-
-  .sub-list {
-    display: flex;
-    flex-direction: column;
-    max-height: 360px;
+  .settings-scroll {
+    flex: 1 1 0;
+    min-height: 0;
     overflow-y: auto;
-    border: 1px solid var(--hairline);
-    border-radius: var(--radius-md);
-    background-color: var(--bg-elevated);
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+    padding: 14px 18px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
   }
 
-  .sub-empty {
-    padding: 16px;
-    font-size: 13px;
+  .settings-group {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .settings-section-label {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
     color: var(--text-3);
-    text-align: center;
+    margin-block-end: 8px;
+    padding-inline: 4px;
   }
 
-  .sub-row {
+  /* iOS grouped list matching Build 804 .settings-list */
+  .settings-list {
+    background-color: rgba(120, 120, 128, 0.1);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+
+  :global(:root.dark) .settings-list {
+    background-color: rgba(255, 255, 255, 0.055);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not(.light)) .settings-list {
+      background-color: rgba(255, 255, 255, 0.055);
+    }
+  }
+
+  .settings-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    padding: 8px 10px;
-    border-block-end: 1px solid var(--hairline);
+    gap: 12px;
+    padding: 12px 14px;
+    border-block-end: 1px solid rgba(148, 163, 184, 0.14);
   }
 
-  .sub-row:last-child {
+  .settings-row:last-child {
     border-block-end: none;
   }
 
-  .sub-copy,
-  .sub-open-btn {
+  .settings-row-copy {
     flex: 1;
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 1px;
+    gap: 2px;
+  }
+
+  .settings-item-label {
+    font-size: 14.5px;
+    font-weight: 500;
+    color: var(--text-1);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .settings-hint {
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--text-3);
+  }
+
+  /* Exact Build 804 pill segmented control */
+  .segmented {
+    display: inline-flex;
+    padding: 2px;
+    background-color: rgba(120, 120, 128, 0.18);
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    flex-shrink: 0;
+  }
+
+  .segmented-full {
+    display: flex;
+    width: 100%;
+  }
+
+  .segmented-full .seg-btn {
+    flex: 1 1 0;
+    justify-content: center;
+  }
+
+  .seg-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 30px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    color: var(--text-3);
+    background: transparent;
+    transition: background-color 0.15s ease, color 0.15s ease;
+    white-space: nowrap;
+  }
+
+  .seg-btn[data-active='true'] {
+    background-color: #ffffff;
+    color: #111827;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  }
+
+  :global(:root.dark) .seg-btn[data-active='true'] {
+    background-color: #4a4a52;
+    color: #ffffff;
+    box-shadow: none;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not(.light)) .seg-btn[data-active='true'] {
+      background-color: #4a4a52;
+      color: #ffffff;
+      box-shadow: none;
+    }
+  }
+
+  /* Exact Build 804 iOS green toggle switch */
+  .toggle-switch {
+    position: relative;
+    flex-shrink: 0;
+    width: 41px;
+    height: 25px;
+    border-radius: 13px;
+    background-color: rgba(120, 120, 128, 0.34);
+    transition: background-color 0.2s ease;
+    cursor: pointer;
+    border: none;
+    padding: 0;
+  }
+
+  .toggle-switch::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 21px;
+    height: 21px;
+    border-radius: 50%;
+    background-color: #ffffff;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.22);
+    transition: transform 0.2s ease;
+  }
+
+  .toggle-switch[data-on='true'] {
+    background-color: #34c759;
+  }
+
+  .toggle-switch[data-on='true']::after {
+    transform: translateX(16px);
+  }
+
+  /* Custom-chevron inline selects matching Today */
+  .settings-select,
+  .feed-intro-select {
+    height: 30px;
+    padding: 0 24px 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background-color: rgba(120, 120, 128, 0.14);
+    color: var(--text-1);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    -webkit-appearance: none;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%2712%27%20height%3D%2712%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27%238b949e%27%20stroke-width%3D%272.5%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpolyline%20points%3D%276%209%2012%2015%2018%209%27%2F%3E%3C%2Fsvg%3E");
+    background-repeat: no-repeat;
+    background-position: right 7px center;
+    background-size: 10px 10px;
+    flex-shrink: 0;
+  }
+
+  .feed-intro-select {
+    max-width: 96px;
+    font-size: 12px;
+  }
+
+  .account-btn-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .pill-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 32px;
+    padding: 0 13px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background-color: var(--bg-elevated);
+    color: var(--text-1);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .pill-btn:hover:not(:disabled) {
+    background-color: var(--bg-subtle);
+  }
+
+  .pill-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .pill-primary {
+    background-color: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+  }
+
+  .pill-primary:hover:not(:disabled) {
+    background-color: var(--accent);
+    filter: brightness(1.06);
+  }
+
+  .pill-btn.is-danger {
+    color: var(--danger);
+    border-color: transparent;
+    background-color: var(--danger-bg);
+  }
+
+  /* Feeds & Podcasts Manager (matching Build 804 .fm-folder & .feed-row) */
+  .fm-tabs {
+    margin-block-end: 2px;
+  }
+
+  .fm-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .fm-opml-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .fm-folder {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .fm-folder-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 4px 6px;
+    border-block-end: 1px solid rgba(148, 163, 184, 0.2);
+  }
+
+  .fm-folder-name {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-3);
+  }
+
+  .fm-folder-count {
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-3);
+  }
+
+  .fm-empty {
+    padding: 28px 12px;
+    text-align: center;
+    font-size: 14px;
+    color: var(--text-3);
+  }
+
+  .feed-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 4px;
+    border-block-end: 1px solid rgba(148, 163, 184, 0.12);
+  }
+
+  .feed-row:last-child {
+    border-block-end: none;
+  }
+
+  .feed-row-copy,
+  .feed-row-open {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
     text-align: start;
   }
 
-  .sub-name {
-    font-size: 13.5px;
+  .feed-row-name {
+    font-size: 15px;
     font-weight: 600;
     color: var(--text-1);
     overflow: hidden;
@@ -713,50 +882,51 @@
     white-space: nowrap;
   }
 
-  .sub-meta {
-    font-size: 12px;
+  .feed-row-cat {
+    font-size: 12.5px;
     color: var(--text-3);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .sub-actions {
+  .feed-row-actions {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 2px;
     flex-shrink: 0;
   }
 
-  .sub-icon-btn {
+  .feed-row-action {
+    width: 34px;
+    height: 34px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 30px;
-    height: 30px;
-    border-radius: var(--radius-pill);
+    border-radius: 8px;
     color: var(--text-3);
   }
 
-  .sub-icon-btn:hover {
-    background-color: var(--bg-subtle);
-    color: var(--text-1);
+  .feed-row-action:hover {
+    background-color: rgba(148, 163, 184, 0.14);
   }
 
-  .sub-icon-btn.is-danger:hover {
-    background-color: var(--danger-bg);
-    color: var(--danger);
+  .feed-row-action.edit:hover {
+    color: var(--accent);
   }
 
-  .intro-select {
-    min-height: 28px;
-    padding: 2px 6px;
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--border);
-    background-color: var(--bg-canvas);
-    color: var(--text-2);
-    font-size: 12px;
-    cursor: pointer;
+  .feed-row-action.remove:hover {
+    color: #ef4444;
+    background-color: rgba(239, 68, 68, 0.12);
+  }
+
+  .build-stamp {
+    padding: 8px 16px 10px;
+    text-align: center;
+    font-size: 11px;
+    color: var(--text-3);
+    border-block-start: 1px solid var(--hairline);
+    flex-shrink: 0;
   }
 
   .sr-only-input {

@@ -279,6 +279,8 @@
     flex-direction: column;
     width: var(--sidebar-w);
     height: 100%;
+    min-height: 0;
+    overflow: hidden;
     background-color: var(--bg-canvas);
     min-width: 0;
     user-select: none;
@@ -375,8 +377,10 @@
   }
 
   .sidebar-scroll {
-    flex: 1;
+    flex: 1 1 0;
+    min-height: 0;
     overflow-y: auto;
+    overscroll-behavior-y: contain;
     padding: 16px 12px;
   }
 

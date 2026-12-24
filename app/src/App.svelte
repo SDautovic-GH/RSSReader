@@ -535,8 +535,11 @@
   .shell {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     height: 100%;
+    min-height: 0;
     width: 100%;
+    overflow: hidden;
     background-color: var(--bg-canvas);
   }
 
@@ -567,7 +570,9 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
+    min-height: 0;
     height: 100%;
+    overflow: hidden;
     background-color: var(--bg-canvas);
   }
 
@@ -655,9 +660,11 @@
   }
 
   .content-scroll {
-    flex: 1;
+    flex: 1 1 0;
+    min-height: 0;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
   }
 
   .content-inner {

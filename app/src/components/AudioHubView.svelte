@@ -226,37 +226,59 @@
     {/if}
   {:else}
     <div class="podcast-controls">
-      <div class="dropdown-row">
-        <select
-          class="select-pill"
-          aria-label="Filter by podcast"
-          value={appStore.selectedPodcastId ?? ''}
-          onchange={handleShowFilterChange}
-        >
-          <option value="">All Podcasts ({appStore.unplayedPodcastCount})</option>
-          {#each appStore.podcastShows as show (show.id)}
-            <option value={show.id}>
-              {show.title}{appStore.unplayedCountForShow(show.id) > 0
-                ? ` (${appStore.unplayedCountForShow(show.id)})`
-                : ''}
-            </option>
-          {/each}
-        </select>
+      <select
+        class="select-pill podcast-show-select"
+        aria-label="Filter by podcast"
+        value={appStore.selectedPodcastId ?? ''}
+        onchange={handleShowFilterChange}
+      >
+        <option value="">All Podcasts ({appStore.unplayedPodcastCount})</option>
+        {#each appStore.podcastShows as show (show.id)}
+          <option value={show.id}>
+            {show.title}{appStore.unplayedCountForShow(show.id) > 0
+              ? ` (${appStore.unplayedCountForShow(show.id)})`
+              : ''}
+          </option>
+        {/each}
+      </select>
 
-        <select
-          class="select-pill"
-          aria-label="Sort episodes"
-          value={appStore.podcastSort}
-          onchange={handleSortChange}
-        >
-          <option value="newest">Most recent</option>
-          <option value="oldest">Oldest first</option>
-          <option value="by-show">By podcast</option>
-        </select>
+      <select
+        class="select-pill podcast-sort-select"
+        aria-label="Sort episodes"
+        value={appStore.podcastSort}
+        onchange={handleSortChange}
+      >
+        <option value="newest">Most recent</option>
+        <option value="oldest">Oldest first</option>
+        <option value="by-show">By podcast</option>
+      </select>
 
+      <button
+        type="button"
+        class="ctrl-icon-btn is-accent"
+        aria-label="Add podcast"
+        title="Add podcast"
+        onclick={() => appStore.openAddPodcast()}
+      >
+        <Icon name="plus" size={16} />
+      </button>
+
+      <button
+        type="button"
+        class="ctrl-icon-btn"
+        aria-label="Refresh podcasts"
+        title="Refresh podcasts"
+        onclick={() => void appStore.refreshPodcasts(true)}
+      >
+        <Icon name="refresh" size={15} />
+      </button>
+    </div>
+
+    {#if appStore.selectedPodcastId || hasPlayedPodcasts}
+      <div class="podcast-subbar">
         {#if appStore.selectedPodcastId}
           <select
-            class="select-pill"
+            class="select-pill intro-skip-pill"
             aria-label="Intro skip"
             title="Auto-skip intro on new episodes"
             value={String(appStore.getPodcastIntroSkip(appStore.selectedPodcastId))}
@@ -275,26 +297,7 @@
             <option value="60">Skip 60s</option>
           </select>
         {/if}
-      </div>
 
-      <div class="podcast-right-actions">
-        <button
-          type="button"
-          class="pill-btn primary-pill"
-          onclick={() => appStore.openAddPodcast()}
-        >
-          <Icon name="plus" size={14} />
-          <span>Add</span>
-        </button>
-        <button
-          type="button"
-          class="pill-btn icon-only-pill"
-          aria-label="Refresh podcasts"
-          title="Refresh podcasts"
-          onclick={() => void appStore.refreshPodcasts(true)}
-        >
-          <Icon name="refresh" size={14} />
-        </button>
         {#if hasPlayedPodcasts}
           <button
             type="button"
@@ -305,7 +308,7 @@
           </button>
         {/if}
       </div>
-    </div>
+    {/if}
 
     {#if filteredEpisodes.length === 0}
       <section class="empty-state">
@@ -429,31 +432,81 @@
   .podcast-controls {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    flex-wrap: wrap;
-    padding: 4px 0 10px;
-  }
-
-  .dropdown-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding: 4px 0 8px;
     min-width: 0;
   }
 
   .select-pill {
-    min-height: 36px;
-    max-width: min(100%, 280px);
-    padding: 6px 12px;
+    min-height: 34px;
+    height: 34px;
+    padding: 0 26px 0 11px;
     border-radius: var(--radius-pill);
     background-color: var(--bg-elevated);
     border: 1px solid var(--border);
     color: var(--text-1);
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 500;
     cursor: pointer;
+    -webkit-appearance: none;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%2712%27%20height%3D%2712%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27%238b949e%27%20stroke-width%3D%272.4%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpolyline%20points%3D%276%209%2012%2015%2018%209%27%2F%3E%3C%2Fsvg%3E");
+    background-repeat: no-repeat;
+    background-position: right 9px center;
+    background-size: 11px 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .podcast-show-select {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 260px;
+  }
+
+  .podcast-sort-select {
+    flex: 0 0 auto;
+    max-width: 132px;
+  }
+
+  .ctrl-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: var(--radius-pill);
+    background-color: var(--bg-elevated);
+    border: 1px solid var(--border);
+    color: var(--text-2);
+    flex-shrink: 0;
+  }
+
+  .ctrl-icon-btn:hover {
+    color: var(--text-1);
+  }
+
+  .ctrl-icon-btn.is-accent {
+    background-color: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .podcast-subbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 0 8px;
+    flex-wrap: wrap;
+  }
+
+  .intro-skip-pill {
+    flex: 0 0 auto;
+    min-height: 30px;
+    height: 30px;
+    font-size: 12px;
   }
 
   .toolbar {
@@ -467,6 +520,7 @@
 
   @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
     .podcast-controls,
+    .podcast-subbar,
     .toolbar {
       padding-inline: 14px;
     }
@@ -476,18 +530,11 @@
     }
   }
 
-  .podcast-right-actions {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-shrink: 0;
-  }
-
   .pill-btn {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    min-height: 32px;
+    min-height: 30px;
     padding-inline: 12px;
     border-radius: var(--radius-pill);
     background-color: var(--bg-elevated);
@@ -496,17 +543,6 @@
     font-size: 12.5px;
     font-weight: 500;
     flex-shrink: 0;
-  }
-
-  .pill-btn.primary-pill {
-    background-color: var(--accent-soft);
-    border-color: var(--accent);
-    color: var(--accent);
-    font-weight: 600;
-  }
-
-  .pill-btn.icon-only-pill {
-    padding-inline: 8px;
   }
 
   .pill-btn:hover {
