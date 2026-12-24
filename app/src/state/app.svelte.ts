@@ -16,7 +16,6 @@ import {
   applySocialExcerptLines,
   applyTextScale,
   applyTheme,
-  applyThumbSize,
   applyTitleScale,
   defaultBootConfig,
   isDesktopDevice,
@@ -36,6 +35,7 @@ import type {
   FolderGroup,
   HistoryItem,
   IntroSkipSeconds,
+  PictureMode,
   PodcastEpisode,
   PodcastSearchResult,
   PodcastShow,
@@ -44,7 +44,6 @@ import type {
   SyncStatus,
   TextScale,
   ThemeMode,
-  ThumbSize,
   TodaySection,
   UndoToastState,
   VoiceQueueItem,
@@ -169,7 +168,7 @@ class AppStore {
   fontFamily = $state('system');
   showSourceIcons = $state(true);
   showImages = $state(true);
-  thumbSize = $state<ThumbSize>('large');
+  pictureMode = $state<PictureMode>('large');
   excerptLines = $state<ExcerptLines>(4);
   socialExcerptLines = $state<number>(10);
   mergeTitlePreview = $state<boolean>(false);
@@ -213,8 +212,8 @@ class AppStore {
     this.appZoom = boot.appZoom;
     this.fontFamily = boot.fontFamily;
     this.showSourceIcons = boot.showSourceIcons;
-    this.showImages = boot.showImages;
-    this.thumbSize = boot.thumbSize;
+    this.pictureMode = boot.pictureMode;
+    this.showImages = boot.pictureMode !== 'off';
     this.excerptLines = boot.excerptLines;
     this.socialExcerptLines = boot.socialExcerptLines;
     this.mergeTitlePreview = boot.mergeTitlePreview;
@@ -549,7 +548,7 @@ class AppStore {
       fontFamily: this.fontFamily,
       showSourceIcons: this.showSourceIcons,
       showImages: this.showImages,
-      thumbSize: this.thumbSize,
+      pictureMode: this.pictureMode,
       excerptLines: this.excerptLines,
       socialExcerptLines: this.socialExcerptLines,
       mergeTitlePreview: this.mergeTitlePreview,
@@ -1795,15 +1794,14 @@ class AppStore {
     this.persistBoot();
   }
 
-  setShowImages(show: boolean): void {
-    this.showImages = show;
+  setPictureMode(mode: PictureMode): void {
+    this.pictureMode = mode;
+    this.showImages = mode !== 'off';
     this.persistBoot();
   }
 
-  setThumbSize(size: ThumbSize): void {
-    this.thumbSize = size;
-    applyThumbSize(size);
-    this.persistBoot();
+  setShowImages(show: boolean): void {
+    this.setPictureMode(show ? 'large' : 'off');
   }
 
   setExcerptLines(lines: ExcerptLines): void {
@@ -1910,8 +1908,8 @@ class AppStore {
     this.appZoom = d.appZoom;
     this.fontFamily = d.fontFamily;
     this.showSourceIcons = d.showSourceIcons;
-    this.showImages = d.showImages;
-    this.thumbSize = d.thumbSize;
+    this.pictureMode = d.pictureMode;
+    this.showImages = d.pictureMode !== 'off';
     this.excerptLines = d.excerptLines;
     this.socialExcerptLines = d.socialExcerptLines;
     this.mergeTitlePreview = d.mergeTitlePreview;

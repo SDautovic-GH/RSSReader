@@ -1,10 +1,10 @@
 import type {
   BootConfig,
   ExcerptLines,
+  PictureMode,
   PodcastSortMode,
   TextScale,
   ThemeMode,
-  ThumbSize,
 } from '../types';
 
 const BOOT_KEY = 'today_v2_boot';
@@ -16,12 +16,6 @@ const TEXT_SCALE_VALUES: Record<TextScale, number> = {
   default: 1,
   comfortable: 1.08,
   large: 1.16,
-};
-
-const THUMB_SIZE_PX: Record<ThumbSize, string> = {
-  small: '64px',
-  medium: '96px',
-  large: '136px',
 };
 
 export const FONT_FAMILY_MAP: Record<string, string> = {
@@ -36,8 +30,9 @@ function normalizeTextScale(val: unknown): TextScale {
   return val === 'compact' || val === 'comfortable' || val === 'large' ? val : 'default';
 }
 
-function normalizeThumbSize(val: unknown): ThumbSize {
-  return val === 'small' || val === 'medium' || val === 'large' ? val : 'large';
+function normalizePictureMode(val: unknown, showImagesFallback?: boolean): PictureMode {
+  if (val === 'off' || val === 'small' || val === 'large') return val;
+  return showImagesFallback === false ? 'off' : 'large';
 }
 
 function normalizeExcerptLines(val: unknown): ExcerptLines {
@@ -82,7 +77,7 @@ export function defaultBootConfig(): BootConfig {
     fontFamily: 'system',
     showSourceIcons: true,
     showImages: true,
-    thumbSize: 'large',
+    pictureMode: 'large',
     excerptLines: 4,
     socialExcerptLines: 10,
     mergeTitlePreview: false,
@@ -105,6 +100,10 @@ export function readBootConfig(): BootConfig {
     const needsV2 = prevVer < 2;
     const needsV3 = prevVer < 3;
     const legacyImageMode = (parsed as { imageMode?: string }).imageMode;
+    const pictureMode = normalizePictureMode(
+      parsed.pictureMode ?? (legacyImageMode === 'full' ? 'large' : legacyImageMode),
+      parsed.showImages,
+    );
     const config: BootConfig = {
       prefsVersion: PREFS_VERSION,
       theme,
@@ -115,8 +114,8 @@ export function readBootConfig(): BootConfig {
       appZoom: needsV2 ? 110 : normalizeAppZoom(parsed.appZoom),
       fontFamily: normalizeFontFamily(parsed.fontFamily),
       showSourceIcons: parsed.showSourceIcons !== false,
-      showImages: legacyImageMode === 'off' ? false : parsed.showImages !== false,
-      thumbSize: normalizeThumbSize(parsed.thumbSize),
+      showImages: pictureMode !== 'off',
+      pictureMode,
       excerptLines: needsV2 ? 4 : normalizeExcerptLines(parsed.excerptLines),
       socialExcerptLines: needsV2
         ? 10
@@ -156,11 +155,6 @@ export function applyTextScale(scale: TextScale): void {
   const num = TEXT_SCALE_VALUES[scale] ?? 1;
   document.documentElement.style.setProperty('--text-scale', String(num));
   document.documentElement.style.setProperty('--app-scale', String(num));
-}
-
-export function applyThumbSize(size: ThumbSize): void {
-  const px = THUMB_SIZE_PX[normalizeThumbSize(size)] ?? THUMB_SIZE_PX.large;
-  document.documentElement.style.setProperty('--thumb-size', px);
 }
 
 export function applyExcerptLines(lines: number): void {
@@ -219,7 +213,6 @@ export function applyBootPrefs(config: BootConfig): void {
   applyTheme(config.theme);
   applyTitleScale(config.titleScale);
   applyTextScale(config.textScale);
-  applyThumbSize(config.thumbSize);
   applyExcerptLines(config.excerptLines);
   applySocialExcerptLines(config.socialExcerptLines);
   applyAppZoom(config.appZoom);

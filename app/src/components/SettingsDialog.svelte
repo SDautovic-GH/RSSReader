@@ -3,7 +3,7 @@
   import { exportFeedsToOpml, parseOpmlFeeds } from '../lib/feedShortcuts';
   import { APP_VERSION } from '../lib/version';
   import { appStore } from '../state/app.svelte';
-  import type { Feed, PodcastShow, TextScale, ThemeMode, ThumbSize } from '../types';
+  import type { Feed, PictureMode, PodcastShow, TextScale, ThemeMode } from '../types';
 
   let dialogEl: HTMLDialogElement | undefined = $state();
   let fileInputEl: HTMLInputElement | undefined = $state();
@@ -316,55 +316,37 @@
           <h2 class="settings-section-label">Cards &amp; Stories</h2>
           <div class="settings-list">
             <div class="settings-row">
-              <div class="settings-row-copy">
-                <span class="settings-item-label">Show thumbnails</span>
-                <p class="settings-hint">Small right-side preview image on cards</p>
+              <span class="settings-item-label">Pictures</span>
+              <div class="segmented" role="group" aria-label="Pictures">
+                <button
+                  type="button"
+                  class="seg-btn"
+                  data-active={appStore.pictureMode === 'off' ? 'true' : 'false'}
+                  aria-pressed={appStore.pictureMode === 'off'}
+                  onclick={() => appStore.setPictureMode('off' as PictureMode)}
+                >
+                  Off
+                </button>
+                <button
+                  type="button"
+                  class="seg-btn"
+                  data-active={appStore.pictureMode === 'small' ? 'true' : 'false'}
+                  aria-pressed={appStore.pictureMode === 'small'}
+                  onclick={() => appStore.setPictureMode('small' as PictureMode)}
+                >
+                  Small
+                </button>
+                <button
+                  type="button"
+                  class="seg-btn"
+                  data-active={appStore.pictureMode === 'large' ? 'true' : 'false'}
+                  aria-pressed={appStore.pictureMode === 'large'}
+                  onclick={() => appStore.setPictureMode('large' as PictureMode)}
+                >
+                  Large
+                </button>
               </div>
-              <button
-                type="button"
-                class="toggle-switch"
-                data-on={appStore.showImages ? 'true' : 'false'}
-                role="switch"
-                aria-checked={appStore.showImages}
-                aria-label="Show thumbnails"
-                onclick={() => appStore.setShowImages(!appStore.showImages)}
-              ></button>
             </div>
-
-            {#if appStore.showImages}
-              <div class="settings-row">
-                <span class="settings-item-label">Thumbnail size</span>
-                <div class="segmented" role="group" aria-label="Thumbnail size">
-                  <button
-                    type="button"
-                    class="seg-btn"
-                    data-active={appStore.thumbSize === 'small' ? 'true' : 'false'}
-                    aria-pressed={appStore.thumbSize === 'small'}
-                    onclick={() => appStore.setThumbSize('small' as ThumbSize)}
-                  >
-                    Small
-                  </button>
-                  <button
-                    type="button"
-                    class="seg-btn"
-                    data-active={appStore.thumbSize === 'medium' ? 'true' : 'false'}
-                    aria-pressed={appStore.thumbSize === 'medium'}
-                    onclick={() => appStore.setThumbSize('medium' as ThumbSize)}
-                  >
-                    Medium
-                  </button>
-                  <button
-                    type="button"
-                    class="seg-btn"
-                    data-active={appStore.thumbSize === 'large' ? 'true' : 'false'}
-                    aria-pressed={appStore.thumbSize === 'large'}
-                    onclick={() => appStore.setThumbSize('large' as ThumbSize)}
-                  >
-                    Large
-                  </button>
-                </div>
-              </div>
-            {/if}
 
             <div class="settings-row">
               <div class="settings-row-copy">
@@ -936,9 +918,11 @@
 
   .settings-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    column-gap: 12px;
+    row-gap: 8px;
     width: 100%;
     padding: 12px 14px;
     border-block-end: 1px solid rgba(148, 163, 184, 0.14);
@@ -997,10 +981,9 @@
   .settings-item-label {
     font-size: calc(14px * var(--app-zoom, 1));
     font-weight: 500;
+    line-height: 1.3;
     color: var(--text-1);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: break-word;
   }
 
   .settings-hint {
@@ -1054,11 +1037,14 @@
     font-size: calc(13px * var(--app-zoom, 1));
     font-weight: 600;
     flex-shrink: 0;
+    max-width: 100%;
+    margin-inline-start: auto;
   }
 
   .segmented-full {
     display: flex;
     width: 100%;
+    margin-inline-start: 0;
   }
 
   .segmented-full .seg-btn {
@@ -1071,7 +1057,7 @@
     align-items: center;
     gap: 5px;
     min-height: 30px;
-    padding: 5px 12px;
+    padding: 5px 10px;
     border-radius: 999px;
     color: var(--text-3);
     background: transparent;
@@ -1103,6 +1089,7 @@
   .toggle-switch {
     position: relative;
     flex-shrink: 0;
+    margin-inline-start: auto;
     width: 41px;
     height: 25px;
     border-radius: var(--radius-pill);
@@ -1153,6 +1140,8 @@
     background-position: right 7px center;
     background-size: 10px 10px;
     flex-shrink: 0;
+    max-width: 100%;
+    margin-inline-start: auto;
   }
 
   .feed-intro-select {

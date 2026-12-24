@@ -23,7 +23,7 @@
   const href = $derived(isSafeHttpUrl(story.link) ? story.link : '#');
   const timeLabel = $derived(formatRelativeTime(story.publishedAt));
   const fallbackHost = $derived(getHostname(story.link || story.feedUrl));
-  const hasPhoto = $derived(appStore.showImages && isSafeHttpUrl(story.image));
+  const hasPhoto = $derived(appStore.pictureMode !== 'off' && isSafeHttpUrl(story.image));
   const inLater = $derived(appStore.isReadLater(story.link));
   const isSaved = $derived(appStore.isSaved(story.link));
   const inVoice = $derived(appStore.isInVoiceQueue(story.link));
@@ -63,7 +63,8 @@
   let imageFailed = $state(false);
   let faviconFailed = $state(false);
   let triedFallbackFavicon = $state(false);
-  const showThumb = $derived(hasPhoto && !imageFailed);
+  const showLargePhoto = $derived(hasPhoto && appStore.pictureMode === 'large' && !imageFailed);
+  const showSmallThumb = $derived(hasPhoto && appStore.pictureMode === 'small' && !imageFailed);
 
   function handleFaviconError(event: Event): void {
     const img = event.currentTarget as HTMLImageElement;
@@ -91,7 +92,7 @@
   }
 </script>
 
-<article class={['media-card', showThumb && 'has-thumb']}>
+<article class={['media-card', showSmallThumb && 'has-thumb', showLargePhoto && 'has-large-photo']}>
   {#if story.repostBy}
     <div class="social-repost-pill">
       <Icon name="repeat" size={13} />
@@ -147,7 +148,7 @@
       {/if}
     </a>
 
-    {#if showThumb}
+    {#if showSmallThumb}
       <a {href} onclick={openInReader} class="card-thumb" tabindex="-1" aria-hidden="true">
         <img
           src={story.image}
@@ -160,6 +161,22 @@
       </a>
     {/if}
   </div>
+
+  {#if showLargePhoto}
+    <div class="card-large-wrap">
+      <a {href} onclick={openInReader} class="card-large-photo" tabindex="-1" aria-hidden="true">
+        <img
+          src={story.image}
+          alt=""
+          class="card-large-img"
+          loading={lead ? 'eager' : 'lazy'}
+          fetchpriority={lead ? 'high' : undefined}
+          referrerpolicy="no-referrer"
+          onerror={() => (imageFailed = true)}
+        />
+      </a>
+    </div>
+  {/if}
 
   <div class="card-meta">
     <div class="source-meta">
@@ -374,20 +391,15 @@
   .card-thumb {
     position: relative;
     flex: 0 0 auto;
-    width: min(calc(var(--thumb-size, 136px) * var(--app-zoom, 1)), 42%);
-    aspect-ratio: 1 / 1;
+    width: 88px;
+    height: 88px;
     border-radius: 10px;
     overflow: hidden;
     background-color: var(--bg-elevated);
   }
 
-  @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
-    .card-thumb {
-      width: min(calc(var(--thumb-size, 136px) * var(--app-zoom, 1)), 38%);
-    }
-  }
-
-  .card-thumb::after {
+  .card-thumb::after,
+  .card-large-photo::after {
     content: '';
     position: absolute;
     inset: 0;
@@ -396,12 +408,28 @@
     pointer-events: none;
   }
 
-  .card-thumb-img {
+  .card-thumb-img,
+  .card-large-img {
     width: 100%;
     height: 100%;
     object-fit: cover;
     display: block;
     transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  /* Full-width 16:9 editorial picture spanning story left-to-right (below text, above meta). */
+  .card-large-wrap {
+    padding: 10px 14px 0;
+  }
+
+  .card-large-photo {
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: 12px;
+    overflow: hidden;
+    background-color: var(--bg-elevated);
   }
 
   .card-title {
