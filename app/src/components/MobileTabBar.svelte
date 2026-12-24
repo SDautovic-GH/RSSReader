@@ -3,7 +3,7 @@
   import { appStore, type MobileTab } from '../state/app.svelte';
 
   const TABS: { id: MobileTab; label: string; icon: IconName }[] = [
-    { id: 'today', label: 'Today', icon: 'sun' },
+    { id: 'today', label: 'Unread', icon: 'inbox' },
     { id: 'library', label: 'Library', icon: 'library' },
     { id: 'bookmarks', label: 'Bookmarks', icon: 'bookmark' },
     { id: 'audio', label: 'Audio', icon: 'headphones' },

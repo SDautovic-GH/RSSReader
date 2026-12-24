@@ -12,13 +12,30 @@
   }
 
   const SMART_ITEMS: SmartItem[] = [
-    { view: 'today', label: 'Today', shortLabel: 'Today', icon: 'sun' },
+    { view: 'today', label: 'Unread', shortLabel: 'Unread', icon: 'inbox' },
     { view: 'read-later', label: 'Read Later', shortLabel: 'Later', icon: 'bookmark' },
     { view: 'saved', label: 'Saved', shortLabel: 'Saved', icon: 'star' },
     { view: 'history', label: 'History', shortLabel: 'History', icon: 'clock' },
     { view: 'listen-later', label: 'Listen Later', shortLabel: 'Listen', icon: 'headphones' },
     { view: 'podcasts', label: 'Podcasts', shortLabel: 'Podcasts', icon: 'podcast' },
   ];
+
+  function showRailBadge(view: ActiveView): boolean {
+    return (
+      view === 'today' ||
+      view === 'read-later' ||
+      view === 'listen-later' ||
+      view === 'podcasts'
+    );
+  }
+
+  function isDimmedWhenEmpty(view: ActiveView): boolean {
+    return (
+      (view === 'read-later' || view === 'saved' || view === 'listen-later') &&
+      countFor(view) === 0 &&
+      appStore.activeView !== view
+    );
+  }
 
   function countFor(view: ActiveView): number {
     switch (view) {
@@ -79,7 +96,11 @@
         <li>
           <button
             type="button"
-            class={['smart-btn', appStore.activeView === item.view && 'active']}
+            class={[
+              'smart-btn',
+              appStore.activeView === item.view && 'active',
+              appStore.sidebarCollapsed && isDimmedWhenEmpty(item.view) && 'dimmed',
+            ]}
             aria-current={appStore.activeView === item.view ? 'page' : undefined}
             onclick={() => appStore.setView(item.view)}
             title={item.label}
@@ -90,9 +111,9 @@
                 size={appStore.sidebarCollapsed ? 20 : 18}
                 filled={appStore.activeView === item.view}
               />
-              {#if appStore.sidebarCollapsed && item.view === 'today' && appStore.unreadCount > 0}
+              {#if appStore.sidebarCollapsed && showRailBadge(item.view) && countFor(item.view) > 0}
                 <span class="rail-badge">
-                  {appStore.unreadCount > 99 ? '99+' : appStore.unreadCount}
+                  {countFor(item.view) > 99 ? '99+' : countFor(item.view)}
                 </span>
               {/if}
             </span>
@@ -391,6 +412,10 @@
   .sidebar.collapsed .smart-btn.active {
     background-color: transparent;
     color: var(--accent);
+  }
+
+  .sidebar.collapsed .smart-btn.dimmed {
+    opacity: 0.45;
   }
 
   .smart-icon-wrap {
