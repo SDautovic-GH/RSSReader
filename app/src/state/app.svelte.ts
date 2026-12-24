@@ -186,8 +186,15 @@ class AppStore {
   addPodcastPrefill = $state<{ query?: string; url?: string } | null>(null);
   searchOpen = $state(false);
   activeStory = $state<Story | null>(null);
+  readerQueue = $state<Story[]>([]);
+  readerIndex = $state(-1);
   extractingStory = $state(false);
   readerChromeTucked = $state(false);
+
+  canReaderPrev = $derived(this.readerIndex > 0);
+  canReaderNext = $derived(
+    this.readerIndex >= 0 && this.readerIndex < this.readerQueue.length - 1,
+  );
   undoToast = $state<UndoToastState | null>(null);
 
   private savedScrollTop = 0;
@@ -1577,9 +1584,24 @@ class AppStore {
     }
   }
 
-  openStory(story: Story): void {
+  openStory(story: Story, fromQueue = false): void {
     if (!this.activeStory) {
       this.savedScrollTop = this.getScrollTop();
+    }
+    if (!fromQueue) {
+      // Snapshot visual order BEFORE markRead() removes the story from unread lists.
+      const list =
+        this.activeView === 'today'
+          ? this.todaySections.flatMap((s) => s.stories)
+          : [...this.visibleStories];
+      const idx = list.findIndex((s) => s.link === story.link);
+      if (idx >= 0) {
+        this.readerQueue = list;
+        this.readerIndex = idx;
+      } else {
+        this.readerQueue = [story];
+        this.readerIndex = 0;
+      }
     }
     this.activeStory = story;
     this.readerChromeTucked = false;
@@ -1598,9 +1620,19 @@ class AppStore {
     }
   }
 
+  navigateReader(delta: -1 | 1): boolean {
+    const nextIdx = this.readerIndex + delta;
+    if (nextIdx < 0 || nextIdx >= this.readerQueue.length) return false;
+    this.readerIndex = nextIdx;
+    this.openStory(this.readerQueue[nextIdx], true);
+    return true;
+  }
+
   closeStory(): void {
     if (!this.activeStory) return;
     this.activeStory = null;
+    this.readerQueue = [];
+    this.readerIndex = -1;
     this.extractingStory = false;
     this.readerChromeTucked = false;
     const y = this.savedScrollTop;
@@ -1626,6 +1658,10 @@ class AppStore {
         this.storyMap.set(updated.link, updated);
         this.stories = Array.from(this.storyMap.values());
         void db.put('stories', updated);
+        const qIdx = this.readerQueue.findIndex((s) => s.link === targetLink);
+        if (qIdx >= 0) {
+          this.readerQueue[qIdx] = updated;
+        }
         if (this.activeStory?.link === targetLink) {
           this.activeStory = updated;
         }
@@ -1639,6 +1675,8 @@ class AppStore {
 
   setView(view: ActiveView, target?: string): void {
     this.activeStory = null;
+    this.readerQueue = [];
+    this.readerIndex = -1;
     this.extractingStory = false;
     this.activeView = view;
     if (view === 'folder') {
@@ -1677,6 +1715,8 @@ class AppStore {
 
     const wasReading = Boolean(this.activeStory);
     this.activeStory = null;
+    this.readerQueue = [];
+    this.readerIndex = -1;
     this.extractingStory = false;
     this.readerChromeTucked = false;
 

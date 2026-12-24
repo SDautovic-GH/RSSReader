@@ -20,6 +20,9 @@
   import type { Feed, PodcastShow } from './types';
 
   let showJumpTop = $state(false);
+  let ptrPull = $state(0);
+  let ptrRefreshing = $state(false);
+  let ptrStartedAt = 0;
   let jumpBarEl = $state<HTMLElement | null>(null);
   let jumpCanLeft = $state(false);
   let jumpCanRight = $state(false);
@@ -169,6 +172,17 @@
     }
   }
 
+  $effect(() => {
+    if (!ptrRefreshing) return;
+    if (appStore.syncStatus === 'syncing') return;
+    const wait = Math.max(0, 500 - (Date.now() - ptrStartedAt));
+    const timer = setTimeout(() => {
+      ptrRefreshing = false;
+      ptrPull = 0;
+    }, wait);
+    return () => clearTimeout(timer);
+  });
+
   function handleHeaderRefresh(): void {
     if (appStore.activeView === 'podcasts') {
       void appStore.refreshPodcasts(true);
@@ -251,6 +265,66 @@
     window.addEventListener('scroll', updateJumpTop, { passive: true });
     scroller?.addEventListener('scroll', updateJumpTop, { passive: true });
 
+    let ptrStartX = 0;
+    let ptrStartY = 0;
+    let ptrActive = false;
+    const onPtrStart = (e: TouchEvent) => {
+      if (
+        isDesktopDevice() ||
+        appStore.activeStory ||
+        appStore.mobileTab === 'library' ||
+        appStore.searchOpen ||
+        ptrRefreshing ||
+        appStore.syncStatus === 'syncing' ||
+        e.touches.length !== 1 ||
+        !scroller ||
+        scroller.scrollTop > 1 ||
+        (e.target as HTMLElement | null)?.closest('.jump-bar')
+      ) {
+        ptrActive = false;
+        return;
+      }
+      ptrStartX = e.touches[0].clientX;
+      ptrStartY = e.touches[0].clientY;
+      ptrActive = true;
+    };
+    const onPtrMove = (e: TouchEvent) => {
+      if (!ptrActive || !scroller || e.touches.length !== 1) return;
+      if (scroller.scrollTop > 1) {
+        ptrActive = false;
+        ptrPull = 0;
+        return;
+      }
+      const dx = e.touches[0].clientX - ptrStartX;
+      const dy = e.touches[0].clientY - ptrStartY;
+      if (Math.abs(dx) > Math.abs(dy) * 1.2) {
+        ptrActive = false;
+        ptrPull = 0;
+        return;
+      }
+      if (dy > 10) {
+        ptrPull = Math.min(90, Math.round((dy - 10) * 0.55));
+      } else {
+        ptrPull = 0;
+      }
+    };
+    const onPtrEnd = () => {
+      if (!ptrActive) return;
+      ptrActive = false;
+      if (ptrPull >= 54) {
+        ptrRefreshing = true;
+        ptrStartedAt = Date.now();
+        ptrPull = 44;
+        handleHeaderRefresh();
+      } else {
+        ptrPull = 0;
+      }
+    };
+    scroller?.addEventListener('touchstart', onPtrStart, { passive: true });
+    scroller?.addEventListener('touchmove', onPtrMove, { passive: true });
+    scroller?.addEventListener('touchend', onPtrEnd, { passive: true });
+    scroller?.addEventListener('touchcancel', onPtrEnd, { passive: true });
+
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
@@ -263,6 +337,7 @@
       ) {
         return;
       }
+      const hasOpenDialog = Boolean(document.querySelector('dialog[open]'));
       if (event.key === '[') {
         event.preventDefault();
         appStore.toggleSidebar();
@@ -274,6 +349,18 @@
       } else if (event.key === 'r' && appStore.activeStory) {
         event.preventDefault();
         void appStore.toggleStoryRead(appStore.activeStory);
+      } else if (
+        (event.key === 'j' || event.key === 'ArrowRight') &&
+        appStore.activeStory &&
+        !hasOpenDialog
+      ) {
+        if (appStore.navigateReader(1)) event.preventDefault();
+      } else if (
+        (event.key === 'k' || event.key === 'ArrowLeft') &&
+        appStore.activeStory &&
+        !hasOpenDialog
+      ) {
+        if (appStore.navigateReader(-1)) event.preventDefault();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -283,6 +370,10 @@
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('scroll', updateJumpTop);
       scroller?.removeEventListener('scroll', updateJumpTop);
+      scroller?.removeEventListener('touchstart', onPtrStart);
+      scroller?.removeEventListener('touchmove', onPtrMove);
+      scroller?.removeEventListener('touchend', onPtrEnd);
+      scroller?.removeEventListener('touchcancel', onPtrEnd);
       appStore.destroy();
     };
   });
@@ -346,6 +437,18 @@
 
     <main class="content-scroll">
       <div class={['content-inner', audioStore.track && 'has-player']}>
+        {#if !appStore.activeStory && appStore.mobileTab !== 'library'}
+          <div
+            class={['ptr-bar', (ptrPull > 0 || ptrRefreshing) && 'is-visible', ptrPull >= 54 && 'is-ready', ptrRefreshing && 'is-loading']}
+            style:height={`${ptrPull}px`}
+            aria-hidden={!ptrRefreshing}
+          >
+            <span class="ptr-spinner" aria-hidden="true"></span>
+            <span class="ptr-label">
+              {ptrRefreshing ? 'Refreshing…' : ptrPull >= 54 ? 'Release to refresh' : 'Pull to refresh'}
+            </span>
+          </div>
+        {/if}
         {#if appStore.errorMessage && !appStore.activeStory}
           <p class="error-banner" role="alert">{appStore.errorMessage}</p>
         {/if}
@@ -886,6 +989,49 @@
 
   .content-inner.has-player {
     padding-block-end: 132px;
+  }
+
+  .ptr-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    overflow: hidden;
+    height: 0;
+    opacity: 0;
+    color: var(--text-3);
+    font-size: 13px;
+    font-weight: 550;
+    pointer-events: none;
+    transition: height 160ms ease, opacity 160ms ease, color 140ms ease;
+  }
+
+  .ptr-bar.is-visible {
+    opacity: 1;
+  }
+
+  .ptr-bar.is-ready,
+  .ptr-bar.is-loading {
+    color: var(--accent);
+  }
+
+  .ptr-spinner {
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    border: 2px solid var(--border);
+    border-top-color: currentColor;
+    flex-shrink: 0;
+  }
+
+  .ptr-bar.is-loading .ptr-spinner {
+    animation: ptr-spin 0.7s linear infinite;
+  }
+
+  @keyframes ptr-spin {
+    to {
+      transform: rotate(360deg);
+    }
   }
 
   /* Today Jump Bar: non-sticky ghost pills matching Build 804 */

@@ -13,12 +13,32 @@
 
   let { story }: Props = $props();
 
+  let readerEl: HTMLElement | undefined = $state();
   let bodyEl: HTMLDivElement | undefined = $state();
   let lightboxEl: HTMLDialogElement | undefined = $state();
   let lightboxSrc = $state('');
   let lightboxAlt = $state('');
   let leadFailed = $state(false);
   let bodyHasMedia = $state(false);
+  let swipeAnim = $state<'next' | 'prev' | null>(null);
+  let swipeTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function triggerSwipeAnim(dir: 'next' | 'prev'): void {
+    if (swipeTimer) clearTimeout(swipeTimer);
+    swipeAnim = null;
+    requestAnimationFrame(() => {
+      swipeAnim = dir;
+      swipeTimer = setTimeout(() => {
+        swipeAnim = null;
+        swipeTimer = null;
+      }, 220);
+    });
+  }
+
+  $effect(() => {
+    void story.link;
+    leadFailed = false;
+  });
 
   const href = $derived(isSafeHttpUrl(story.link) ? story.link : '#');
   const host = $derived(getHostname(story.link));
@@ -73,8 +93,65 @@
     };
 
     scroller.addEventListener('scroll', onScroll, { passive: true });
+
+    let sx = 0;
+    let sy = 0;
+    let st = 0;
+    let tracking = false;
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1 || lightboxEl?.open) {
+        tracking = false;
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('table, pre, code, .reader-toolbar')) {
+        tracking = false;
+        return;
+      }
+      const x = e.touches[0].clientX;
+      // Leave 24px edges free for iOS Safari's native back/forward swipe gesture.
+      if (x < 24 || x > window.innerWidth - 24) {
+        tracking = false;
+        return;
+      }
+      sx = x;
+      sy = e.touches[0].clientY;
+      st = Date.now();
+      tracking = true;
+    };
+    const onTouchEnd = (e: TouchEvent) => {
+      if (!tracking || !e.changedTouches.length) {
+        tracking = false;
+        return;
+      }
+      tracking = false;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - sx;
+      const dy = t.clientY - sy;
+      const dt = Date.now() - st;
+      if (Math.abs(dx) >= 64 && Math.abs(dx) > Math.abs(dy) * 1.5 && (dt < 650 || Math.abs(dx) >= 100)) {
+        if (dx < 0) {
+          if (appStore.navigateReader(1)) triggerSwipeAnim('next');
+          else appStore.notify('Last story');
+        } else {
+          if (appStore.navigateReader(-1)) triggerSwipeAnim('prev');
+          else appStore.notify('First story');
+        }
+      }
+    };
+    const onTouchCancel = () => {
+      tracking = false;
+    };
+    readerEl?.addEventListener('touchstart', onTouchStart, { passive: true });
+    readerEl?.addEventListener('touchend', onTouchEnd, { passive: true });
+    readerEl?.addEventListener('touchcancel', onTouchCancel, { passive: true });
+
     return () => {
       scroller.removeEventListener('scroll', onScroll);
+      readerEl?.removeEventListener('touchstart', onTouchStart);
+      readerEl?.removeEventListener('touchend', onTouchEnd);
+      readerEl?.removeEventListener('touchcancel', onTouchCancel);
+      if (swipeTimer) clearTimeout(swipeTimer);
       appStore.readerChromeTucked = false;
     };
   });
@@ -138,7 +215,10 @@
   );
 </script>
 
-<article class="reader-view">
+<article
+  bind:this={readerEl}
+  class={['reader-view', swipeAnim === 'next' && 'slide-next', swipeAnim === 'prev' && 'slide-prev']}
+>
   <div class={['reader-toolbar', appStore.readerChromeTucked && 'is-tucked']}>
     <button
       type="button"
@@ -297,6 +377,43 @@
     min-height: 100%;
     max-width: 100%;
     overflow-x: clip;
+  }
+
+  @keyframes reader-slide-next {
+    from {
+      opacity: 0.72;
+      transform: translate3d(16px, 0, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  @keyframes reader-slide-prev {
+    from {
+      opacity: 0.72;
+      transform: translate3d(-16px, 0, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  .reader-view.slide-next {
+    animation: reader-slide-next 180ms ease-out;
+  }
+
+  .reader-view.slide-prev {
+    animation: reader-slide-prev 180ms ease-out;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .reader-view.slide-next,
+    .reader-view.slide-prev {
+      animation: none;
+    }
   }
 
   .reader-toolbar {
