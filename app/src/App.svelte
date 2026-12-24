@@ -1196,7 +1196,7 @@
     }
 
     .main-pane.is-reading .content-inner {
-      padding: env(safe-area-inset-top, 0px) 0 calc(92px + env(safe-area-inset-bottom, 0px));
+      padding: 0 0 calc(92px + env(safe-area-inset-bottom, 0px));
     }
 
     .jump-bar {

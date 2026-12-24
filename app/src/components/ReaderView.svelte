@@ -453,7 +453,7 @@
 
     .reader-article {
       padding-inline: 16px;
-      padding-block-start: calc(64px + env(safe-area-inset-top, 0px));
+      padding-block-start: calc(58px + env(safe-area-inset-top, 0px));
     }
 
     .lead-figure,
