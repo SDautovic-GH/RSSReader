@@ -16,7 +16,6 @@ export type AppMode = 'cloud' | 'local';
 
 export type TextScale = 'compact' | 'default' | 'comfortable' | 'large';
 export type ExcerptLines = number;
-export type CardImageMode = 'off' | 'small' | 'full';
 export type PodcastSortMode = 'newest' | 'oldest' | 'by-show';
 export type IntroSkipSeconds = 0 | 15 | 30 | 60;
 
@@ -31,7 +30,6 @@ export interface BootConfig {
   fontFamily: string;
   showSourceIcons: boolean;
   showImages: boolean;
-  imageMode?: CardImageMode;
   excerptLines: ExcerptLines;
   socialExcerptLines: number;
   mergeTitlePreview: boolean;

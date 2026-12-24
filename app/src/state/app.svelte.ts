@@ -30,7 +30,6 @@ import type {
   AudioTrack,
   AuthUser,
   BucketItem,
-  CardImageMode,
   ExcerptLines,
   Feed,
   FolderGroup,
@@ -168,7 +167,6 @@ class AppStore {
   fontFamily = $state('system');
   showSourceIcons = $state(true);
   showImages = $state(true);
-  imageMode = $state<CardImageMode>('small');
   excerptLines = $state<ExcerptLines>(4);
   socialExcerptLines = $state<number>(10);
   mergeTitlePreview = $state<boolean>(false);
@@ -212,8 +210,7 @@ class AppStore {
     this.appZoom = boot.appZoom;
     this.fontFamily = boot.fontFamily;
     this.showSourceIcons = boot.showSourceIcons;
-    this.imageMode = boot.imageMode ?? (boot.showImages ? 'small' : 'off');
-    this.showImages = this.imageMode !== 'off';
+    this.showImages = boot.showImages;
     this.excerptLines = boot.excerptLines;
     this.socialExcerptLines = boot.socialExcerptLines;
     this.mergeTitlePreview = boot.mergeTitlePreview;
@@ -548,7 +545,6 @@ class AppStore {
       fontFamily: this.fontFamily,
       showSourceIcons: this.showSourceIcons,
       showImages: this.showImages,
-      imageMode: this.imageMode,
       excerptLines: this.excerptLines,
       socialExcerptLines: this.socialExcerptLines,
       mergeTitlePreview: this.mergeTitlePreview,
@@ -1794,14 +1790,9 @@ class AppStore {
     this.persistBoot();
   }
 
-  setImageMode(mode: CardImageMode): void {
-    this.imageMode = mode;
-    this.showImages = mode !== 'off';
-    this.persistBoot();
-  }
-
   setShowImages(show: boolean): void {
-    this.setImageMode(show ? (this.imageMode === 'off' ? 'small' : this.imageMode) : 'off');
+    this.showImages = show;
+    this.persistBoot();
   }
 
   setExcerptLines(lines: ExcerptLines): void {
@@ -1908,8 +1899,7 @@ class AppStore {
     this.appZoom = d.appZoom;
     this.fontFamily = d.fontFamily;
     this.showSourceIcons = d.showSourceIcons;
-    this.imageMode = d.imageMode ?? 'small';
-    this.showImages = this.imageMode !== 'off';
+    this.showImages = d.showImages;
     this.excerptLines = d.excerptLines;
     this.socialExcerptLines = d.socialExcerptLines;
     this.mergeTitlePreview = d.mergeTitlePreview;

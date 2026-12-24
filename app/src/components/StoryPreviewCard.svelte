@@ -23,7 +23,7 @@
   const href = $derived(isSafeHttpUrl(story.link) ? story.link : '#');
   const timeLabel = $derived(formatRelativeTime(story.publishedAt));
   const fallbackHost = $derived(getHostname(story.link || story.feedUrl));
-  const hasPhoto = $derived(appStore.imageMode !== 'off' && isSafeHttpUrl(story.image));
+  const hasPhoto = $derived(appStore.showImages && isSafeHttpUrl(story.image));
   const inLater = $derived(appStore.isReadLater(story.link));
   const isSaved = $derived(appStore.isSaved(story.link));
   const inVoice = $derived(appStore.isInVoiceQueue(story.link));
@@ -63,8 +63,7 @@
   let imageFailed = $state(false);
   let faviconFailed = $state(false);
   let triedFallbackFavicon = $state(false);
-  const showHero = $derived(hasPhoto && appStore.imageMode === 'full' && !imageFailed);
-  const showThumb = $derived(hasPhoto && appStore.imageMode === 'small' && !imageFailed);
+  const showThumb = $derived(hasPhoto && !imageFailed);
 
   function handleFaviconError(event: Event): void {
     const img = event.currentTarget as HTMLImageElement;
@@ -92,30 +91,7 @@
   }
 </script>
 
-<article class={['media-card', showHero && 'has-hero', showThumb && 'has-thumb']}>
-  {#if showHero}
-    <a {href} onclick={openInReader} class="card-hero" tabindex="-1" aria-hidden="true">
-      <div class="card-ambient">
-        <img
-          src={story.image}
-          alt=""
-          class="card-ambient-img"
-          loading={lead ? 'eager' : 'lazy'}
-          referrerpolicy="no-referrer"
-        />
-      </div>
-      <img
-        src={story.image}
-        alt=""
-        class="card-hero-img"
-        loading={lead ? 'eager' : 'lazy'}
-        fetchpriority={lead ? 'high' : undefined}
-        referrerpolicy="no-referrer"
-        onerror={() => (imageFailed = true)}
-      />
-    </a>
-  {/if}
-
+<article class={['media-card', showThumb && 'has-thumb']}>
   {#if story.repostBy}
     <div class="social-repost-pill">
       <Icon name="repeat" size={13} />
@@ -256,7 +232,7 @@
 </article>
 
 <style>
-  /* Open editorial feed: hairline separator between stories; full-bleed hero keeps ambient bottom-fade. */
+  /* Open editorial stream: hairline separator between stories, zero boxes or gradients. */
   .media-card {
     position: relative;
     isolation: isolate;
@@ -273,26 +249,14 @@
     transition: background-color 150ms ease;
   }
 
-  .media-card:last-of-type:not(.has-hero) {
+  .media-card:last-of-type {
     border-block-end: none;
-  }
-
-  .media-card.has-hero {
-    margin: 0 0 18px 0;
-    border-radius: 0 0 12px 12px;
-    border: none;
-    background: var(--mc-photo-bg);
   }
 
   @media (min-width: 901px), (hover: hover) and (pointer: fine) {
     .media-card:hover {
       background: var(--bg-subtle);
       border-radius: 10px;
-    }
-
-    .media-card.has-hero:hover {
-      border-radius: 0 0 12px 12px;
-      background: var(--mc-photo-bg-hover);
     }
 
     .media-card:hover .card-thumb-img {
@@ -315,74 +279,9 @@
   }
 
   @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
-    .media-card.has-hero {
-      margin-block-end: 16px;
-    }
-
     .triage-actions .act-btn:not(.active) {
       opacity: 0.62;
     }
-  }
-
-  /* 1. Full-bleed edge-to-edge top hero photo + ambient color reflection */
-  .card-hero {
-    position: relative;
-    display: block;
-    width: 100%;
-    aspect-ratio: 16 / 9;
-    margin-block-end: 16px;
-    overflow: visible;
-    background-color: var(--bg-elevated);
-  }
-
-  .card-hero-img {
-    position: relative;
-    z-index: 2;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    border-radius: 0;
-  }
-
-  .card-ambient {
-    position: absolute;
-    inset-inline: 0;
-    inset-block-start: calc(100% - 8px);
-    height: 135px;
-    z-index: 0;
-    pointer-events: none;
-    overflow: hidden;
-    mix-blend-mode: var(--mc-ambient-blend);
-    -webkit-mask-image: linear-gradient(
-      to bottom,
-      rgba(0, 0, 0, 0.88) 0%,
-      rgba(0, 0, 0, 0.4) 38%,
-      rgba(0, 0, 0, 0.09) 70%,
-      transparent 100%
-    );
-    mask-image: linear-gradient(
-      to bottom,
-      rgba(0, 0, 0, 0.88) 0%,
-      rgba(0, 0, 0, 0.4) 38%,
-      rgba(0, 0, 0, 0.09) 70%,
-      transparent 100%
-    );
-  }
-
-  .card-ambient-img {
-    position: absolute;
-    inset-inline-start: -14%;
-    inset-block-start: -36px;
-    width: 128%;
-    height: calc(100% + 56px);
-    max-width: none;
-    max-height: none;
-    object-fit: cover;
-    object-position: center bottom;
-    transform: scaleY(-1);
-    filter: var(--mc-ambient-filter);
-    opacity: var(--mc-ambient-opacity);
-    pointer-events: none;
   }
 
   /* 2. Headline, excerpt & optional right-side small thumbnail */
@@ -462,10 +361,6 @@
     gap: 12px;
     padding: 14px 14px 0;
     min-width: 0;
-  }
-
-  .media-card.has-hero .card-body-row {
-    padding-block-start: 0;
   }
 
   .card-copy {

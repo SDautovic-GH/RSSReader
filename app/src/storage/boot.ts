@@ -1,6 +1,5 @@
 import type {
   BootConfig,
-  CardImageMode,
   ExcerptLines,
   PodcastSortMode,
   TextScale,
@@ -56,11 +55,6 @@ function normalizeFontFamily(val: unknown): string {
   return typeof val === 'string' && val in FONT_FAMILY_MAP ? val : 'system';
 }
 
-function normalizeImageMode(val: unknown, showImagesFallback?: boolean): CardImageMode {
-  if (val === 'off' || val === 'small' || val === 'full') return val;
-  return showImagesFallback === false ? 'off' : 'small';
-}
-
 function normalizeSortOrder(val: unknown): 'desc' | 'asc' {
   return val === 'desc' ? 'desc' : 'asc';
 }
@@ -77,7 +71,6 @@ export function defaultBootConfig(): BootConfig {
     fontFamily: 'system',
     showSourceIcons: true,
     showImages: true,
-    imageMode: 'small',
     excerptLines: 4,
     socialExcerptLines: 10,
     mergeTitlePreview: false,
@@ -99,7 +92,7 @@ export function readBootConfig(): BootConfig {
     const prevVer = Number(parsed.prefsVersion) || 0;
     const needsV2 = prevVer < 2;
     const needsV3 = prevVer < 3;
-    const imageMode = normalizeImageMode(parsed.imageMode, parsed.showImages);
+    const legacyImageMode = (parsed as { imageMode?: string }).imageMode;
     const config: BootConfig = {
       prefsVersion: PREFS_VERSION,
       theme,
@@ -110,8 +103,7 @@ export function readBootConfig(): BootConfig {
       appZoom: needsV2 ? 110 : normalizeAppZoom(parsed.appZoom),
       fontFamily: normalizeFontFamily(parsed.fontFamily),
       showSourceIcons: parsed.showSourceIcons !== false,
-      showImages: imageMode !== 'off',
-      imageMode,
+      showImages: legacyImageMode === 'off' ? false : parsed.showImages !== false,
       excerptLines: needsV2 ? 4 : normalizeExcerptLines(parsed.excerptLines),
       socialExcerptLines: needsV2
         ? 10

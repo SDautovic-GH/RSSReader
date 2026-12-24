@@ -567,27 +567,27 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    margin: 0 0 18px 0;
+    margin: 0;
     padding: 14px;
-    border-radius: 0 0 12px 12px;
-    background: linear-gradient(to top, var(--mc-text-stop-1) 0%, var(--mc-text-stop-2) 48%, transparent 94%);
-    transition: background 150ms ease;
+    border-radius: 0;
+    border-block-end: 1px solid var(--hairline);
+    background: transparent;
+    transition: background-color 150ms ease;
+  }
+
+  .audio-card:last-of-type {
+    border-block-end: none;
   }
 
   @media (min-width: 901px), (hover: hover) and (pointer: fine) {
     .audio-card:hover {
-      background: linear-gradient(to top, var(--mc-text-hover-1) 0%, var(--mc-text-hover-2) 48%, transparent 95%);
+      background: var(--bg-subtle);
+      border-radius: 10px;
     }
   }
 
   .audio-card.is-played {
     opacity: 0.62;
-  }
-
-  @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
-    .audio-card {
-      margin-block-end: 16px;
-    }
   }
 
   .podcast-head {
