@@ -362,7 +362,7 @@
   @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
     .shows-bar,
     .toolbar {
-      padding-inline: 0;
+      padding-inline: 14px;
     }
   }
 
@@ -389,13 +389,17 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    padding: 16px 14px;
-    border-radius: var(--radius-md);
-    border-block-end: 1px solid var(--hairline);
+    margin: 0 0 18px 0;
+    padding: 14px;
+    border-radius: 0 0 12px 12px;
+    background: linear-gradient(to top, var(--mc-text-stop-1) 0%, var(--mc-text-stop-2) 48%, transparent 94%);
+    transition: background 150ms ease;
   }
 
-  .audio-card:hover {
-    background-color: var(--bg-subtle);
+  @media (min-width: 901px), (hover: hover) and (pointer: fine) {
+    .audio-card:hover {
+      background: linear-gradient(to top, var(--mc-text-hover-1) 0%, var(--mc-text-hover-2) 48%, transparent 95%);
+    }
   }
 
   .audio-card.is-played {
@@ -404,12 +408,7 @@
 
   @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
     .audio-card {
-      padding: 15px 0;
-      border-radius: 0;
-    }
-
-    .audio-card:hover {
-      background-color: transparent;
+      margin-block-end: 16px;
     }
   }
 

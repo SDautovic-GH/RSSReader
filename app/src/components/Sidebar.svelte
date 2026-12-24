@@ -235,7 +235,6 @@
     width: var(--sidebar-w);
     height: 100%;
     background-color: var(--bg-canvas);
-    border-inline-end: 1px solid var(--border);
     min-width: 0;
     user-select: none;
   }

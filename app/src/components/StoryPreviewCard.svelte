@@ -16,11 +16,12 @@
   const href = $derived(isSafeHttpUrl(story.link) ? story.link : '#');
   const timeLabel = $derived(formatRelativeTime(story.publishedAt));
   const fallbackHost = $derived(getHostname(story.link || story.feedUrl));
-  const showImage = $derived(appStore.showImages && isSafeHttpUrl(story.image));
+  const hasPhoto = $derived(appStore.showImages && isSafeHttpUrl(story.image));
   const inLater = $derived(appStore.isReadLater(story.link));
   const isSaved = $derived(appStore.isSaved(story.link));
   const inVoice = $derived(appStore.isInVoiceQueue(story.link));
   let imageFailed = $state(false);
+  const showHero = $derived(hasPhoto && !imageFailed);
 
   function stopAndRun(event: MouseEvent, fn: () => void): void {
     event.preventDefault();
@@ -29,8 +30,38 @@
   }
 </script>
 
-<article class="media-card">
-  <div class="source-row">
+<article class={['media-card', showHero && 'has-hero']}>
+  {#if showHero}
+    <a {href} target="_blank" rel="noopener noreferrer" class="card-hero" tabindex="-1" aria-hidden="true">
+      <div class="card-ambient">
+        <img
+          src={story.image}
+          alt=""
+          class="card-ambient-img"
+          loading={lead ? 'eager' : 'lazy'}
+          referrerpolicy="no-referrer"
+        />
+      </div>
+      <img
+        src={story.image}
+        alt=""
+        class="card-hero-img"
+        loading={lead ? 'eager' : 'lazy'}
+        fetchpriority={lead ? 'high' : undefined}
+        referrerpolicy="no-referrer"
+        onerror={() => (imageFailed = true)}
+      />
+    </a>
+  {/if}
+
+  <a {href} target="_blank" rel="noopener noreferrer" class="card-copy">
+    <h2 class="card-title">{story.title}</h2>
+    {#if story.excerpt && appStore.excerptLines > 0}
+      <p class={['card-excerpt', appStore.excerptLines === 4 && 'clamp-4']}>{story.excerpt}</p>
+    {/if}
+  </a>
+
+  <div class="card-meta">
     <div class="source-meta">
       {#if favicon}
         <img
@@ -43,10 +74,12 @@
       {:else}
         <span class="source-dot" aria-hidden="true"></span>
       {/if}
-      <span class="source-name">{story.source || fallbackHost}</span>
-      {#if timeLabel}
-        <span class="source-time">{timeLabel}</span>
-      {/if}
+      <div class="meta-text">
+        <span class="source-name">{story.source || fallbackHost}</span>
+        {#if timeLabel}
+          <span class="source-time">{timeLabel}</span>
+        {/if}
+      </div>
     </div>
 
     <div class="triage-actions">
@@ -93,95 +126,205 @@
       </button>
     </div>
   </div>
-
-  <a {href} target="_blank" rel="noopener noreferrer" class="card-body-link">
-    <h2 class="card-title">{story.title}</h2>
-
-    {#if story.excerpt && appStore.excerptLines > 0}
-      <p class={['card-excerpt', appStore.excerptLines === 4 && 'clamp-4']}>{story.excerpt}</p>
-    {/if}
-
-    {#if showImage && !imageFailed}
-      <div class="card-media">
-        <img
-          src={story.image}
-          alt=""
-          class="card-image"
-          loading={lead ? 'eager' : 'lazy'}
-          fetchpriority={lead ? 'high' : undefined}
-          referrerpolicy="no-referrer"
-          onerror={() => (imageFailed = true)}
-        />
-      </div>
-    {/if}
-  </a>
 </article>
 
 <style>
+  /* Media Cards: borderless, square-top / rounded-bottom bottom-fade surface (matching Build 804) */
   .media-card {
+    position: relative;
+    isolation: isolate;
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 16px 14px;
-    border-radius: var(--radius-md);
-    border-block-end: 1px solid var(--hairline);
-    transition: background-color 120ms ease;
+    width: 100%;
+    margin: 0 0 18px 0;
+    padding: 0;
+    border-radius: 0 0 12px 12px;
+    overflow: hidden;
+    background: linear-gradient(to top, var(--mc-text-stop-1) 0%, var(--mc-text-stop-2) 48%, transparent 94%);
+    transition: background 150ms ease;
   }
 
-  .media-card:hover {
-    background-color: var(--bg-subtle);
+  .media-card.has-hero {
+    background: var(--mc-photo-bg);
+  }
+
+  @media (min-width: 901px), (hover: hover) and (pointer: fine) {
+    .media-card:hover {
+      background: linear-gradient(to top, var(--mc-text-hover-1) 0%, var(--mc-text-hover-2) 48%, transparent 95%);
+    }
+
+    .media-card.has-hero:hover {
+      background: var(--mc-photo-bg-hover);
+    }
+
+    .triage-actions {
+      opacity: 0.72;
+      transition: opacity 150ms ease;
+    }
+
+    .media-card:hover .triage-actions {
+      opacity: 1;
+    }
   }
 
   @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
     .media-card {
-      padding: 15px 0;
-      border-radius: 0;
-    }
-
-    .media-card:hover {
-      background-color: transparent;
+      margin-block-end: 16px;
     }
   }
 
-  .source-row {
+  /* 1. Full-bleed edge-to-edge top hero photo + ambient color reflection */
+  .card-hero {
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    margin-block-end: 16px;
+    overflow: visible;
+    background-color: var(--bg-elevated);
+  }
+
+  .card-hero-img {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 0;
+  }
+
+  .card-ambient {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: calc(100% - 8px);
+    height: 135px;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+    mix-blend-mode: var(--mc-ambient-blend);
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0.88) 0%,
+      rgba(0, 0, 0, 0.4) 38%,
+      rgba(0, 0, 0, 0.09) 70%,
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0.88) 0%,
+      rgba(0, 0, 0, 0.4) 38%,
+      rgba(0, 0, 0, 0.09) 70%,
+      transparent 100%
+    );
+  }
+
+  .card-ambient-img {
+    position: absolute;
+    inset-inline-start: -14%;
+    inset-block-start: -36px;
+    width: 128%;
+    height: calc(100% + 56px);
+    max-width: none;
+    max-height: none;
+    object-fit: cover;
+    object-position: center bottom;
+    transform: scaleY(-1);
+    filter: var(--mc-ambient-filter);
+    opacity: var(--mc-ambient-opacity);
+    pointer-events: none;
+  }
+
+  /* 2. Headline & excerpt */
+  .card-copy {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 14px 14px 0;
+    min-width: 0;
+  }
+
+  .media-card.has-hero .card-copy {
+    padding-block-start: 0;
+  }
+
+  .card-title {
+    font-size: calc(18px * var(--app-scale));
+    line-height: 1.32;
+    font-weight: 650;
+    letter-spacing: -0.012em;
+    color: var(--text-1);
+    text-wrap: pretty;
+  }
+
+  .card-excerpt {
+    font-size: calc(15px * var(--app-scale));
+    line-height: 1.48;
+    color: var(--text-2);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .card-excerpt.clamp-4 {
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+  }
+
+  /* 3. Bottom attribution & triage bar */
+  .card-meta {
+    position: relative;
+    z-index: 2;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 10px;
+    padding: 12px 14px 14px;
     min-width: 0;
   }
 
   .source-meta {
+    flex: 1 1 auto;
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 10px;
     font-size: calc(13px * var(--app-scale));
     color: var(--text-3);
     min-width: 0;
   }
 
   .source-icon {
-    width: 16px;
-    height: 16px;
-    border-radius: 4px;
+    width: 1.55em;
+    height: 1.55em;
+    border-radius: 0.35em;
     object-fit: cover;
     flex-shrink: 0;
   }
 
   .source-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
+    width: 1.1em;
+    height: 1.1em;
+    border-radius: 0.3em;
     background-color: var(--accent);
     flex-shrink: 0;
+  }
+
+  .meta-text {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 6px;
+    row-gap: 2px;
+    min-width: 0;
   }
 
   .source-name {
     font-weight: 550;
     color: var(--text-2);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    max-width: 100%;
   }
 
   .source-time {
@@ -213,51 +356,5 @@
 
   .act-btn.active {
     color: var(--accent);
-  }
-
-  .card-body-link {
-    display: flex;
-    flex-direction: column;
-    gap: 7px;
-    min-width: 0;
-  }
-
-  .card-title {
-    font-size: calc(18px * var(--app-scale));
-    line-height: 1.32;
-    font-weight: 650;
-    letter-spacing: -0.012em;
-    color: var(--text-1);
-    text-wrap: pretty;
-  }
-
-  .card-excerpt {
-    font-size: calc(15px * var(--app-scale));
-    line-height: 1.48;
-    color: var(--text-2);
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-
-  .card-excerpt.clamp-4 {
-    -webkit-line-clamp: 4;
-    line-clamp: 4;
-  }
-
-  .card-media {
-    margin-block-start: 4px;
-    border-radius: var(--radius-md);
-    overflow: hidden;
-    background-color: var(--bg-elevated);
-    aspect-ratio: 16 / 9;
-  }
-
-  .card-image {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
   }
 </style>
