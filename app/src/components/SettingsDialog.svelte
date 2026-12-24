@@ -642,6 +642,24 @@
                       <span class="feed-row-cat">{feed.url}</span>
                     </div>
                     <div class="feed-row-actions">
+                      {#if appStore.supportsPreExtract(feed.url)}
+                        <button
+                          type="button"
+                          class={[
+                            'feed-row-action',
+                            'prefetch',
+                            feed.preExtract !== false ? 'is-on' : 'is-off',
+                          ]}
+                          aria-pressed={feed.preExtract !== false}
+                          aria-label={`Pre-fetch full text for ${feed.name}`}
+                          title={feed.preExtract !== false
+                            ? 'Pre-fetch full text: ON (0 ms open)'
+                            : 'Pre-fetch full text: OFF — click to enable'}
+                          onclick={() => void appStore.toggleFeedPreExtract(feed)}
+                        >
+                          <Icon name="zap" size={16} filled={feed.preExtract !== false} />
+                        </button>
+                      {/if}
                       <button
                         type="button"
                         class="feed-row-action edit"
@@ -1253,6 +1271,21 @@
 
   .feed-row-action.edit:hover {
     color: var(--accent);
+  }
+
+  .feed-row-action.prefetch.is-on {
+    color: var(--accent);
+    background-color: var(--accent-soft);
+  }
+
+  .feed-row-action.prefetch.is-off {
+    color: var(--text-3);
+    opacity: 0.55;
+  }
+
+  .feed-row-action.prefetch:hover {
+    color: var(--accent);
+    opacity: 1;
   }
 
   .feed-row-action.remove:hover {

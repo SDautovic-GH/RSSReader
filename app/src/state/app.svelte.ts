@@ -1428,6 +1428,33 @@ class AppStore {
     }
   }
 
+  supportsPreExtract(url: string): boolean {
+    const u = String(url || '').trim().toLowerCase();
+    if (!u || u.startsWith('@')) return false;
+    return !/bsky\.app|bsky\.social|today-newsletter-bridge|youtube\.com|youtu\.be/.test(u);
+  }
+
+  async toggleFeedPreExtract(feed: Feed): Promise<void> {
+    if (!this.adapter || !this.user) return;
+    const nextVal = feed.preExtract === false;
+    const updated: Feed = { ...feed, preExtract: nextVal };
+    this.feeds = this.feeds.map((f) => (f.url === feed.url ? updated : f));
+    void db.put('feeds', updated);
+    try {
+      await this.adapter.updateFeed(this.user.uid, updated);
+      this.notify(
+        nextVal
+          ? `Pre-fetch enabled for ${feed.name}`
+          : `Pre-fetch off for ${feed.name}`,
+      );
+    } catch (err) {
+      this.feeds = this.feeds.map((f) => (f.url === feed.url ? feed : f));
+      void db.put('feeds', feed);
+      this.errorMessage =
+        err instanceof Error ? err.message : 'Could not update pre-fetch setting.';
+    }
+  }
+
   async deleteFeed(feed: Feed): Promise<void> {
     if (!this.adapter || !this.user) return;
     const docId = feed.docId || feedDocIdFromUrl(feed.url);

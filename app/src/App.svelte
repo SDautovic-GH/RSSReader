@@ -334,6 +334,24 @@
                                   <span class="lib-count">{folder.feedUnreadCounts[feed.url]}</span>
                                 {/if}
                               </button>
+                              {#if appStore.supportsPreExtract(feed.url)}
+                                <button
+                                  type="button"
+                                  class={[
+                                    'lib-del-btn',
+                                    'lib-prefetch-btn',
+                                    feed.preExtract !== false ? 'is-on' : 'is-off',
+                                  ]}
+                                  aria-pressed={feed.preExtract !== false}
+                                  aria-label={`Pre-fetch full text for ${feed.name}`}
+                                  title={feed.preExtract !== false
+                                    ? 'Pre-fetch full text: ON (0 ms open)'
+                                    : 'Pre-fetch full text: OFF — click to enable'}
+                                  onclick={() => void appStore.toggleFeedPreExtract(feed)}
+                                >
+                                  <Icon name="zap" size={14} filled={feed.preExtract !== false} />
+                                </button>
+                              {/if}
                               <button
                                 type="button"
                                 class="lib-del-btn"
@@ -1137,6 +1155,22 @@
   .lib-del-btn:hover {
     background-color: var(--danger-bg);
     color: var(--danger);
+  }
+
+  .lib-prefetch-btn.is-on {
+    color: var(--accent);
+    background-color: var(--accent-soft);
+  }
+
+  .lib-prefetch-btn.is-off {
+    color: var(--text-3);
+    opacity: 0.55;
+  }
+
+  .lib-prefetch-btn:hover {
+    background-color: var(--accent-soft);
+    color: var(--accent);
+    opacity: 1;
   }
 
   .lib-intro-select {
