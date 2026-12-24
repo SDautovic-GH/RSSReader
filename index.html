@@ -7604,6 +7604,26 @@
             margin-bottom: 0;
         }
 
+        .audio-meta-show {
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .audio-meta-tail {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            flex-wrap: wrap;
+            flex-shrink: 0;
+            white-space: nowrap;
+        }
+
+        .audio-meta-sep {
+            margin-right: 1px;
+        }
+
         .voice-card-title,
         .podcast-ep-title {
             font-family: var(--list-font-family);
@@ -7937,9 +7957,30 @@
                 border-bottom: none;
             }
 
+            .audio-card-bar {
+                gap: 8px;
+            }
+
             .voice-card-source,
             .podcast-ep-meta {
                 font-size: var(--mob-feed-name-size, 0.9em);
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 2px;
+            }
+
+            .audio-meta-show {
+                max-width: 100%;
+            }
+
+            .audio-meta-tail {
+                font-size: 0.88em;
+                opacity: 0.86;
+                max-width: 100%;
+            }
+
+            .audio-meta-sep {
+                display: none;
             }
 
             .voice-card-title,
@@ -7968,7 +8009,7 @@
             }
 
             .audio-card-actions {
-                gap: 6px;
+                gap: 4px;
             }
 
             .audio-mini-btn:not(.is-icon) {
@@ -22513,11 +22554,16 @@
                             : it.status === 'error'
                                 ? `<span class="audio-badge is-error">Needs setup / Retry</span>`
                                 : `<span class="audio-badge">Queued</span>`;
-                const metaDur = (isTtsReady && dur > 0)
+                const metaDurText = (isTtsReady && dur > 0)
                     ? ((savedPos > 5 && dur - savedPos >= 30)
-                        ? `<span>· ${Math.max(1, Math.round((dur - savedPos) / 60))}m left</span>`
-                        : `<span>· ${Math.max(1, Math.round(dur / 60))}m</span>`)
+                        ? `${Math.max(1, Math.round((dur - savedPos) / 60))}m left`
+                        : `${Math.max(1, Math.round(dur / 60))}m`)
                     : '';
+                const tailBits = [
+                    metaDurText ? `<span>${esc(metaDurText)}</span>` : '',
+                    badge,
+                    it.truncated ? `<span class="audio-badge is-warn">Capped at 20k chars</span>` : '',
+                ].filter(Boolean);
                 const linkEsc = esc(it.link).replace(/'/g, '&#39;');
                 const idEsc = esc(it.id || it.link).replace(/'/g, '&#39;');
                 const snippetCtrls = it.status === 'snippet' ? `
@@ -22543,10 +22589,8 @@
                         ${pct > 0 ? `<div class="audio-progress-track"><i style="width:${pct}%"></i></div>` : ''}
                         <div class="audio-card-bar">
                             <div class="voice-card-source">
-                                <span>${esc(it.source || 'Article')}</span>
-                                ${metaDur}
-                                ${badge}
-                                ${it.truncated ? `<span class="audio-badge is-warn">Capped at 20k chars</span>` : ''}
+                                <span class="audio-meta-show">${esc(it.source || 'Article')}</span>
+                                ${tailBits.length ? `<span class="audio-meta-tail"><span class="audio-meta-sep" aria-hidden="true">·</span>${tailBits.join(' ')}</span>` : ''}
                             </div>
                             <div class="audio-card-actions">
                                 ${primaryActHtml}
@@ -22638,9 +22682,14 @@
                         ${pct > 0 ? `<div class="audio-progress-track"><i style="width:${pct}%"></i></div>` : ''}
                         <div class="audio-card-bar">
                             <div class="podcast-ep-meta">
-                                <span>${esc(ep.podcastTitle || 'Podcast')}</span>
-                                ${relDate ? `<span>· ${esc(relDate)}</span>` : ''}
-                                ${dur > 0 ? `<span>· ${(savedPos > 10 && dur - savedPos >= 30) ? `${Math.max(1, Math.round((dur - savedPos) / 60))}m left` : fmtAudioTime(dur)}</span>` : ''}
+                                ${(() => {
+                                    const hideShow = !!selectedId;
+                                    const durText = dur > 0
+                                        ? ((savedPos > 10 && dur - savedPos >= 30) ? `${Math.max(1, Math.round((dur - savedPos) / 60))}m left` : fmtAudioTime(dur))
+                                        : '';
+                                    const tailText = [relDate, durText].filter(Boolean).join(' · ');
+                                    return `${hideShow ? '' : `<span class="audio-meta-show">${esc(ep.podcastTitle || 'Podcast')}</span>`}${tailText ? `<span class="audio-meta-tail">${hideShow ? '' : '<span class="audio-meta-sep" aria-hidden="true">·</span>'}${esc(tailText)}</span>` : ''}`;
+                                })()}
                             </div>
                             <div class="audio-card-actions">
                                 <button type="button" class="audio-mini-btn is-icon is-play${isPlayingNow ? ' is-playing-btn' : ''}" data-audio-play-btn="1" onclick="window.togglePlayPodcastCard('${pidJs}', '${eidJs}')" title="${playLabel}" aria-label="${playLabel}"><svg aria-hidden="true"><use href="#${isPlayingNow ? 'icon-pause' : 'icon-play'}"/></svg></button>
@@ -28807,7 +28856,7 @@
         // --- ASYNC STARTUP SEQUENCE ---
         // Build number, in step with CACHE_NAME's vNN in the service worker below (the deploy bumps both).
         // The footer shows it, so a stale SW-cached page is easy to spot.
-        window.APP_BUILD = 792;
+        window.APP_BUILD = 793;
 
         (async function initApp() {
             try {
