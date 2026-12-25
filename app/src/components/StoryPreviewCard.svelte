@@ -585,7 +585,7 @@
 
   .card-title {
     font-family: var(--font-reading);
-    font-size: calc(18px * var(--title-scale, 1) * var(--app-zoom, 1));
+    font-size: calc(20px * var(--title-scale, 1) * var(--app-zoom, 1));
     line-height: 1.32;
     font-weight: 550;
     color: var(--text-1);
@@ -683,7 +683,7 @@
     }
 
     .card-title {
-      font-size: round(nearest, calc(18px * var(--title-scale, 1) * var(--app-zoom, 1)), 1px);
+      font-size: round(nearest, calc(20px * var(--title-scale, 1) * var(--app-zoom, 1)), 1px);
     }
 
     .card-excerpt,

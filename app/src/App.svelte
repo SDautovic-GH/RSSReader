@@ -1183,11 +1183,10 @@
   }
 
   .cat-title {
-    font-size: calc(14.5px * var(--app-zoom, 1));
-    font-weight: 600;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    color: var(--text-2);
+    font-size: calc(20px * var(--app-zoom, 1));
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text-1);
     white-space: nowrap;
     flex-shrink: 0;
   }
@@ -1201,11 +1200,21 @@
   }
 
   .cat-count {
-    font-size: calc(13px * var(--app-zoom, 1));
+    font-size: calc(13.5px * var(--app-zoom, 1));
     font-variant-numeric: tabular-nums;
     color: var(--text-3);
     margin-inline-start: 8px;
     flex-shrink: 0;
+  }
+
+  @media (max-resolution: 1.25dppx) {
+    .cat-title {
+      font-size: round(nearest, calc(20px * var(--app-zoom, 1)), 1px);
+    }
+
+    .cat-count {
+      font-size: round(nearest, calc(13.5px * var(--app-zoom, 1)), 1px);
+    }
   }
 
   .cat-end {
