@@ -57,14 +57,16 @@
   );
 
   const READER_ELEMENTS = [
-    'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'a', 'img', 'figure', 'figcaption',
-    'blockquote', 'ul', 'ol', 'li', 'pre', 'code', 'table', 'thead', 'tbody',
-    'tr', 'th', 'td', 'hr', 'br', 'strong', 'em', 'b', 'i', 'u', 's',
-    'sup', 'sub', 'span', 'div', 'video', 'audio', 'source',
+    'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'a', 'img', 'picture', 'figure', 'figcaption',
+    'blockquote', 'ul', 'ol', 'li', 'pre', 'code', 'table', 'thead', 'tbody', 'tfoot',
+    'caption', 'colgroup', 'col', 'tr', 'th', 'td', 'hr', 'br', 'strong', 'em', 'b', 'i',
+    'u', 's', 'sup', 'sub', 'span', 'div', 'article', 'section', 'main', 'header', 'footer',
+    'aside', 'center', 'small', 'mark', 'time', 'abbr', 'cite', 'q', 'dl', 'dt', 'dd',
+    'details', 'summary', 'video', 'audio', 'source',
   ];
   const READER_ATTRIBUTES = [
-    'href', 'target', 'rel', 'src', 'alt', 'title', 'class', 'loading',
-    'referrerpolicy', 'controls', 'poster', 'type', 'colspan', 'rowspan',
+    'href', 'target', 'rel', 'src', 'srcset', 'sizes', 'media', 'alt', 'title', 'class',
+    'loading', 'referrerpolicy', 'controls', 'poster', 'type', 'colspan', 'rowspan',
   ];
 
   // Auto-hide the floating mobile Reader bars while scrolling down and restore on scroll up, near top, or at the end.

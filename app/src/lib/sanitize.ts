@@ -40,7 +40,7 @@ export async function safeSetHTML(
     ALLOWED_ATTR: attributes,
     ALLOW_ARIA_ATTR: false,
     ALLOW_DATA_ATTR: false,
-    KEEP_CONTENT: false,
+    KEEP_CONTENT: true,
   });
 }
 

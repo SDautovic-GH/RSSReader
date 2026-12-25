@@ -164,6 +164,7 @@ class AppStore {
   readHashes = $state<Set<string>>(new Set());
   categoryOrder = $state<string[]>([]);
   todayExcluded = $state<Set<string>>(new Set());
+  private pinnedTopLinks = $state<string[]>([]);
 
   readLaterRaw = $state<BucketItem[]>([]);
   savedRaw = $state<BucketItem[]>([]);
@@ -519,17 +520,16 @@ class AppStore {
 
     let topStories: Story[] = [];
     let topLinks = new Set<string>();
-    if (this.showTopStories && groups.size > 1 && allStories.length > TOP_STORIES_LIMIT * 2) {
-      const liftMap = computeReadingLiftMap(
-        this.readingLog,
-        this.cloudReadingTally,
-        this.deviceId,
-        this.learnResetAt,
-        this.historyItems,
-      );
-      const picked = selectTopStories(allStories, liftMap);
-      topStories = picked.topStories;
-      topLinks = picked.topLinks;
+    if (this.showTopStories && this.pinnedTopLinks.length > 0) {
+      const storyByLink = new Map<string, Story>();
+      for (const s of allStories) storyByLink.set(s.link, s);
+      for (const link of this.pinnedTopLinks) {
+        const match = storyByLink.get(link);
+        if (match) {
+          topStories.push(match);
+          topLinks.add(link);
+        }
+      }
     }
 
     const orderIndex = new Map<string, number>();
@@ -697,6 +697,7 @@ class AppStore {
       this.storyMap.clear();
       for (const s of cachedStories) this.storyMap.set(s.link, s);
       this.stories = cachedStories;
+      if (this.pinnedTopLinks.length === 0) this.recomputeTopStories();
     }
     if (Array.isArray(cachedHashes) && cachedHashes.length > 0) {
       this.readHashes = new Set(cachedHashes);
@@ -955,6 +956,7 @@ class AppStore {
 
       this.lastSyncedAt = Date.now();
       this.syncStatus = 'synced';
+      this.recomputeTopStories();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Refresh failed';
       this.errorMessage = msg;
@@ -1947,6 +1949,9 @@ class AppStore {
 
     if (view === 'today' || view === 'folder' || view === 'feed') {
       this.mobileTab = 'today';
+    }
+    if (view === 'today') {
+      this.recomputeTopStories();
     } else if (view === 'read-later' || view === 'saved' || view === 'history') {
       this.mobileTab = 'bookmarks';
     } else if (view === 'listen-later' || view === 'podcasts') {
@@ -2132,9 +2137,43 @@ class AppStore {
     this.persistBoot();
   }
 
+  private recomputeTopStories(): void {
+    if (!this.showTopStories) {
+      this.pinnedTopLinks = [];
+      return;
+    }
+    const cutoff = Date.now() - ONE_DAY_MS;
+    const eligible = this.unreadStories.filter((s) => !this.todayExcluded.has(s.feedUrl));
+    const last24h = eligible.filter((s) => s.publishedAt >= cutoff);
+    const allStories = this.applyDedup(last24h.length > 0 ? last24h : eligible.slice(0, 80));
+    const folders = new Set<string>();
+    for (const s of allStories) {
+      const feed = this.feedByUrl.get(s.feedUrl);
+      folders.add((feed?.category || s.category || 'General').trim() || 'General');
+    }
+    if (folders.size <= 1 || allStories.length <= TOP_STORIES_LIMIT * 2) {
+      this.pinnedTopLinks = [];
+      return;
+    }
+    const liftMap = computeReadingLiftMap(
+      this.readingLog,
+      this.cloudReadingTally,
+      this.deviceId,
+      this.learnResetAt,
+      this.historyItems,
+    );
+    const picked = selectTopStories(allStories, liftMap);
+    this.pinnedTopLinks = picked.topStories.map((s) => s.link);
+  }
+
   setShowTopStories(enabled: boolean): void {
     this.showTopStories = enabled;
     this.persistBoot();
+    if (enabled) {
+      this.recomputeTopStories();
+    } else {
+      this.pinnedTopLinks = [];
+    }
   }
 
   setAutoRefresh(minutes: number): void {

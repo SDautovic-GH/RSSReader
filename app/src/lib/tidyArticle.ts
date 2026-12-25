@@ -126,6 +126,20 @@ export function tidyEmail(root: HTMLElement): void {
     table.removeAttribute('border');
   });
 
+  // Remove 1x1 / tiny tracking pixel images before dimension attributes are stripped.
+  root.querySelectorAll('img').forEach((img) => {
+    const src = (img.getAttribute('src') || '').trim();
+    const w = parseInt(img.getAttribute('width') || '0', 10) || 0;
+    const h = parseInt(img.getAttribute('height') || '0', 10) || 0;
+    if (
+      (w > 0 && w <= 3) ||
+      (h > 0 && h <= 3) ||
+      /\/tracking\/|rss-pixel|\/pixel\.(?:png|gif|jpg|webp)|\/open\?token=|1x1\.(?:png|gif|jpg|webp)/i.test(src)
+    ) {
+      img.remove();
+    }
+  });
+
   stripUnsafeInlineStyles(root);
   stripBlankAndSpacers(root);
 }
@@ -239,6 +253,20 @@ export function tidyArticle(root: HTMLElement): void {
       return;
     }
     if (/^(?:P|H[1-4])$/.test(el.tagName) && txt.length >= 20) prevNormTxt = txt;
+  });
+
+  // Remove 1x1 / tiny tracking pixel images before dimension attributes are stripped.
+  root.querySelectorAll('img').forEach((img) => {
+    const src = (img.getAttribute('src') || '').trim();
+    const w = parseInt(img.getAttribute('width') || '0', 10) || 0;
+    const h = parseInt(img.getAttribute('height') || '0', 10) || 0;
+    if (
+      (w > 0 && w <= 3) ||
+      (h > 0 && h <= 3) ||
+      /\/tracking\/|rss-pixel|\/pixel\.(?:png|gif|jpg|webp)|\/open\?token=|1x1\.(?:png|gif|jpg|webp)/i.test(src)
+    ) {
+      img.remove();
+    }
   });
 
   stripUnsafeInlineStyles(root);

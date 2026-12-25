@@ -316,9 +316,52 @@ function getTagText(parent: Element, selectors: string[]): string {
   return '';
 }
 
-function extractFirstImageFromHtml(html: string): string {
-  const match = String(html || '').match(/<img[^>]+src=["']([^"']+)["']/i);
-  return match?.[1] && isSafeHttpUrl(match[1]) ? match[1] : '';
+const NL_JUNK_IMG_RE =
+  /track|pixel|open|beacon|spacer|1x1|blank|transparent|unsubscribe|avatar|icon|logo|favicon|badge|emoji|button|social|substack-app|publication-icon|user-profile/i;
+const NL_CDN_WIDTH_RE = /(?:^|[,/&?])(?:w|width)[_=:](\d+)/i;
+
+function parseDimPx(val: string | null | undefined): number {
+  if (!val) return 0;
+  const m = String(val).match(/^\s*(\d+(?:\.\d+)?)\s*(?:px)?\s*$/i);
+  return m ? parseFloat(m[1]) : 0;
+}
+
+function extractBestImageFromHtml(html: string): string {
+  if (!html) return '';
+  try {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const imgs = Array.from(doc.querySelectorAll('img'));
+    for (const img of imgs) {
+      const src = (img.getAttribute('src') || '').trim();
+      if (!src || !isSafeHttpUrl(src)) continue;
+      const meta = `${src} ${img.getAttribute('alt') || ''} ${img.getAttribute('class') || ''}`;
+      if (NL_JUNK_IMG_RE.test(meta)) continue;
+
+      const style = img.getAttribute('style') || '';
+      const styleW = style.match(/(?:^|;)\s*width\s*:\s*([^;]+)/i)?.[1];
+      const styleH = style.match(/(?:^|;)\s*height\s*:\s*([^;]+)/i)?.[1];
+      const w = parseDimPx(img.getAttribute('width')) || parseDimPx(styleW);
+      const h = parseDimPx(img.getAttribute('height')) || parseDimPx(styleH);
+      if ((w > 0 && w < 180) || (h > 0 && h < 100)) continue;
+
+      const cdnW = src.match(NL_CDN_WIDTH_RE);
+      if (cdnW && Number(cdnW[1]) > 0 && Number(cdnW[1]) < 200) continue;
+
+      return src;
+    }
+  } catch {
+    // Ignore malformed newsletter HTML.
+  }
+  return '';
+}
+
+function cleanNewsletterExcerpt(raw: string): string {
+  return cleanExcerpt(raw)
+    .replace(/^(?:Forwarded this email\?\s*Subscribe here for more\s*)/i, '')
+    .replace(/^(?:View this post on the web at\s+https?:\/\/\S+\s*)/i, '')
+    .replace(/^(?:Read in app\s*)/i, '')
+    .replace(/^(?:View this post on the web at\s+https?:\/\/\S+\s*)/i, '')
+    .trim();
 }
 
 export async function fetchNewsletterFeed(feed: Feed): Promise<Story[]> {
@@ -346,7 +389,7 @@ export async function fetchNewsletterFeed(feed: Feed): Promise<Story[]> {
       item.getElementsByTagNameNS('*', 'encoded')[0];
     const desc = getTagText(item, ['description', 'summary']);
     const body = encodedNode?.textContent?.trim() || desc;
-    const image = extractFirstImageFromHtml(body);
+    const image = extractBestImageFromHtml(body);
 
     stories.push({
       id: `nl:${link}`,
@@ -356,7 +399,7 @@ export async function fetchNewsletterFeed(feed: Feed): Promise<Story[]> {
       feedUrl: feed.url,
       category: feed.category || 'Newsletters',
       author,
-      excerpt: cleanExcerpt(desc || body).slice(0, 600),
+      excerpt: cleanNewsletterExcerpt(desc || body).slice(0, 600),
       body,
       bodyExtracted: true,
       image,
