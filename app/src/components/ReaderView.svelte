@@ -231,14 +231,13 @@
     <div class="reader-actions" role="toolbar" aria-label="Story actions">
       <button
         type="button"
-        class={['tool-btn', 'unread-pill-btn', !isRead && 'is-on']}
+        class={['tool-btn', !isRead && 'is-on']}
         aria-label={isRead ? 'Mark unread' : 'Mark read'}
         aria-pressed={!isRead}
         title={isRead ? 'Mark unread (r)' : 'Mark read (r)'}
         onclick={() => void appStore.toggleStoryRead(story)}
       >
         <Icon name="unread-dot" size={17} filled={!isRead} />
-        <span class="tool-label">{isRead ? 'Mark unread' : 'Unread'}</span>
       </button>
       <button
         type="button"
@@ -464,12 +463,6 @@
     background-color: var(--accent-soft);
   }
 
-  .unread-pill-btn {
-    padding-inline: 10px;
-    font-size: 13.5px;
-    font-weight: 550;
-  }
-
   /* Mobile: floating Liquid Glass Back circle + Action capsule (mirroring Build 804) */
   @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
     .reader-toolbar {
@@ -524,8 +517,7 @@
       transform: scale(0.95);
     }
 
-    .back-label,
-    .tool-label {
+    .back-label {
       display: none;
     }
 
@@ -534,8 +526,7 @@
       gap: 3px;
     }
 
-    .tool-btn,
-    .unread-pill-btn {
+    .tool-btn {
       width: 35px;
       min-width: 35px;
       height: 35px;
