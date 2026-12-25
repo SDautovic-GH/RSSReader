@@ -205,38 +205,18 @@
           <h2 class="settings-section-label">Appearance</h2>
           <div class="settings-list">
             <div class="settings-row">
-              <span class="settings-item-label">Theme</span>
-              <div class="segmented" role="group" aria-label="Theme">
-                <button
-                  type="button"
-                  class="seg-btn"
-                  data-active={appStore.theme === 'system' ? 'true' : 'false'}
-                  aria-pressed={appStore.theme === 'system'}
-                  onclick={() => appStore.setTheme('system' as ThemeMode)}
-                >
-                  Auto
-                </button>
-                <button
-                  type="button"
-                  class="seg-btn"
-                  data-active={appStore.theme === 'light' ? 'true' : 'false'}
-                  aria-pressed={appStore.theme === 'light'}
-                  onclick={() => appStore.setTheme('light' as ThemeMode)}
-                >
-                  <Icon name="sun" size={13} />
-                  <span>Light</span>
-                </button>
-                <button
-                  type="button"
-                  class="seg-btn"
-                  data-active={appStore.theme === 'dark' ? 'true' : 'false'}
-                  aria-pressed={appStore.theme === 'dark'}
-                  onclick={() => appStore.setTheme('dark' as ThemeMode)}
-                >
-                  <Icon name="moon" size={13} />
-                  <span>Dark</span>
-                </button>
-              </div>
+              <label class="settings-item-label" for="pref-theme">Theme</label>
+              <select
+                id="pref-theme"
+                class="settings-select"
+                value={appStore.theme}
+                onchange={(e) =>
+                  appStore.setTheme((e.currentTarget as HTMLSelectElement).value as ThemeMode)}
+              >
+                <option value="system">Auto</option>
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+              </select>
             </div>
 
             <div class="settings-row settings-row-stacked">
@@ -362,36 +342,20 @@
             </div>
 
             <div class="settings-row">
-              <span class="settings-item-label">Pictures</span>
-              <div class="segmented" role="group" aria-label="Pictures">
-                <button
-                  type="button"
-                  class="seg-btn"
-                  data-active={appStore.pictureMode === 'off' ? 'true' : 'false'}
-                  aria-pressed={appStore.pictureMode === 'off'}
-                  onclick={() => appStore.setPictureMode('off' as PictureMode)}
-                >
-                  Off
-                </button>
-                <button
-                  type="button"
-                  class="seg-btn"
-                  data-active={appStore.pictureMode === 'small' ? 'true' : 'false'}
-                  aria-pressed={appStore.pictureMode === 'small'}
-                  onclick={() => appStore.setPictureMode('small' as PictureMode)}
-                >
-                  Small
-                </button>
-                <button
-                  type="button"
-                  class="seg-btn"
-                  data-active={appStore.pictureMode === 'large' ? 'true' : 'false'}
-                  aria-pressed={appStore.pictureMode === 'large'}
-                  onclick={() => appStore.setPictureMode('large' as PictureMode)}
-                >
-                  Large
-                </button>
-              </div>
+              <label class="settings-item-label" for="pref-pictures">Pictures</label>
+              <select
+                id="pref-pictures"
+                class="settings-select"
+                value={appStore.pictureMode}
+                onchange={(e) =>
+                  appStore.setPictureMode(
+                    (e.currentTarget as HTMLSelectElement).value as PictureMode,
+                  )}
+              >
+                <option value="off">Off</option>
+                <option value="small">Small</option>
+                <option value="large">Large</option>
+              </select>
             </div>
 
             <div class="settings-row">
