@@ -208,7 +208,7 @@
           title="Mark read"
           onclick={(e) => stopAndRun(e, () => void appStore.markRead(story))}
         >
-          <Icon name="check" size={20} />
+          <Icon name="check" size={18} />
         </button>
       {/if}
       <button
@@ -219,7 +219,7 @@
         title={inLater ? 'Remove from Read Later' : 'Read Later'}
         onclick={(e) => stopAndRun(e, () => void appStore.toggleReadLater(story))}
       >
-        <Icon name="bookmark" size={19} filled={inLater} />
+        <Icon name="bookmark" size={17} filled={inLater} />
       </button>
       <button
         type="button"
@@ -229,7 +229,7 @@
         title={inVoice ? 'Remove from Listen Later' : 'Listen Later'}
         onclick={(e) => stopAndRun(e, () => void appStore.toggleListenLater(story))}
       >
-        <Icon name="headphones" size={19} filled={inVoice} />
+        <Icon name="headphones" size={17} filled={inVoice} />
       </button>
       <button
         type="button"
@@ -239,7 +239,7 @@
         title={isSaved ? 'Unsave' : 'Save'}
         onclick={(e) => stopAndRun(e, () => void appStore.toggleSaved(story))}
       >
-        <Icon name="star" size={19} filled={isSaved} />
+        <Icon name="star" size={17} filled={isSaved} />
       </button>
     </div>
   </div>
@@ -548,20 +548,20 @@
     color: var(--text-2);
   }
 
-  /* Footer row 1: left-aligned single-line source with larger icon and name */
+  /* Footer row 1: left-aligned single-line source */
   .card-source-row {
     display: flex;
     align-items: center;
     justify-content: flex-start;
-    gap: 8px;
-    padding: 8px 14px 2px;
+    gap: 7px;
+    padding: 8px 14px 0;
     min-width: 0;
   }
 
   .source-icon {
-    width: 20px;
-    height: 20px;
-    border-radius: 5px;
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
     object-fit: cover;
     flex-shrink: 0;
   }
@@ -575,8 +575,8 @@
   }
 
   .source-name {
-    font-size: calc(14.5px * var(--text-scale, 1) * var(--app-zoom, 1));
-    font-size: round(nearest, calc(14.5px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
+    font-size: calc(13.5px * var(--text-scale, 1) * var(--app-zoom, 1));
+    font-size: round(nearest, calc(13.5px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
     font-weight: 550;
     line-height: 1.25;
     color: var(--text-2);
@@ -586,19 +586,20 @@
     min-width: 0;
   }
 
-  /* Footer row 2: larger time metadata left, larger triage buttons right */
+  /* Footer row 2: time metadata left, triage buttons right */
   .card-meta {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding: 2px 8px 10px 14px;
+    padding: 0 10px 8px 14px;
+    margin-block-start: -2px;
     min-width: 0;
   }
 
   .source-time {
-    font-size: calc(14px * var(--text-scale, 1) * var(--app-zoom, 1));
-    font-size: round(nearest, calc(14px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
+    font-size: calc(12.5px * var(--text-scale, 1) * var(--app-zoom, 1));
+    font-size: round(nearest, calc(12.5px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
     line-height: 1.25;
     color: var(--text-3);
     white-space: nowrap;
@@ -609,7 +610,7 @@
   .triage-actions {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 2px;
     flex-shrink: 0;
   }
 
@@ -617,8 +618,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 38px;
-    height: 36px;
+    width: 34px;
+    height: 30px;
     border-radius: var(--radius-pill);
     color: var(--text-3);
   }
