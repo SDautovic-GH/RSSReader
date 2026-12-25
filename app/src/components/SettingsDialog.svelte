@@ -503,7 +503,7 @@
           <h2 class="settings-section-label">Voice &amp; Audio</h2>
           <div class="settings-list">
             <div class="settings-row">
-              <label class="settings-item-label" for="pref-voice-name">Article voice</label>
+              <label class="settings-item-label" for="pref-voice-name">Voice</label>
               <select
                 id="pref-voice-name"
                 class="settings-select"
@@ -867,6 +867,11 @@
       max-height: 100%;
       padding-block-start: env(safe-area-inset-top, 0px);
       padding-block-end: env(safe-area-inset-bottom, 0px);
+    }
+
+    .settings-top-tabs,
+    .settings-scroll {
+      padding-inline: 14px;
     }
   }
 
@@ -1265,11 +1270,12 @@
     transform: translateX(16px);
   }
 
-  /* Custom-chevron inline selects; desktop base-select browsers use ::picker-icon from selects.css. */
+  /* Custom-chevron inline selects; browsers with base-select or native iOS chevrons use tighter end padding. */
   .settings-select,
   .feed-intro-select {
+    field-sizing: content;
     min-height: 30px;
-    padding: 4px 24px 4px 12px;
+    padding: 4px 10px 4px 12px;
     border-radius: var(--radius-pill);
     border: 1px solid var(--border);
     background-color: rgba(120, 120, 128, 0.14);
@@ -1277,7 +1283,7 @@
     font-size: calc(15px * var(--app-zoom, 1));
     font-weight: 500;
     cursor: pointer;
-    flex-shrink: 0;
+    flex-shrink: 1;
     min-width: 0;
     max-width: 100%;
     margin-inline-start: auto;
@@ -1286,21 +1292,13 @@
   @supports not (appearance: base-select) {
     .settings-select,
     .feed-intro-select {
+      padding-inline-end: 24px;
       -webkit-appearance: none;
       appearance: none;
       background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%2712%27%20height%3D%2712%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27%238b949e%27%20stroke-width%3D%272.5%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpolyline%20points%3D%276%209%2012%2015%2018%209%27%2F%3E%3C%2Fsvg%3E");
       background-repeat: no-repeat;
       background-position: right 7px center;
       background-size: 10px 10px;
-    }
-  }
-
-  @media (min-width: 901px), (hover: hover) and (pointer: fine) {
-    @supports (appearance: base-select) {
-      .settings-select,
-      .feed-intro-select {
-        padding: 4px 10px 4px 12px;
-      }
     }
   }
 
