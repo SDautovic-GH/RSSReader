@@ -123,50 +123,6 @@
         {/if}
       </div>
     </div>
-
-    <div class="triage-actions">
-      {#if !durable}
-        <button
-          type="button"
-          class="act-btn"
-          aria-label="Mark read"
-          title="Mark read"
-          onclick={(e) => stopAndRun(e, () => void appStore.markRead(story))}
-        >
-          <Icon name="check" size={16} />
-        </button>
-      {/if}
-      <button
-        type="button"
-        class={['act-btn', inLater && 'active']}
-        aria-label={inLater ? 'Remove from Read Later' : 'Add to Read Later'}
-        aria-pressed={inLater}
-        title={inLater ? 'Remove from Read Later' : 'Read Later'}
-        onclick={(e) => stopAndRun(e, () => void appStore.toggleReadLater(story))}
-      >
-        <Icon name="bookmark" size={15} filled={inLater} />
-      </button>
-      <button
-        type="button"
-        class={['act-btn', inVoice && 'active']}
-        aria-label={inVoice ? 'Remove from Listen Later' : 'Add to Listen Later'}
-        aria-pressed={inVoice}
-        title={inVoice ? 'Remove from Listen Later' : 'Listen Later'}
-        onclick={(e) => stopAndRun(e, () => void appStore.toggleListenLater(story))}
-      >
-        <Icon name="headphones" size={15} filled={inVoice} />
-      </button>
-      <button
-        type="button"
-        class={['act-btn', isSaved && 'active']}
-        aria-label={isSaved ? 'Unsave' : 'Save'}
-        aria-pressed={isSaved}
-        title={isSaved ? 'Unsave' : 'Save'}
-        onclick={(e) => stopAndRun(e, () => void appStore.toggleSaved(story))}
-      >
-        <Icon name="star" size={15} filled={isSaved} />
-      </button>
-    </div>
   </div>
 
   <div class="card-body-row">
@@ -246,6 +202,52 @@
       </a>
     </div>
   {/if}
+
+  <div class="card-actions-bar">
+    <div class="triage-actions">
+      {#if !durable}
+        <button
+          type="button"
+          class="act-btn"
+          aria-label="Mark read"
+          title="Mark read"
+          onclick={(e) => stopAndRun(e, () => void appStore.markRead(story))}
+        >
+          <Icon name="check" size={16} />
+        </button>
+      {/if}
+      <button
+        type="button"
+        class={['act-btn', inLater && 'active']}
+        aria-label={inLater ? 'Remove from Read Later' : 'Add to Read Later'}
+        aria-pressed={inLater}
+        title={inLater ? 'Remove from Read Later' : 'Read Later'}
+        onclick={(e) => stopAndRun(e, () => void appStore.toggleReadLater(story))}
+      >
+        <Icon name="bookmark" size={15} filled={inLater} />
+      </button>
+      <button
+        type="button"
+        class={['act-btn', inVoice && 'active']}
+        aria-label={inVoice ? 'Remove from Listen Later' : 'Add to Listen Later'}
+        aria-pressed={inVoice}
+        title={inVoice ? 'Remove from Listen Later' : 'Listen Later'}
+        onclick={(e) => stopAndRun(e, () => void appStore.toggleListenLater(story))}
+      >
+        <Icon name="headphones" size={15} filled={inVoice} />
+      </button>
+      <button
+        type="button"
+        class={['act-btn', isSaved && 'active']}
+        aria-label={isSaved ? 'Unsave' : 'Save'}
+        aria-pressed={isSaved}
+        title={isSaved ? 'Unsave' : 'Save'}
+        onclick={(e) => stopAndRun(e, () => void appStore.toggleSaved(story))}
+      >
+        <Icon name="star" size={15} filled={isSaved} />
+      </button>
+    </div>
+  </div>
 </article>
 
 <style>
@@ -381,7 +383,7 @@
     display: flex;
     align-items: flex-start;
     gap: 12px;
-    padding: 6px 14px 16px;
+    padding: 5px 14px 4px;
     min-width: 0;
   }
 
@@ -468,7 +470,7 @@
 
   /* Full-width 16:9 editorial picture spanning story left-to-right (below text). */
   .card-large-wrap {
-    padding: 10px 14px 16px;
+    padding: 8px 14px 4px;
   }
 
   .card-large-photo {
@@ -551,11 +553,10 @@
     color: var(--text-2);
   }
 
-  /* 1. Top attribution & triage bar */
+  /* 1. Top attribution line */
   .card-meta {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 8px;
     padding: 12px 14px 0;
     min-width: 0;
@@ -615,6 +616,14 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* 3. Bottom compact triage bar */
+  .card-actions-bar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 2px 10px 8px;
+  }
+
   .triage-actions {
     display: flex;
     align-items: center;
@@ -627,7 +636,7 @@
     align-items: center;
     justify-content: center;
     width: 30px;
-    height: 30px;
+    height: 28px;
     border-radius: var(--radius-pill);
     color: var(--text-3);
   }
