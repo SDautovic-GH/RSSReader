@@ -2,7 +2,7 @@ import { FirebaseAdapter } from '../adapters/firebase';
 import { LocalAdapter } from '../adapters/local';
 import type { DataAdapter, Unsubscribe } from '../adapters/types';
 import { fetchAllClientFeeds, isClientOnlyFeed } from '../engine/clientFeeds';
-import { feedDocIdFromUrl, normalizeFeedInput } from '../lib/feedShortcuts';
+import { discoverWebsiteFeed, feedDocIdFromUrl, normalizeFeedInput } from '../lib/feedShortcuts';
 import { hashLink, sha256Hex24 } from '../lib/hash';
 import { getGoogleFaviconUrl, resolveFaviconUrl } from '../lib/sanitize';
 import { countWords, isNewsletterStory } from '../lib/tidyArticle';
@@ -1341,12 +1341,21 @@ class AppStore {
 
   async addFeed(rawUrl: string, title?: string, category?: string): Promise<{ ok: boolean; error?: string; feed?: Feed }> {
     if (!this.adapter || !this.user) return { ok: false, error: 'Sign in required' };
-    const { url, suggestedTitle } = normalizeFeedInput(rawUrl);
-    if (!url) return { ok: false, error: 'Enter a valid feed URL or @handle.' };
+    const { url: normalizedUrl, suggestedTitle } = normalizeFeedInput(rawUrl);
+    if (!normalizedUrl) return { ok: false, error: 'Enter a valid feed URL or @handle.' };
+    let url = normalizedUrl;
+    let discoveredTitle: string | undefined;
+    if (!isClientOnlyFeed(normalizedUrl)) {
+      const discovered = await discoverWebsiteFeed(normalizedUrl);
+      if (discovered?.url) {
+        url = discovered.url;
+        discoveredTitle = discovered.title;
+      }
+    }
     if (this.feeds.some((f) => f.url === url)) {
       return { ok: false, error: 'You are already subscribed to this feed.' };
     }
-    const cleanName = (title || '').trim() || suggestedTitle || url;
+    const cleanName = (title || '').trim() || discoveredTitle || suggestedTitle || url;
     const cleanCat = (category || '').trim() || 'General';
     const feed: Feed = {
       id: crypto.randomUUID(),

@@ -127,7 +127,7 @@
     </header>
 
     <div class="field-group">
-      <label class="field-label" for="add-feed-url">Feed URL, @bsky handle, or substack:name</label>
+      <label class="field-label" for="add-feed-url">Website or feed URL, @bsky, substack:name, medium:user</label>
       <input
         bind:this={urlInputEl}
         id="add-feed-url"
@@ -137,7 +137,7 @@
         autocorrect="off"
         autocapitalize="off"
         spellcheck="false"
-        placeholder="https://example.com/feed.xml"
+        placeholder="https://daringfireball.net or feed URL"
         bind:value={feedUrl}
         required
       />
