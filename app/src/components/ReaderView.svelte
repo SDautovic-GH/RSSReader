@@ -599,7 +599,7 @@
 
   .reader-title {
     font-family: var(--font-reading);
-    font-size: calc(24px * var(--title-scale, 1) * var(--app-zoom, 1));
+    font-size: calc(21px * var(--title-scale, 1) * var(--app-zoom, 1));
     line-height: 1.28;
     font-weight: 550;
     color: var(--text-1);
@@ -612,7 +612,7 @@
 
   @media (max-resolution: 1.25dppx) {
     .reader-title {
-      font-size: round(nearest, calc(24px * var(--title-scale, 1) * var(--app-zoom, 1)), 1px);
+      font-size: round(nearest, calc(21px * var(--title-scale, 1) * var(--app-zoom, 1)), 1px);
     }
   }
 
