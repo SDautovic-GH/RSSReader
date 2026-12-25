@@ -622,7 +622,7 @@ export class FirebaseAdapter implements DataAdapter {
     const q = query(
       this.userCol(uid, 'history'),
       where('readAt', '>', cutoff),
-      orderBy('readAt', 'asc'),
+      orderBy('readAt', 'desc'),
       limit(500),
     );
     return onSnapshot(

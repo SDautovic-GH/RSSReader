@@ -1114,6 +1114,9 @@ class AppStore {
       readAt: Date.now(),
     };
 
+    this.historyRaw = [histItem, ...this.historyRaw.filter((i) => i.link !== histItem.link)];
+    void db.put('history', histItem);
+
     try {
       await Promise.all([
         this.adapter.markReadHash(uid, h, true),
@@ -1159,19 +1162,21 @@ class AppStore {
       await this.adapter.markReadHashes(uid, hashes, true);
       const now = Date.now();
       // Save history for up to 50 items to stay snappy.
+      const histItems: HistoryItem[] = targets.slice(0, 50).map((s) => ({
+        link: s.link,
+        title: s.title,
+        source: s.source,
+        feedUrl: s.feedUrl,
+        excerpt: s.excerpt,
+        author: s.author,
+        timestamp: s.publishedAt ? new Date(s.publishedAt).toISOString() : null,
+        readAt: now,
+      }));
+      const histLinks = new Set(histItems.map((i) => i.link));
+      this.historyRaw = [...histItems, ...this.historyRaw.filter((i) => !histLinks.has(i.link))];
+      void db.putMany('history', histItems);
       await Promise.all(
-        targets.slice(0, 50).map((s) =>
-          this.adapter?.saveHistoryItem(uid, {
-            link: s.link,
-            title: s.title,
-            source: s.source,
-            feedUrl: s.feedUrl,
-            excerpt: s.excerpt,
-            author: s.author,
-            timestamp: s.publishedAt ? new Date(s.publishedAt).toISOString() : null,
-            readAt: now,
-          }),
-        ),
+        histItems.map((item) => this.adapter?.saveHistoryItem(uid, item)),
       );
     } catch (err) {
       console.warn('[markManyRead]', err);
@@ -1197,6 +1202,8 @@ class AppStore {
     next.delete(hash);
     this.readHashes = next;
     void db.setMeta(META_READ_HASHES, Array.from(next));
+    this.historyRaw = this.historyRaw.filter((i) => i.link !== link);
+    void db.delete('history', link);
     const uid = this.user.uid;
     try {
       await Promise.all([
