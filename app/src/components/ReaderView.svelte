@@ -3,7 +3,7 @@
   import Icon from './Icon.svelte';
   import { isBlueskyFeed } from '../engine/clientFeeds';
   import { formatRelativeTime, getHostname, isSafeHttpUrl, safeSetHTML } from '../lib/sanitize';
-  import { cleanStoryBody, countWords, isNewsletterStory } from '../lib/tidyArticle';
+  import { cleanStoryBody, isNewsletterStory } from '../lib/tidyArticle';
   import { appStore } from '../state/app.svelte';
   import type { Story } from '../types';
 
@@ -207,7 +207,6 @@
     return rel ? `${full} · ${rel}` : full;
   });
 
-  const hasThinBody = $derived(!isSocial && countWords(story.body) < 120);
   const showLeadImage = $derived(
     appStore.showImages && isSafeHttpUrl(story.image) && !leadFailed && !bodyHasMedia,
   );
@@ -342,13 +341,6 @@
         <Icon name="arrow-left" size={16} />
         <span>Back</span>
       </button>
-
-      {#if hasThinBody && !appStore.extractingStory && isSafeHttpUrl(story.link)}
-        <a {href} target="_blank" rel="noopener noreferrer" class="open-original-btn">
-          <span>Read at {host || 'source'}</span>
-          <Icon name="external" size={15} />
-        </a>
-      {/if}
     </div>
   </div>
 </article>
@@ -840,30 +832,8 @@
     border-color: var(--ghost-hover-border);
   }
 
-  .open-original-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 36px;
-    padding-inline: 14px;
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--ghost-border);
-    background-color: var(--ghost-bg);
-    color: var(--text-2);
-    font-size: 15px;
-    font-weight: 500;
-    transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
-  }
-
-  .open-original-btn:hover {
-    color: var(--text-1);
-    background-color: var(--ghost-hover-bg);
-    border-color: var(--ghost-hover-border);
-  }
-
   @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
-    .footer-back-btn,
-    .open-original-btn {
+    .footer-back-btn {
       height: 42px;
     }
   }
