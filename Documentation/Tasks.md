@@ -3,8 +3,8 @@
 | Field | Value |
 | :--- | :--- |
 | **Document Type** | Task Registry & Operational Roadmap |
-| **App Name** | Today — RSS Reader Web App (`today.dautovic.com`) |
-| **Current Build** | Build 804 (v2 Phase 0 in `app/`) |
+| **App Name** | Brief — RSS Reader Web App (`brief.dautovic.com`) |
+| **Current Build** | `v2026.12.24.53` (Today Build 804 retired) |
 | **Status** | Active & Deployed |
 | **Last Updated** | 2026-12-24 |
 
@@ -14,12 +14,12 @@
 
 - [x] **Phase 0 Audio Hub Console setup (one-time):** Cloud Text-to-Speech API enabled on `rss-reader-fyi`, Firebase Cloud Storage bucket `rss-reader-fyi.firebasestorage.app` initialized in `us-east1` with 14-day delete lifecycle rule on `voice-audio/`, and Firestore Rules verified active. *(Completed: 2026-12-23)*
 
-- [ ] **Brief clean rebuild (`brief.dautovic.com`, `app/`):**
+- [x] **Brief clean rebuild & cutover (`brief.dautovic.com`, `app/`):** *(Completed: 2026-12-24)*
   - [x] **Phase 0:** Scaffold self-contained Svelte 5 + TypeScript + Vite app in `app/` as **Brief** (`brief.dautovic.com`; pure 2-pane + single-column layout, layered CSS tokens with 0 `!important`, dual `FirebaseAdapter`/`LocalAdapter`, read-only Firestore sync, `TodayV2DB`, root SW/manifest, native `<dialog>` sign-in). *(Completed: 2026-12-24)*
   - [x] **Phase 1 & 2 (Today Parity):** Fixed fresh-device `pullCloudStories` query (`orderBy('fetchedAt', 'desc'), limit(400)` on cold start + backlog merge + `cloud_stories_v2` migration key), added direct client-only fetchers for **Bluesky** and **Newsletter Bridge** (`clientFeeds.ts`), mirrored Today's exact **5-tab floating glass capsule** (`Unread` wave mark, `Bookmarks`, `Audio`, `Library`, `Search`) with standalone iOS viewport height lock (`lockMobileLayoutHeight`), clean status header, grouped Today view with Today-mirror **ghost-pill Jump Bar** + editorial `.cat-rule` section headers + ghost-pill `Mark N read` / `Mark All Read` + Undo, focused in-app **ReaderView** (floating Liquid Glass mobile bar, `Mark unread` top/bottom + `r` shortcut, Media-mode gradient body surface, edge-to-edge mobile photos, `extractArticle`, `tidyArticle`/`tidyEmail`, lightbox, scroll restore), **SearchSheet** (`/` & 5th tab), **AddFeedDialog** (Add + Edit Feed), **AddPodcastDialog**, single-line Podcast controls + synced **Intro Skip (`0/15/30/60s`)** + per-show speed, two-tab iOS-style **Settings** (`Settings` | `Feeds & Podcasts`) with **whole-app `App Zoom` (`100%–150%`)**, reading font, `Show source icons`, `Sort order`, `Deduplicate by title`, `Muted words` (`uiPrefs` sync), `Auto-Refresh`, `Article voice` & `Auto-mark read` (`voiceConfig` sync), and OPML import/export. *(Completed: 2026-12-24)*
   - [x] **Phase 3 (Audio Hub extras):** Queue reorder, paste-a-URL TTS, and showing the private `voiceFeed` RSS link inside Settings. *(Completed: 2026-12-24)*
-  - [ ] **Phase 4 (Cutover & Cleanup):** `discoverFeed` Cloud Function deployed and CORS proxy removed from Brief (`v2026.12.24.53`); remaining step is deleting Today-only root files (`index.html`, `sw.js`, `MajorRevisions/`, etc.) once `today.dautovic.com` is retired.
-  - [ ] **Windows Companion target (later):** Point Windows Companion to Brief once that environment is ready (weeks out).
+  - [x] **Phase 4 (Cutover & Cleanup):** Deployed `discoverFeed` Cloud Function, removed the last CORS proxy from Brief (`v2026.12.24.53`), deleted Today-only root files (`index.html`, `sw.js`, root icons/manifest, `MajorRevisions/`, `tempCodeRunnerFile.ps1`, `scripts/check-rss.mjs`), replaced verifier with `scripts/check-brief.mjs`, and updated `AGENTS.md`. *(Completed: 2026-12-24)*
+- [ ] **Windows Companion target (later):** Point Windows Companion to Brief once that environment is ready (weeks out).
 - [ ] **Firebase Blaze billing sanity check:** Confirm spend at https://console.firebase.google.com/project/rss-reader-fyi/usage/details stays at ~\$0.00/mo under 15-minute `pollFeeds` + `304` `ETag`/`If-Modified-Since` caching.
 - [ ] **Optional Firestore backups / PITR:** Decide whether to enable scheduled Firestore backups or Point-in-Time Recovery (~\$0.05–\$0.15/mo for `feeds`, `saved`, and `readLater`).
 - [ ] **Retire `allorigins.win` fallback:** Remove `allorigins.win` once `extractArticle` and `pollFeeds` prove stable over 2+ weeks.
