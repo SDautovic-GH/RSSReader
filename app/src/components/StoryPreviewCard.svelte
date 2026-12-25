@@ -87,7 +87,8 @@
     const menuW = 196;
     const menuH = 148;
     const left = Math.max(8, Math.min(window.innerWidth - menuW - 8, r.right - menuW));
-    const openAbove = r.top > menuH + 16;
+    const spaceBelow = window.innerHeight - r.bottom - 76;
+    const openAbove = spaceBelow < menuH && r.top > menuH + 16;
     const top = openAbove
       ? Math.max(8, r.top - menuH - 6)
       : Math.min(window.innerHeight - menuH - 8, r.bottom + 6);
@@ -767,7 +768,7 @@
     -webkit-backdrop-filter: blur(24px) saturate(180%);
     backdrop-filter: blur(24px) saturate(180%);
     opacity: 0;
-    transform: translateY(4px) scale(0.97);
+    transform: translateY(-4px) scale(0.97);
     transition:
       display,
       overlay,
@@ -804,7 +805,7 @@
   @starting-style {
     .card-more-menu:popover-open {
       opacity: 0;
-      transform: translateY(4px) scale(0.97);
+      transform: translateY(-4px) scale(0.97);
     }
   }
 
