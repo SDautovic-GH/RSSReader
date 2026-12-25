@@ -482,16 +482,19 @@
     position: absolute;
     inset-block-start: -5px;
     inset-inline-end: -8px;
-    min-width: 15px;
-    height: 15px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
     padding-inline: 4px;
     border-radius: var(--radius-pill);
     background-color: var(--accent);
     color: #ffffff;
-    font-size: 9px;
+    font-size: 10px;
     font-weight: 700;
-    line-height: 15px;
-    text-align: center;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
   }
 
   .rail-badge.is-secondary {

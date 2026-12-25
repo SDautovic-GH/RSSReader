@@ -1454,11 +1454,11 @@
     letter-spacing: 0.05em;
     text-transform: uppercase;
     color: var(--text-3);
-    margin-block-end: 8px;
+    margin-block-end: 4px;
   }
 
   .lib-heading-gap {
-    margin-block-start: 22px;
+    margin-block-start: 16px;
   }
 
   .lib-list {
@@ -1467,21 +1467,21 @@
   }
 
   .lib-folder-item {
-    border-block-end: 1px solid var(--hairline);
+    border-block-end: none;
   }
 
   .lib-folder-row {
     display: flex;
     align-items: center;
-    min-height: 46px;
+    min-height: 36px;
   }
 
   .lib-chevron {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 32px;
-    height: 36px;
+    width: 28px;
+    height: 32px;
     color: var(--text-3);
     flex-shrink: 0;
   }
@@ -1491,7 +1491,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    min-height: 44px;
+    min-height: 36px;
     padding-inline: 2px 6px;
     font-size: calc(15.5px * var(--app-zoom, 1));
     font-weight: 550;
@@ -1502,15 +1502,15 @@
   .lib-feeds {
     display: flex;
     flex-direction: column;
-    padding-inline-start: 28px;
-    padding-block-end: 6px;
+    padding-inline-start: 24px;
+    padding-block-end: 2px;
   }
 
   .lib-feed-row {
     display: flex;
     align-items: center;
     gap: 6px;
-    min-height: 40px;
+    min-height: 32px;
   }
 
   .lib-feed-btn {
@@ -1519,7 +1519,7 @@
     align-items: center;
     gap: 8px;
     min-width: 0;
-    min-height: 38px;
+    min-height: 32px;
     font-size: calc(14.5px * var(--app-zoom, 1));
     color: var(--text-2);
     text-align: start;

@@ -100,6 +100,75 @@
     </div>
   {/if}
 
+  <div class="card-meta">
+    <div class="source-meta">
+      {#if appStore.showSourceIcons}
+        {#if favicon && !faviconFailed}
+          <img
+            src={favicon}
+            alt=""
+            class="source-icon"
+            loading="lazy"
+            referrerpolicy="no-referrer"
+            onerror={handleFaviconError}
+          />
+        {:else}
+          <span class="source-dot" aria-hidden="true"></span>
+        {/if}
+      {/if}
+      <div class="meta-text">
+        <span class="source-name">{story.source || fallbackHost}</span>
+        {#if timeLabel}
+          <span class="source-time">{timeLabel}</span>
+        {/if}
+      </div>
+    </div>
+
+    <div class="triage-actions">
+      {#if !durable}
+        <button
+          type="button"
+          class="act-btn"
+          aria-label="Mark read"
+          title="Mark read"
+          onclick={(e) => stopAndRun(e, () => void appStore.markRead(story))}
+        >
+          <Icon name="check" size={16} />
+        </button>
+      {/if}
+      <button
+        type="button"
+        class={['act-btn', inLater && 'active']}
+        aria-label={inLater ? 'Remove from Read Later' : 'Add to Read Later'}
+        aria-pressed={inLater}
+        title={inLater ? 'Remove from Read Later' : 'Read Later'}
+        onclick={(e) => stopAndRun(e, () => void appStore.toggleReadLater(story))}
+      >
+        <Icon name="bookmark" size={15} filled={inLater} />
+      </button>
+      <button
+        type="button"
+        class={['act-btn', inVoice && 'active']}
+        aria-label={inVoice ? 'Remove from Listen Later' : 'Add to Listen Later'}
+        aria-pressed={inVoice}
+        title={inVoice ? 'Remove from Listen Later' : 'Listen Later'}
+        onclick={(e) => stopAndRun(e, () => void appStore.toggleListenLater(story))}
+      >
+        <Icon name="headphones" size={15} filled={inVoice} />
+      </button>
+      <button
+        type="button"
+        class={['act-btn', isSaved && 'active']}
+        aria-label={isSaved ? 'Unsave' : 'Save'}
+        aria-pressed={isSaved}
+        title={isSaved ? 'Unsave' : 'Save'}
+        onclick={(e) => stopAndRun(e, () => void appStore.toggleSaved(story))}
+      >
+        <Icon name="star" size={15} filled={isSaved} />
+      </button>
+    </div>
+  </div>
+
   <div class="card-body-row">
     {#if showSmallThumb}
       <a {href} onclick={openInReader} class="card-thumb" tabindex="-1" aria-hidden="true">
@@ -177,75 +246,6 @@
       </a>
     </div>
   {/if}
-
-  <div class="card-meta">
-    <div class="source-meta">
-      {#if appStore.showSourceIcons}
-        {#if favicon && !faviconFailed}
-          <img
-            src={favicon}
-            alt=""
-            class="source-icon"
-            loading="lazy"
-            referrerpolicy="no-referrer"
-            onerror={handleFaviconError}
-          />
-        {:else}
-          <span class="source-dot" aria-hidden="true"></span>
-        {/if}
-      {/if}
-      <div class="meta-text">
-        <span class="source-name">{story.source || fallbackHost}</span>
-        {#if timeLabel}
-          <span class="source-time">{timeLabel}</span>
-        {/if}
-      </div>
-    </div>
-
-    <div class="triage-actions">
-      {#if !durable}
-        <button
-          type="button"
-          class="act-btn"
-          aria-label="Mark read"
-          title="Mark read"
-          onclick={(e) => stopAndRun(e, () => void appStore.markRead(story))}
-        >
-          <Icon name="check" size={16} />
-        </button>
-      {/if}
-      <button
-        type="button"
-        class={['act-btn', inLater && 'active']}
-        aria-label={inLater ? 'Remove from Read Later' : 'Add to Read Later'}
-        aria-pressed={inLater}
-        title={inLater ? 'Remove from Read Later' : 'Read Later'}
-        onclick={(e) => stopAndRun(e, () => void appStore.toggleReadLater(story))}
-      >
-        <Icon name="bookmark" size={15} filled={inLater} />
-      </button>
-      <button
-        type="button"
-        class={['act-btn', inVoice && 'active']}
-        aria-label={inVoice ? 'Remove from Listen Later' : 'Add to Listen Later'}
-        aria-pressed={inVoice}
-        title={inVoice ? 'Remove from Listen Later' : 'Listen Later'}
-        onclick={(e) => stopAndRun(e, () => void appStore.toggleListenLater(story))}
-      >
-        <Icon name="headphones" size={15} filled={inVoice} />
-      </button>
-      <button
-        type="button"
-        class={['act-btn', isSaved && 'active']}
-        aria-label={isSaved ? 'Unsave' : 'Save'}
-        aria-pressed={isSaved}
-        title={isSaved ? 'Unsave' : 'Save'}
-        onclick={(e) => stopAndRun(e, () => void appStore.toggleSaved(story))}
-      >
-        <Icon name="star" size={15} filled={isSaved} />
-      </button>
-    </div>
-  </div>
 </article>
 
 <style>
@@ -312,15 +312,15 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 16px 14px 0;
+    padding: 14px 14px 0;
     font-size: calc(12px * var(--app-zoom, 1));
     font-size: round(nearest, calc(12px * var(--app-zoom, 1)), 1px);
     font-weight: 550;
     color: var(--text-3);
   }
 
-  .social-repost-pill + .card-body-row {
-    padding-block-start: 6px;
+  .social-repost-pill + .card-meta {
+    padding-block-start: 4px;
   }
 
   .social-parent-card {
@@ -381,8 +381,12 @@
     display: flex;
     align-items: flex-start;
     gap: 12px;
-    padding: 18px 14px 0;
+    padding: 6px 14px 16px;
     min-width: 0;
+  }
+
+  .media-card.has-large-photo .card-body-row {
+    padding-block-end: 0;
   }
 
   /* Float small thumbnails inside flow-root so text wraps full-width underneath; overflow: clip avoids creating a BFC. */
@@ -462,9 +466,9 @@
     transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 
-  /* Full-width 16:9 editorial picture spanning story left-to-right (below text, above meta). */
+  /* Full-width 16:9 editorial picture spanning story left-to-right (below text). */
   .card-large-wrap {
-    padding: 10px 14px 0;
+    padding: 10px 14px 16px;
   }
 
   .card-large-photo {
@@ -547,13 +551,13 @@
     color: var(--text-2);
   }
 
-  /* 3. Bottom attribution & triage bar */
+  /* 1. Top attribution & triage bar */
   .card-meta {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 10px 14px 18px;
+    padding: 12px 14px 0;
     min-width: 0;
   }
 
@@ -561,7 +565,7 @@
     flex: 1 1 auto;
     display: flex;
     align-items: center;
-    gap: 9px;
+    gap: 7px;
     font-size: calc(12.5px * var(--text-scale, 1) * var(--app-zoom, 1));
     font-size: round(nearest, calc(12.5px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
     color: var(--text-3);
@@ -569,9 +573,9 @@
   }
 
   .source-icon {
-    width: 1.55em;
-    height: 1.55em;
-    border-radius: 0.35em;
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
     object-fit: cover;
     flex-shrink: 0;
   }
@@ -587,9 +591,9 @@
   .meta-text {
     flex: 1 1 auto;
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 1px;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 6px;
     min-width: 0;
   }
 
