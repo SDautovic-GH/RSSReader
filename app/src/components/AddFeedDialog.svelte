@@ -290,6 +290,10 @@
     font-size: 14.5px;
   }
 
+  .field-group select {
+    border-radius: var(--radius-pill);
+  }
+
   .field-group input:focus,
   .field-group select:focus {
     outline: 2px solid var(--accent);
