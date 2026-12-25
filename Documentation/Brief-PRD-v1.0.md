@@ -1,0 +1,123 @@
+# Brief — Product Requirements Document (v1.0)
+
+| Field | Value |
+| :--- | :--- |
+| **Document Type** | Product Requirements Document (Living Reference) |
+| **App Name** | Brief (`brief.dautovic.com`) |
+| **Current Version** | `v2026.12.24.53` |
+| **Stack** | Svelte 5 + TypeScript + Vite (`app/`), Firebase Blaze (`firebase-functions/`), Cloudflare Pages & Email Worker |
+| **Design Standard** | Apple HIG Dynamic Type — see [Brief-Design-System.md](Brief-Design-System.md) |
+| **Last Updated** | 2026-12-24 |
+
+---
+
+## 1. Product Overview & Core Principles
+
+**Brief** is a fast, calm, personal RSS, social, newsletter, and podcast reader PWA replacing legacy Today (Build 804, retired 2026-12-24).
+
+| Principle | Requirement |
+| :--- | :--- |
+| **The "Calm App" Mandate** | Nothing on screen shifts unexpectedly during background refreshes; elements move only on direct user action. |
+| **Desktop + Mobile Parity** | Every visual, color, typography, and behavioral change lands on both desktop and mobile in the same commit, respecting only intentional platform differences (`#0a0a0a` desktop dark vs. `#000000` mobile OLED; mobile `•••` popover vs. desktop inline triage icons). |
+| **Zero CORS Proxies** | All RSS polling, article extraction, feed discovery, podcast APIs, and neural TTS run server-side through Firebase Cloud Functions. Only Bluesky and the Newsletter Bridge Worker are fetched directly (both send CORS headers). |
+| **Universal-First Reader Cleanup** | Reader cleanup and media handling apply universally across all feeds (zero domain-gated hacks) and stay aligned across `firebase-functions/index.js` (`preCleanDocument`) and `app/src/lib/tidyArticle.ts`. |
+| **Apple HIG Typography & Clean CSS** | Follow [Brief-Design-System.md](Brief-Design-System.md): `0 !important`, `0 text-decoration: underline`, pill-shaped buttons (`9999px`), 1x monitor font rounding gated to `max-resolution: 1.25dppx`, and exact device media queries. |
+
+---
+
+## 2. Architecture & Module Map (`app/src/`)
+
+| Layer | Files | Responsibility |
+| :--- | :--- | :--- |
+| **Entry & Types** | `main.ts`, `App.svelte`, `types.ts`, `vite-env.d.ts` | Mount root shell, top-level view orchestration, shared domain interfaces. |
+| **State** | `state/app.svelte.ts`, `state/audio.svelte.ts` | Reactive Svelte 5 rune stores for stories, buckets, Top Stories, reading prefs, podcasts, Listen Later queue, and persistent audio playback (`Media Session API`). |
+| **Adapters** | `adapters/types.ts`, `adapters/firebase.ts`, `adapters/local.ts` | `DataAdapter` interface with dual cloud (`FirebaseAdapter`: Firestore + Cloud Functions) and offline preview (`LocalAdapter`: IndexedDB/sample seed) implementations. |
+| **Engine** | `engine/clientFeeds.ts`, `engine/topStories.ts` | Direct client fetchers for Bluesky & Newsletter Bridge; habit-based Top Stories ranking engine (30-day reading tally + consensus + recency, max 2/source). |
+| **Storage** | `storage/boot.ts`, `storage/db.ts` | Synchronous pre-paint boot prefs (`localStorage` key `today_v2_boot`), CSS custom property application, and IndexedDB wrapper (`TodayV2DB`, v1). |
+| **Utilities** | `lib/feedShortcuts.ts`, `lib/hash.ts`, `lib/mobileViewport.ts`, `lib/sanitize.ts`, `lib/tidyArticle.ts`, `lib/version.ts` | Feed input normalization (`@handle`, `medium:`, `youtube:`), OPML import/export, SHA-256 hashing, standalone iOS viewport height lock, DOMPurify/URL sanitization, universal Reader cleanup, and `APP_VERSION`. |
+| **Components** | `Sidebar.svelte`, `MobileTabBar.svelte`, `StoryPreviewCard.svelte`, `ReaderView.svelte`, `AudioHubView.svelte`, `AudioMiniPlayer.svelte`, `SearchSheet.svelte`, `SettingsDialog.svelte`, `AddFeedDialog.svelte`, `AddPodcastDialog.svelte`, `SignInDialog.svelte`, `UndoToast.svelte`, `Icon.svelte` | Focused UI components using native `<dialog>` sheets and top-layer `popover="auto"` menus. |
+| **Styles** | `styles/layers.css`, `styles/tokens.css`, `styles/base.css`, `styles/selects.css` | CSS cascade layer order, light/dark color tokens, font stacks, optical sizing, and native `<select>` progressive enhancement (`base-select` on desktop, native picker on iOS). |
+
+---
+
+## 3. Views & Navigation
+
+| Surface | Behavior |
+| :--- | :--- |
+| **Desktop 2-Pane Layout** | Collapsible left sidebar (expanded list or compact icon rail with optically centered badges & active accent fill) + sticky top header + centered single-column reading stream or Reader pane. |
+| **Mobile 5-Tab Floating Capsule** | Fixed bottom Liquid Glass capsule (`Unread`, `Bookmarks`, `Audio`, `Library`, `Search`) respecting `lockMobileLayoutHeight()` for iOS Safari 115% zoom. Double-tapping a multi-tab screen (`Bookmarks`, `Audio`) toggles between its sub-tabs. |
+| **Unread (Grouped Home)** | Groups unread stories by section order (with optional **Top Stories** section first), paired with a horizontal ghost-pill **Jump Bar** (desktop `14px` left axis aligned with section title and story text), `Mark N read` per section, and `Mark All Read` with Undo toast. |
+| **Top Stories** | Purely habit-based (no hardcoded authority tables): scores recent unread stories using the user's 30-day reading tally (synced via `uiPrefs.readingTally` + History fallback), multi-feed consensus, and recency, capped at 2 stories per source. Toggleable in Settings. |
+| **Bookmarks & History** | Sub-tabs for **Read Later**, **Saved**, and **History** (cross-device 90-day reading archive). |
+| **Library (Mobile)** | Compact folder/feed browser with quick `Add Feed` / `Add Podcast` actions, per-feed pre-fetch toggle, intro-skip dropdown, and delete action. |
+| **Search (`/` & 5th tab)** | Top-anchored Spotlight-style `<dialog>` (fixed header, dynamic results height) searching across Unread, Read Later, Saved, Listen Later, Podcasts, and History with scope chips. |
+
+---
+
+## 4. Reading Experience & Story Cards
+
+| Feature | Specification |
+| :--- | :--- |
+| **Card Anatomy** | Optional repost attribution pill, headline/excerpt (or merged title + excerpt), optional quoted/reposted card (`.social-parent-card` with `flow-root` wrapping), optional media, and a single balanced bottom footer: `[Icon · Source · Time]` left + right-side triage actions. |
+| **Triage Controls** | **Desktop:** inline `✓`, `Bookmark`, `Headphones`, `Star` (`34×32px` buttons; `18px` source icon, `14px` meta). **Mobile:** `✓` + `•••` (`36×34px` buttons; `19px` source icon, `15px` meta) opening a native top-layer `popover="auto"` frosted menu (opens downward by default, flips near bottom bar, synchronous `onbeforetoggle` prevents click-through). |
+| **Picture Modes** | `Off`, `Small` (right-floating thumbnail inside `display: flow-root`), and `Large` (default, full-width 16:9 card image). |
+| **Social Formatting** | Bolds the opening sentence/lead (first ~8 words) when no separate title exists, respects separate **Social Preview Lines** (default `10`) vs. **Preview Lines** (default `4`), and preserves quoted/reposted cards. |
+| **In-App `ReaderView`** | Focused distraction-free reader (`24px` title, `17px` prose), floating Liquid Glass mobile toolbar, **Mark unread** button (plus `r` shortcut), `extractArticle` on-demand Tier B fetch, `tidyArticle` cleanup, image lightbox, and scroll position restore on Back. |
+
+---
+
+## 5. Audio Hub (Listen Later & Podcasts)
+
+| Feature | Specification |
+| :--- | :--- |
+| **Listen Later (Neural TTS)** | Uses Cloud TTS (`synthesizeVoice`, Chirp 3 HD / WaveNet with monthly free-tier caps, paywall snippet guard, and Cloud Storage MP3 caching) plus native public audio passthrough when feeds include an enclosure. |
+| **Queue Extras** | Reorder queue via `chevron-up` / `chevron-down` buttons (`reorderVoiceQueue` persisting sequential `order: 1..N`); **+ Add URL** inline form (`addVoiceUrl`) that extracts article metadata/content via `extractArticle` and queues TTS or native audio; **Show/Hide played** toggle. |
+| **Private Podcast RSS** | Settings → Voice & Audio shows the token-protected `voiceFeed` RSS URL (`?u=...&t=...`) with auto-load, **Copy link** (`Copied` feedback), and **Rotate token** (with confirmation). |
+| **Podcasts** | iTunes Search + RSS subscribe/refresh/unsubscribe via `podcastApi`; full-width `All Podcasts (N)` filter and sort (`Most recent`, `Oldest first`, `By podcast`) on Row 1; subbar with per-show **Intro Skip (`0/15/30/60s`)**, **Show/Hide played**, `+ Add Podcast`, and `↻ Refresh`; artwork proxy fallback. |
+| **Persistent Mini-Player** | `AudioMiniPlayer` floats across all views (swiping/collapsing to compact pill), integrates Media Session API (lock-screen/background controls), ±15s skip, seek slider, per-show speed, and synced resume positions. |
+
+---
+
+## 6. Data, Sync & Backend (`rss-reader-fyi`)
+
+| Component | Purpose |
+| :--- | :--- |
+| **4-Store Read/Unread Lockstep** | Every read/unread change updates `localStorage`, IndexedDB (`TodayV2DB`), Firestore `state/readState.readHashes` (`arrayUnion`/`arrayRemove`), and `history` in sync. |
+| **`pollFeeds`** | 15-minute Cloud Scheduler tick (`us-central1`, Node 22, `512 MiB`, `minInstances: 0`, `maxInstances: 1`) honoring per-user `autoRefresh` and `ETag` / `If-Modified-Since` (`304` skip). Writes `users/{uid}/stories` (7d TTL). |
+| **`extractArticle`** | Auth-protected, SSRF-guarded `@mozilla/readability` + `linkedom` extractor returning `{ ok, title, byline, content, wordCount, ogImage, audioUrl }`. |
+| **`synthesizeVoice`** | Auth-protected TTS synthesizer + `getToken` / `rotateToken` / `deleteAudio` actions. |
+| **`voiceFeed`** | Token-protected private Podcast RSS feed (`timingSafeEqual` token check) synced from `users/{uid}/voiceQueue`. |
+| **`podcastApi`** | Auth-protected iTunes Search, RSS subscribe/refresh/unsubscribe, and artwork proxy. |
+| **`discoverFeed`** | Auth-protected, SSRF-guarded RSS/Atom autodiscovery (`<link rel="alternate">` + `/feed`, `/rss.xml`, `/atom.xml` fallbacks), replacing all client CORS proxies. |
+| **Direct Client Feeds** | Bluesky public API and `today-newsletter-bridge` Cloudflare Worker (`proxy/cloudflare-newsletter-worker.js`). |
+| **Ops & Cost Guardrails** | \$5/mo Cloud Run Functions spend cap, `minInstances: 0`, 1-day Artifact Registry cleanup, Firestore TTL on `stories.expireAt` (7d) and `history.expireAt` (90d). |
+
+---
+
+## 7. Settings & Feed Management
+
+Two-tab native `<dialog>` (**Settings** | **Feeds & Podcasts**) styled as iOS grouped lists:
+
+| Group | Settings |
+| :--- | :--- |
+| **Display & Reading** | **App Zoom** (`100%–150%`, default `110%`), **Theme** (`System` / `Light` / `Dark`), **Font** (`San Francisco`, `Inter`, `Georgia`, `Charter`, `Rounded`), **Title Size** & **Text Size** (`Compact` / `Default` / `Large` / `XL`), **Pictures** (`Off` / `Small` / `Large`), **Preview Lines** (default `4`), **Social Preview Lines** (default `10`), **Merge Title & Preview**, **Show source icons**. |
+| **Feed Behavior** | **Sort order** (default `Oldest first`), **Top Stories** toggle, **Deduplicate by title**, **Auto-Refresh** interval, **Muted words** chip manager. |
+| **Voice & Audio** | **Voice** (Chirp 3 HD / WaveNet), **Auto-mark read when finished**, **Show played episodes**, **Private Podcast RSS** (Copy / Rotate token). |
+| **Account** | Full-width email display, subscription counts, Sign out, Reset defaults. |
+| **Feeds & Podcasts Tab** | Section ordering (up/down), per-feed edit / pre-fetch toggle / delete, per-podcast intro skip & unsubscribe, **OPML import & export**. |
+| **Add Feed Shortcuts** | Supports direct RSS/Atom URLs, bare website homepages (via `discoverFeed`), Bluesky `@handle`, `medium:username`, and `youtube:channel_id`. |
+
+---
+
+## 8. Build, Versioning & Verification
+
+| Step | Command / Rule |
+| :--- | :--- |
+| **Deploy (`brief.dautovic.com`)** | Pushing `app/` to `origin/main` auto-deploys via Cloudflare Pages (`Root directory: app`, `Build command: npm run build`, `Build output directory: dist`). |
+| **Deploy Cloud Functions** | `npx -y firebase-tools@latest deploy --only functions --project rss-reader-fyi` (keep source in `firebase-functions/`, never root `functions/`). |
+| **Version Sync** | Bump `APP_VERSION` in `app/src/lib/version.ts` (`'YYYY.MM.DD.N'`) and match `CACHE_NAME = 'brief-YYYY.MM.DD.N'` in `app/public/sw.js` on every deployable change. |
+| **Verification Gate** | `node scripts/check-brief.mjs --smoke` — verifies version sync, `0 !important` / `0 text-decoration: underline` / `0` CORS proxies, `node --check firebase-functions/index.js`, `svelte-check`, `vite build`, and 4 headless Chrome viewports (`desktop-dark`, `desktop-light`, `mobile-dark`, `mobile-light`). |
+
+---
+
+*Brief • PRD v1.0 • 2026-12-24*

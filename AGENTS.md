@@ -12,6 +12,7 @@ Always consult the project documentation before modifying any code:
 
 | Document | Purpose |
 | :--- | :--- |
+| **[Documentation/Brief-PRD-v1.0.md](Documentation/Brief-PRD-v1.0.md)** | Brief PRD v1.0: architecture/module map, views, Reader pipeline, Audio Hub, backend topology, and settings catalog. |
 | **[Documentation/Brief-Design-System.md](Documentation/Brief-Design-System.md)** | Brief Design System: Apple HIG Dynamic Type scale, 1x vs HiDPI rounding, color tokens, and layout/component invariants (`app/`). |
 | **[Documentation/Tasks.md](Documentation/Tasks.md)** | Rolling task registry: open follow-ups, blockers, and major completed milestones (maintained automatically by agents). |
 | **[Documentation/Blaze-Backend-Architecture-Plan.md](Documentation/Blaze-Backend-Architecture-Plan.md)** | Firebase Blaze backend architecture (`extractArticle`, `pollFeeds`, `synthesizeVoice`, `voiceFeed`, `podcastApi`, `discoverFeed`, 7d/90d Firestore TTL) and cost guardrails. |
