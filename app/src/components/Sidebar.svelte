@@ -494,18 +494,16 @@
 
   .sidebar.collapsed .smart-btn.active {
     background-color: rgba(17, 24, 39, 0.09);
-    color: var(--text-1);
+    color: var(--accent);
   }
 
   :global(:root.dark) .sidebar.collapsed .smart-btn.active {
     background-color: rgba(255, 255, 255, 0.13);
-    color: #f5f5f7;
   }
 
   @media (prefers-color-scheme: dark) {
     :global(:root:not(.light)) .sidebar.collapsed .smart-btn.active {
       background-color: rgba(255, 255, 255, 0.13);
-      color: #f5f5f7;
     }
   }
 
