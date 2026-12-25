@@ -1220,7 +1220,7 @@
   .cat-end {
     display: flex;
     justify-content: flex-end;
-    padding: 4px 14px 0;
+    padding: 12px 14px 0;
   }
 
   .mark-section-btn {
