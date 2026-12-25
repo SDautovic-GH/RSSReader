@@ -269,7 +269,8 @@
 <style>
   .search-dialog {
     width: min(calc(100vw - 20px), 560px);
-    max-height: min(84vh, 660px);
+    max-height: min(76vh, 640px);
+    margin: min(12vh, 96px) auto auto;
     padding: 0;
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
@@ -302,9 +303,20 @@
   .search-inner {
     display: flex;
     flex-direction: column;
-    max-height: min(84vh, 660px);
+    max-height: min(76vh, 640px);
     padding: 14px 14px 10px;
     gap: 10px;
+  }
+
+  @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
+    .search-dialog {
+      margin: max(12px, calc(env(safe-area-inset-top, 0px) + 8px)) auto auto;
+      max-height: min(82dvh, 640px);
+    }
+
+    .search-inner {
+      max-height: min(82dvh, 640px);
+    }
   }
 
   .search-input-row {
