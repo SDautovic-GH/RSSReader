@@ -5,14 +5,97 @@
   import { appStore } from '../state/app.svelte';
   import type { Feed, PictureMode, PodcastShow, TextScale, ThemeMode } from '../types';
 
+  type SettingsSection = 'appearance' | 'reading' | 'audio' | 'feeds' | 'podcasts' | 'account';
+  type NavIcon = 'contrast' | 'bookshelf' | 'headphones' | 'rss' | 'podcast' | 'settings';
+
+  interface SectionMeta {
+    id: SettingsSection;
+    label: string;
+    subtitle: string;
+    icon: NavIcon;
+  }
+
+  const NAV_GROUPS: Array<{ label: string; items: SectionMeta[] }> = [
+    {
+      label: 'Preferences',
+      items: [
+        {
+          id: 'appearance',
+          label: 'Appearance',
+          subtitle: 'Theme, zoom, typography, and icons.',
+          icon: 'contrast',
+        },
+        {
+          id: 'reading',
+          label: 'Reading & Cards',
+          subtitle: 'Top Stories, pictures, previews, sorting, and filters.',
+          icon: 'bookshelf',
+        },
+        {
+          id: 'audio',
+          label: 'Voice & Audio',
+          subtitle: 'Article speech, playback, and private podcast RSS.',
+          icon: 'headphones',
+        },
+      ],
+    },
+    {
+      label: 'Library',
+      items: [
+        {
+          id: 'feeds',
+          label: 'Feeds',
+          subtitle: 'Subscriptions, OPML backup, and section order.',
+          icon: 'rss',
+        },
+        {
+          id: 'podcasts',
+          label: 'Podcasts',
+          subtitle: 'Shows, intro skip, and subscriptions.',
+          icon: 'podcast',
+        },
+      ],
+    },
+    {
+      label: 'System',
+      items: [
+        {
+          id: 'account',
+          label: 'General & Account',
+          subtitle: 'Background refresh, sync status, and defaults.',
+          icon: 'settings',
+        },
+      ],
+    },
+  ];
+
+  const ALL_SECTIONS = NAV_GROUPS.flatMap((g) => g.items);
+
   let dialogEl: HTMLDialogElement | undefined = $state();
   let fileInputEl: HTMLInputElement | undefined = $state();
+  let detailScrollEl: HTMLDivElement | undefined = $state();
   let pressedOutside = false;
-  let mainTab = $state<'settings' | 'library'>('settings');
-  let subTab = $state<'feeds' | 'podcasts'>('feeds');
+  let activeSection = $state<SettingsSection>('appearance');
+  let mobileLevel = $state<'root' | 'detail'>('root');
   let muteInput = $state('');
   let feedCopied = $state(false);
   let copyTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const activeMeta = $derived(
+    ALL_SECTIONS.find((s) => s.id === activeSection) ?? ALL_SECTIONS[0],
+  );
+
+  function selectSection(id: SettingsSection): void {
+    activeSection = id;
+    mobileLevel = 'detail';
+    if (detailScrollEl) detailScrollEl.scrollTop = 0;
+  }
+
+  function countForSection(id: SettingsSection): number | null {
+    if (id === 'feeds') return appStore.feeds.length;
+    if (id === 'podcasts') return appStore.podcastShows.length;
+    return null;
+  }
 
   async function copyVoiceFeedUrl(): Promise<void> {
     if (!appStore.voiceFeedUrl) return;
@@ -121,6 +204,7 @@
   $effect(() => {
     if (!dialogEl) return;
     if (appStore.settingsOpen && !dialogEl.open) {
+      mobileLevel = 'root';
       dialogEl.showModal();
     } else if (!appStore.settingsOpen && dialogEl.open) {
       dialogEl.close();
@@ -164,6 +248,7 @@
 
   function handleClose(): void {
     if (dialogEl) dialogEl.returnValue = '';
+    mobileLevel = 'root';
     appStore.closeSettings();
   }
 </script>
@@ -177,9 +262,23 @@
   onpointerdown={handlePointerDown}
   onpointerup={handlePointerUp}
 >
-  <div class="settings-shell">
+  <div class="settings-shell" data-mobile-level={mobileLevel}>
     <header class="settings-head">
-      <h1 id="settings-title" class="settings-title">Settings</h1>
+      <div class="settings-head-left">
+        <button
+          type="button"
+          class="settings-back-btn"
+          onclick={() => (mobileLevel = 'root')}
+          aria-label="Back to Settings"
+        >
+          <Icon name="chevron-left" size={18} />
+          <span>Settings</span>
+        </button>
+        <h1 id="settings-title" class="settings-title">
+          <span class="title-root">Settings</span>
+          <span class="title-detail">{activeMeta.label}</span>
+        </h1>
+      </div>
       <button
         type="button"
         class="settings-close"
@@ -190,519 +289,435 @@
       </button>
     </header>
 
-    <div class="settings-top-tabs">
-      <div class="segmented segmented-full" role="tablist" aria-label="Settings sections">
-        <button
-          type="button"
-          role="tab"
-          class="seg-btn"
-          data-active={mainTab === 'settings' ? 'true' : 'false'}
-          aria-selected={mainTab === 'settings'}
-          onclick={() => (mainTab = 'settings')}
-        >
-          Settings
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="seg-btn"
-          data-active={mainTab === 'library' ? 'true' : 'false'}
-          aria-selected={mainTab === 'library'}
-          onclick={() => (mainTab = 'library')}
-        >
-          Feeds &amp; Podcasts
-        </button>
-      </div>
-    </div>
-
-    <div class="settings-scroll">
-      {#if mainTab === 'settings'}
-        <!-- REFRESH -->
-        <section class="settings-group">
-          <h2 class="settings-section-label">Refresh</h2>
-          <div class="settings-list">
-            <div class="settings-row">
-              <label class="settings-item-label" for="pref-auto-refresh">Auto-Refresh</label>
-              <select
-                id="pref-auto-refresh"
-                class="settings-select"
-                value={String(appStore.autoRefresh)}
-                onchange={(e) =>
-                  appStore.setAutoRefresh(Number((e.currentTarget as HTMLSelectElement).value))}
-              >
-                <option value="0">Off</option>
-                <option value="15">15 minutes</option>
-                <option value="30">30 minutes</option>
-                <option value="60">1 hour</option>
-              </select>
-            </div>
-          </div>
-        </section>
-
-        <!-- APPEARANCE -->
-        <section class="settings-group">
-          <h2 class="settings-section-label">Appearance</h2>
-          <div class="settings-list">
-            <div class="settings-row">
-              <label class="settings-item-label" for="pref-theme">Theme</label>
-              <select
-                id="pref-theme"
-                class="settings-select"
-                value={appStore.theme}
-                onchange={(e) =>
-                  appStore.setTheme((e.currentTarget as HTMLSelectElement).value as ThemeMode)}
-              >
-                <option value="system">Auto</option>
-                <option value="light">Light</option>
-                <option value="dark">Dark</option>
-              </select>
-            </div>
-
-            <div class="settings-row settings-row-stacked">
-              <div class="range-head">
-                <label class="settings-item-label" for="app-zoom-slider">App Zoom</label>
-                <div class="zoom-stepper">
-                  <button
-                    type="button"
-                    class="zoom-step-btn"
-                    aria-label="Decrease App Zoom by 1%"
-                    disabled={appStore.appZoom <= 100}
-                    onclick={() => appStore.setAppZoom(appStore.appZoom - 1)}
-                  >
-                    −
-                  </button>
-                  <span class="settings-value zoom-val" id="app-zoom-val">{appStore.appZoom}%</span>
-                  <button
-                    type="button"
-                    class="zoom-step-btn"
-                    aria-label="Increase App Zoom by 1%"
-                    disabled={appStore.appZoom >= 150}
-                    onclick={() => appStore.setAppZoom(appStore.appZoom + 1)}
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
-              <input
-                id="app-zoom-slider"
-                type="range"
-                min="100"
-                max="150"
-                step="1"
-                value={appStore.appZoom}
-                class="settings-range"
-                oninput={(e) =>
-                  appStore.setAppZoom(Number((e.currentTarget as HTMLInputElement).value))}
-              />
-            </div>
-
-            <div class="settings-row">
-              <label class="settings-item-label" for="pref-font-family">Font</label>
-              <select
-                id="pref-font-family"
-                class="settings-select"
-                value={appStore.fontFamily}
-                onchange={(e) =>
-                  appStore.setFontFamily((e.currentTarget as HTMLSelectElement).value)}
-              >
-                <option value="system">San Francisco</option>
-                <option value="inter">Inter</option>
-                <option value="serif">Georgia</option>
-                <option value="charter">Charter</option>
-                <option value="rounded">Rounded</option>
-              </select>
-            </div>
-
-            <div class="settings-row">
-              <label class="settings-item-label" for="pref-title-scale">Title Size</label>
-              <select
-                id="pref-title-scale"
-                class="settings-select"
-                value={appStore.titleScale}
-                onchange={(e) =>
-                  appStore.setTitleScale((e.currentTarget as HTMLSelectElement).value as TextScale)}
-              >
-                <option value="compact">Compact</option>
-                <option value="default">Default</option>
-                <option value="comfortable">Large</option>
-                <option value="large">XL</option>
-              </select>
-            </div>
-
-            <div class="settings-row">
-              <label class="settings-item-label" for="pref-text-scale">Text Size</label>
-              <select
-                id="pref-text-scale"
-                class="settings-select"
-                value={appStore.textScale}
-                onchange={(e) =>
-                  appStore.setTextScale((e.currentTarget as HTMLSelectElement).value as TextScale)}
-              >
-                <option value="compact">Compact</option>
-                <option value="default">Default</option>
-                <option value="comfortable">Large</option>
-                <option value="large">XL</option>
-              </select>
-            </div>
-
-            <div class="settings-row">
-              <span class="settings-item-label">Show source icons</span>
-              <button
-                type="button"
-                class="toggle-switch"
-                data-on={appStore.showSourceIcons ? 'true' : 'false'}
-                role="switch"
-                aria-checked={appStore.showSourceIcons}
-                aria-label="Show source icons"
-                onclick={() => appStore.setShowSourceIcons(!appStore.showSourceIcons)}
-              ></button>
-            </div>
-          </div>
-        </section>
-
-        <!-- CARDS & STORIES -->
-        <section class="settings-group">
-          <h2 class="settings-section-label">Cards &amp; Stories</h2>
-          <div class="settings-list">
-            <div class="settings-row">
-              <div class="settings-row-copy">
-                <span class="settings-item-label">Top Stories</span>
-                <p class="settings-hint">Highlight top 5 stories based on what you read</p>
-              </div>
-              <button
-                type="button"
-                class="toggle-switch"
-                data-on={appStore.showTopStories ? 'true' : 'false'}
-                role="switch"
-                aria-checked={appStore.showTopStories}
-                aria-label="Top Stories"
-                onclick={() => appStore.setShowTopStories(!appStore.showTopStories)}
-              ></button>
-            </div>
-
-            <div class="settings-row">
-              <label class="settings-item-label" for="pref-pictures">Pictures</label>
-              <select
-                id="pref-pictures"
-                class="settings-select"
-                value={appStore.pictureMode}
-                onchange={(e) =>
-                  appStore.setPictureMode(
-                    (e.currentTarget as HTMLSelectElement).value as PictureMode,
-                  )}
-              >
-                <option value="off">Off</option>
-                <option value="small">Small</option>
-                <option value="large">Large</option>
-              </select>
-            </div>
-
-            <div class="settings-row">
-              <div class="settings-row-copy">
-                <span class="settings-item-label">Merge heading with text</span>
-                <p class="settings-hint">Flow headline inline with preview text</p>
-              </div>
-              <button
-                type="button"
-                class="toggle-switch"
-                data-on={appStore.mergeTitlePreview ? 'true' : 'false'}
-                role="switch"
-                aria-checked={appStore.mergeTitlePreview}
-                aria-label="Merge heading with text"
-                onclick={() => appStore.setMergeTitlePreview(!appStore.mergeTitlePreview)}
-              ></button>
-            </div>
-
-            <div class="settings-row settings-row-stacked">
-              <div class="range-head">
-                <label class="settings-item-label" for="feed-lines-slider">Feed preview lines</label>
-                <span class="settings-value" id="feed-lines-val">
-                  {appStore.excerptLines === 0
-                    ? 'Off'
-                    : appStore.excerptLines === 1
-                      ? '1 line'
-                      : `${appStore.excerptLines} lines`}
-                </span>
-              </div>
-              <input
-                id="feed-lines-slider"
-                type="range"
-                min="0"
-                max="10"
-                step="1"
-                value={appStore.excerptLines}
-                class="settings-range"
-                oninput={(e) =>
-                  appStore.setExcerptLines(Number((e.currentTarget as HTMLInputElement).value))}
-              />
-            </div>
-
-            <div class="settings-row settings-row-stacked">
-              <div class="range-head">
-                <label class="settings-item-label" for="social-lines-slider">Social preview lines</label>
-                <span class="settings-value" id="social-lines-val">
-                  {appStore.socialExcerptLines === 0
-                    ? 'Off'
-                    : appStore.socialExcerptLines === 1
-                      ? '1 line'
-                      : `${appStore.socialExcerptLines} lines`}
-                </span>
-              </div>
-              <input
-                id="social-lines-slider"
-                type="range"
-                min="0"
-                max="15"
-                step="1"
-                value={appStore.socialExcerptLines}
-                class="settings-range"
-                oninput={(e) =>
-                  appStore.setSocialExcerptLines(
-                    Number((e.currentTarget as HTMLInputElement).value),
-                  )}
-              />
-            </div>
-
-            <div class="settings-row">
-              <label class="settings-item-label" for="pref-sort-order">Sort order</label>
-              <select
-                id="pref-sort-order"
-                class="settings-select"
-                value={appStore.sortOrder}
-                onchange={(e) =>
-                  appStore.setSortOrder(
-                    (e.currentTarget as HTMLSelectElement).value === 'asc' ? 'asc' : 'desc',
-                  )}
-              >
-                <option value="desc">Newest first</option>
-                <option value="asc">Oldest first</option>
-              </select>
-            </div>
-
-            <div class="settings-row">
-              <div class="settings-row-copy">
-                <span class="settings-item-label">Deduplicate by title</span>
-                <p class="settings-hint">Hide duplicate coverage of the same headline</p>
-              </div>
-              <button
-                type="button"
-                class="toggle-switch"
-                data-on={appStore.dedupTitles ? 'true' : 'false'}
-                role="switch"
-                aria-checked={appStore.dedupTitles}
-                aria-label="Deduplicate by title"
-                onclick={() => appStore.setDedupTitles(!appStore.dedupTitles)}
-              ></button>
-            </div>
-
-            <div class="settings-row settings-row-stacked">
-              <div class="settings-row-copy">
-                <label class="settings-item-label" for="mute-word-input">Muted words</label>
-                <p class="settings-hint">Hidden from Today and lists; Search and Saved still show them</p>
-              </div>
-              <form
-                class="mute-row"
-                onsubmit={(e) => {
-                  e.preventDefault();
-                  submitMuteWord();
-                }}
-              >
-                <input
-                  id="mute-word-input"
-                  type="text"
-                  size={1}
-                  class="mute-input"
-                  placeholder="Add a word or phrase"
-                  autocomplete="off"
-                  bind:value={muteInput}
-                />
-                <button type="submit" class="pill-btn pill-primary">Add</button>
-              </form>
-              {#if appStore.muteWords.length > 0}
-                <div class="mute-chips">
-                  {#each appStore.muteWords as word (word)}
-                    <button
-                      type="button"
-                      class="mute-chip"
-                      aria-label={`Remove muted word ${word}`}
-                      onclick={() => appStore.removeMuteWord(word)}
-                    >
-                      <span>{word}</span>
-                      <Icon name="x" size={12} />
-                    </button>
-                  {/each}
-                </div>
-              {/if}
-            </div>
-          </div>
-        </section>
-
-        <!-- VOICE & AUDIO -->
-        <section class="settings-group">
-          <h2 class="settings-section-label">Voice &amp; Audio</h2>
-          <div class="settings-list">
-            <div class="settings-row">
-              <label class="settings-item-label" for="pref-voice-name">Voice</label>
-              <select
-                id="pref-voice-name"
-                class="settings-select"
-                value={appStore.voiceName}
-                onchange={(e) =>
-                  appStore.setVoiceName((e.currentTarget as HTMLSelectElement).value)}
-              >
-                <optgroup label="Chirp 3 HD">
-                  <option value="en-US-Chirp3-HD-Charon">Charon (HD)</option>
-                  <option value="en-US-Chirp3-HD-Aoede">Aoede (HD)</option>
-                  <option value="en-US-Chirp3-HD-Fenrir">Fenrir (HD)</option>
-                  <option value="en-US-Chirp3-HD-Kore">Kore (HD)</option>
-                  <option value="en-US-Chirp3-HD-Puck">Puck (HD)</option>
-                </optgroup>
-                <optgroup label="WaveNet">
-                  <option value="en-US-Wavenet-D">WaveNet D</option>
-                  <option value="en-US-Wavenet-F">WaveNet F</option>
-                  <option value="en-US-Wavenet-J">WaveNet J</option>
-                </optgroup>
-              </select>
-            </div>
-
-            <div class="settings-row">
-              <div class="settings-row-copy">
-                <span class="settings-item-label">Auto-mark read when finished</span>
-                <p class="settings-hint">Mark Listen Later articles read on completion</p>
-              </div>
-              <button
-                type="button"
-                class="toggle-switch"
-                data-on={appStore.voiceAutoMarkRead ? 'true' : 'false'}
-                role="switch"
-                aria-checked={appStore.voiceAutoMarkRead}
-                aria-label="Auto-mark read when finished"
-                onclick={() => appStore.setVoiceAutoMarkRead(!appStore.voiceAutoMarkRead)}
-              ></button>
-            </div>
-
-            <div class="settings-row">
-              <div class="settings-row-copy">
-                <span class="settings-item-label">Show played episodes</span>
-                <p class="settings-hint">Keep finished items visible in Listen Later and Podcasts</p>
-              </div>
-              <button
-                type="button"
-                class="toggle-switch"
-                data-on={appStore.showPlayedAudio ? 'true' : 'false'}
-                role="switch"
-                aria-checked={appStore.showPlayedAudio}
-                aria-label="Show played episodes"
-                onclick={() => (appStore.showPlayedAudio = !appStore.showPlayedAudio)}
-              ></button>
-            </div>
-
-            {#if appStore.mode === 'cloud'}
-              <div class="settings-row settings-row-stacked">
-                <div class="settings-row-copy">
-                  <span class="settings-item-label">Private Podcast RSS</span>
-                  <p class="settings-hint">
-                    Subscribe in Apple Podcasts or Overcast to sync Listen Later
-                  </p>
-                </div>
-                <div class="voice-feed-url" aria-live="polite">
-                  {#if appStore.voiceFeedLoading}
-                    Loading…
-                  {:else if appStore.voiceFeedError}
-                    {appStore.voiceFeedError}
-                  {:else if appStore.voiceFeedUrl}
-                    {appStore.voiceFeedUrl}
-                  {:else}
-                    Unavailable
-                  {/if}
-                </div>
-                <div class="account-btn-group">
-                  <button
-                    type="button"
-                    class="pill-btn"
-                    disabled={!appStore.voiceFeedUrl || appStore.voiceFeedLoading}
-                    onclick={() => void copyVoiceFeedUrl()}
-                  >
-                    {feedCopied ? 'Copied' : 'Copy link'}
-                  </button>
-                  <button
-                    type="button"
-                    class="pill-btn"
-                    disabled={appStore.voiceFeedLoading}
-                    onclick={confirmRotateVoiceFeed}
-                  >
-                    Rotate token
-                  </button>
-                </div>
-              </div>
-            {/if}
-          </div>
-        </section>
-
-        <!-- ACCOUNT -->
-        <section class="settings-group">
-          <h2 class="settings-section-label">Account</h2>
-          <div class="settings-list">
-            <div class="settings-row settings-row-stacked">
-              <div class="settings-row-copy">
-                <span class="settings-item-label account-email">{appStore.user?.email || 'Not signed in'}</span>
-                <p class="settings-hint">
-                  {appStore.feeds.length} feeds · {appStore.podcastShows.length} podcasts ·
-                  {appStore.savedRaw.length} saved
-                </p>
-              </div>
-              <div class="account-btn-group">
+    <div class="settings-body">
+      <nav class="settings-nav" aria-label="Settings categories">
+        {#each NAV_GROUPS as group (group.label)}
+          <div class="nav-group">
+            <span class="nav-group-label">{group.label}</span>
+            <div class="nav-group-items">
+              {#each group.items as item (item.id)}
                 <button
                   type="button"
-                  class="pill-btn"
-                  onclick={() => appStore.refresh()}
-                  disabled={appStore.syncStatus === 'syncing' || !appStore.user}
+                  class="nav-item"
+                  data-active={activeSection === item.id ? 'true' : 'false'}
+                  aria-current={activeSection === item.id ? 'page' : undefined}
+                  onclick={() => selectSection(item.id)}
                 >
-                  {appStore.syncStatus === 'syncing' ? 'Syncing…' : 'Sync'}
+                  <span class="nav-icon"><Icon name={item.icon} size={17} /></span>
+                  <span class="nav-label">{item.label}</span>
+                  {#if countForSection(item.id) !== null}
+                    <span class="nav-count">{countForSection(item.id)}</span>
+                  {/if}
+                  <span class="nav-chevron"><Icon name="chevron-right" size={16} /></span>
                 </button>
-                {#if appStore.user && appStore.mode === 'cloud'}
-                  <button
-                    type="button"
-                    class="pill-btn is-danger"
-                    onclick={() => appStore.signOut()}
-                  >
-                    Sign Out
-                  </button>
+              {/each}
+            </div>
+          </div>
+        {/each}
+        <p class="build-stamp">Brief · v{APP_VERSION}</p>
+      </nav>
+
+      <div bind:this={detailScrollEl} class="settings-detail">
+        <div class="detail-head">
+          <h2 class="detail-title">{activeMeta.label}</h2>
+          <p class="detail-sub">{activeMeta.subtitle}</p>
+        </div>
+
+        {#if activeSection === 'appearance'}
+          <section class="settings-group">
+            <div class="settings-list">
+              <div class="settings-row">
+                <label class="settings-item-label" for="pref-theme">Theme</label>
+                <select
+                  id="pref-theme"
+                  class="settings-select"
+                  value={appStore.theme}
+                  onchange={(e) =>
+                    appStore.setTheme((e.currentTarget as HTMLSelectElement).value as ThemeMode)}
+                >
+                  <option value="system">Auto</option>
+                  <option value="light">Light</option>
+                  <option value="dark">Dark</option>
+                </select>
+              </div>
+
+              <div class="settings-row settings-row-stacked">
+                <div class="range-head">
+                  <label class="settings-item-label" for="app-zoom-slider">App Zoom</label>
+                  <div class="zoom-stepper">
+                    <button
+                      type="button"
+                      class="zoom-step-btn"
+                      aria-label="Decrease App Zoom by 1%"
+                      disabled={appStore.appZoom <= 100}
+                      onclick={() => appStore.setAppZoom(appStore.appZoom - 1)}
+                    >
+                      −
+                    </button>
+                    <span class="settings-value zoom-val" id="app-zoom-val">{appStore.appZoom}%</span>
+                    <button
+                      type="button"
+                      class="zoom-step-btn"
+                      aria-label="Increase App Zoom by 1%"
+                      disabled={appStore.appZoom >= 150}
+                      onclick={() => appStore.setAppZoom(appStore.appZoom + 1)}
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+                <input
+                  id="app-zoom-slider"
+                  type="range"
+                  min="100"
+                  max="150"
+                  step="1"
+                  value={appStore.appZoom}
+                  class="settings-range"
+                  oninput={(e) =>
+                    appStore.setAppZoom(Number((e.currentTarget as HTMLInputElement).value))}
+                />
+              </div>
+
+              <div class="settings-row">
+                <label class="settings-item-label" for="pref-font-family">Font</label>
+                <select
+                  id="pref-font-family"
+                  class="settings-select"
+                  value={appStore.fontFamily}
+                  onchange={(e) =>
+                    appStore.setFontFamily((e.currentTarget as HTMLSelectElement).value)}
+                >
+                  <option value="system">San Francisco</option>
+                  <option value="inter">Inter</option>
+                  <option value="serif">Georgia</option>
+                  <option value="charter">Charter</option>
+                  <option value="rounded">Rounded</option>
+                </select>
+              </div>
+
+              <div class="settings-row">
+                <label class="settings-item-label" for="pref-title-scale">Title Size</label>
+                <select
+                  id="pref-title-scale"
+                  class="settings-select"
+                  value={appStore.titleScale}
+                  onchange={(e) =>
+                    appStore.setTitleScale((e.currentTarget as HTMLSelectElement).value as TextScale)}
+                >
+                  <option value="compact">Compact</option>
+                  <option value="default">Default</option>
+                  <option value="comfortable">Large</option>
+                  <option value="large">XL</option>
+                </select>
+              </div>
+
+              <div class="settings-row">
+                <label class="settings-item-label" for="pref-text-scale">Text Size</label>
+                <select
+                  id="pref-text-scale"
+                  class="settings-select"
+                  value={appStore.textScale}
+                  onchange={(e) =>
+                    appStore.setTextScale((e.currentTarget as HTMLSelectElement).value as TextScale)}
+                >
+                  <option value="compact">Compact</option>
+                  <option value="default">Default</option>
+                  <option value="comfortable">Large</option>
+                  <option value="large">XL</option>
+                </select>
+              </div>
+
+              <div class="settings-row">
+                <span class="settings-item-label">Show source icons</span>
+                <button
+                  type="button"
+                  class="toggle-switch"
+                  data-on={appStore.showSourceIcons ? 'true' : 'false'}
+                  role="switch"
+                  aria-checked={appStore.showSourceIcons}
+                  aria-label="Show source icons"
+                  onclick={() => appStore.setShowSourceIcons(!appStore.showSourceIcons)}
+                ></button>
+              </div>
+            </div>
+          </section>
+        {:else if activeSection === 'reading'}
+          <section class="settings-group">
+            <div class="settings-list">
+              <div class="settings-row">
+                <div class="settings-row-copy">
+                  <span class="settings-item-label">Top Stories</span>
+                  <p class="settings-hint">Highlight top 5 stories based on what you read</p>
+                </div>
+                <button
+                  type="button"
+                  class="toggle-switch"
+                  data-on={appStore.showTopStories ? 'true' : 'false'}
+                  role="switch"
+                  aria-checked={appStore.showTopStories}
+                  aria-label="Top Stories"
+                  onclick={() => appStore.setShowTopStories(!appStore.showTopStories)}
+                ></button>
+              </div>
+
+              <div class="settings-row">
+                <label class="settings-item-label" for="pref-pictures">Pictures</label>
+                <select
+                  id="pref-pictures"
+                  class="settings-select"
+                  value={appStore.pictureMode}
+                  onchange={(e) =>
+                    appStore.setPictureMode(
+                      (e.currentTarget as HTMLSelectElement).value as PictureMode,
+                    )}
+                >
+                  <option value="off">Off</option>
+                  <option value="small">Small</option>
+                  <option value="large">Large</option>
+                </select>
+              </div>
+
+              <div class="settings-row">
+                <div class="settings-row-copy">
+                  <span class="settings-item-label">Merge heading with text</span>
+                  <p class="settings-hint">Flow headline inline with preview text</p>
+                </div>
+                <button
+                  type="button"
+                  class="toggle-switch"
+                  data-on={appStore.mergeTitlePreview ? 'true' : 'false'}
+                  role="switch"
+                  aria-checked={appStore.mergeTitlePreview}
+                  aria-label="Merge heading with text"
+                  onclick={() => appStore.setMergeTitlePreview(!appStore.mergeTitlePreview)}
+                ></button>
+              </div>
+
+              <div class="settings-row settings-row-stacked">
+                <div class="range-head">
+                  <label class="settings-item-label" for="feed-lines-slider">Feed preview lines</label>
+                  <span class="settings-value" id="feed-lines-val">
+                    {appStore.excerptLines === 0
+                      ? 'Off'
+                      : appStore.excerptLines === 1
+                        ? '1 line'
+                        : `${appStore.excerptLines} lines`}
+                  </span>
+                </div>
+                <input
+                  id="feed-lines-slider"
+                  type="range"
+                  min="0"
+                  max="10"
+                  step="1"
+                  value={appStore.excerptLines}
+                  class="settings-range"
+                  oninput={(e) =>
+                    appStore.setExcerptLines(Number((e.currentTarget as HTMLInputElement).value))}
+                />
+              </div>
+
+              <div class="settings-row settings-row-stacked">
+                <div class="range-head">
+                  <label class="settings-item-label" for="social-lines-slider">Social preview lines</label>
+                  <span class="settings-value" id="social-lines-val">
+                    {appStore.socialExcerptLines === 0
+                      ? 'Off'
+                      : appStore.socialExcerptLines === 1
+                        ? '1 line'
+                        : `${appStore.socialExcerptLines} lines`}
+                  </span>
+                </div>
+                <input
+                  id="social-lines-slider"
+                  type="range"
+                  min="0"
+                  max="15"
+                  step="1"
+                  value={appStore.socialExcerptLines}
+                  class="settings-range"
+                  oninput={(e) =>
+                    appStore.setSocialExcerptLines(
+                      Number((e.currentTarget as HTMLInputElement).value),
+                    )}
+                />
+              </div>
+
+              <div class="settings-row">
+                <label class="settings-item-label" for="pref-sort-order">Sort order</label>
+                <select
+                  id="pref-sort-order"
+                  class="settings-select"
+                  value={appStore.sortOrder}
+                  onchange={(e) =>
+                    appStore.setSortOrder(
+                      (e.currentTarget as HTMLSelectElement).value === 'asc' ? 'asc' : 'desc',
+                    )}
+                >
+                  <option value="desc">Newest first</option>
+                  <option value="asc">Oldest first</option>
+                </select>
+              </div>
+
+              <div class="settings-row">
+                <div class="settings-row-copy">
+                  <span class="settings-item-label">Deduplicate by title</span>
+                  <p class="settings-hint">Hide duplicate coverage of the same headline</p>
+                </div>
+                <button
+                  type="button"
+                  class="toggle-switch"
+                  data-on={appStore.dedupTitles ? 'true' : 'false'}
+                  role="switch"
+                  aria-checked={appStore.dedupTitles}
+                  aria-label="Deduplicate by title"
+                  onclick={() => appStore.setDedupTitles(!appStore.dedupTitles)}
+                ></button>
+              </div>
+
+              <div class="settings-row settings-row-stacked">
+                <div class="settings-row-copy">
+                  <label class="settings-item-label" for="mute-word-input">Muted words</label>
+                  <p class="settings-hint">Hidden from Today and lists; Search and Saved still show them</p>
+                </div>
+                <form
+                  class="mute-row"
+                  onsubmit={(e) => {
+                    e.preventDefault();
+                    submitMuteWord();
+                  }}
+                >
+                  <input
+                    id="mute-word-input"
+                    type="text"
+                    size={1}
+                    class="mute-input"
+                    placeholder="Add a word or phrase"
+                    autocomplete="off"
+                    bind:value={muteInput}
+                  />
+                  <button type="submit" class="pill-btn pill-primary">Add</button>
+                </form>
+                {#if appStore.muteWords.length > 0}
+                  <div class="mute-chips">
+                    {#each appStore.muteWords as word (word)}
+                      <button
+                        type="button"
+                        class="mute-chip"
+                        aria-label={`Remove muted word ${word}`}
+                        onclick={() => appStore.removeMuteWord(word)}
+                      >
+                        <span>{word}</span>
+                        <Icon name="x" size={12} />
+                      </button>
+                    {/each}
+                  </div>
                 {/if}
               </div>
             </div>
-            <button
-              type="button"
-              class="settings-row settings-action-row"
-              onclick={() => appStore.resetDisplayDefaults()}
-            >
-              Reset display defaults
-            </button>
-          </div>
-        </section>
-      {:else}
-        <div class="segmented segmented-full fm-tabs" role="group" aria-label="Manage Feeds or Podcasts">
-          <button
-            type="button"
-            class="seg-btn"
-            data-active={subTab === 'feeds' ? 'true' : 'false'}
-            aria-pressed={subTab === 'feeds'}
-            onclick={() => (subTab = 'feeds')}
-          >
-            Feeds ({appStore.feeds.length})
-          </button>
-          <button
-            type="button"
-            class="seg-btn"
-            data-active={subTab === 'podcasts' ? 'true' : 'false'}
-            aria-pressed={subTab === 'podcasts'}
-            onclick={() => (subTab = 'podcasts')}
-          >
-            Podcasts ({appStore.podcastShows.length})
-          </button>
-        </div>
+          </section>
+        {:else if activeSection === 'audio'}
+          <section class="settings-group">
+            <div class="settings-list">
+              <div class="settings-row">
+                <label class="settings-item-label" for="pref-voice-name">Voice</label>
+                <select
+                  id="pref-voice-name"
+                  class="settings-select"
+                  value={appStore.voiceName}
+                  onchange={(e) =>
+                    appStore.setVoiceName((e.currentTarget as HTMLSelectElement).value)}
+                >
+                  <optgroup label="Chirp 3 HD">
+                    <option value="en-US-Chirp3-HD-Charon">Charon (HD)</option>
+                    <option value="en-US-Chirp3-HD-Aoede">Aoede (HD)</option>
+                    <option value="en-US-Chirp3-HD-Fenrir">Fenrir (HD)</option>
+                    <option value="en-US-Chirp3-HD-Kore">Kore (HD)</option>
+                    <option value="en-US-Chirp3-HD-Puck">Puck (HD)</option>
+                  </optgroup>
+                  <optgroup label="WaveNet">
+                    <option value="en-US-Wavenet-D">WaveNet D</option>
+                    <option value="en-US-Wavenet-F">WaveNet F</option>
+                    <option value="en-US-Wavenet-J">WaveNet J</option>
+                  </optgroup>
+                </select>
+              </div>
 
-        {#if subTab === 'feeds'}
+              <div class="settings-row">
+                <div class="settings-row-copy">
+                  <span class="settings-item-label">Auto-mark read when finished</span>
+                  <p class="settings-hint">Mark Listen Later articles read on completion</p>
+                </div>
+                <button
+                  type="button"
+                  class="toggle-switch"
+                  data-on={appStore.voiceAutoMarkRead ? 'true' : 'false'}
+                  role="switch"
+                  aria-checked={appStore.voiceAutoMarkRead}
+                  aria-label="Auto-mark read when finished"
+                  onclick={() => appStore.setVoiceAutoMarkRead(!appStore.voiceAutoMarkRead)}
+                ></button>
+              </div>
+
+              <div class="settings-row">
+                <div class="settings-row-copy">
+                  <span class="settings-item-label">Show played episodes</span>
+                  <p class="settings-hint">Keep finished items visible in Listen Later and Podcasts</p>
+                </div>
+                <button
+                  type="button"
+                  class="toggle-switch"
+                  data-on={appStore.showPlayedAudio ? 'true' : 'false'}
+                  role="switch"
+                  aria-checked={appStore.showPlayedAudio}
+                  aria-label="Show played episodes"
+                  onclick={() => (appStore.showPlayedAudio = !appStore.showPlayedAudio)}
+                ></button>
+              </div>
+
+              {#if appStore.mode === 'cloud'}
+                <div class="settings-row settings-row-stacked">
+                  <div class="settings-row-copy">
+                    <span class="settings-item-label">Private Podcast RSS</span>
+                    <p class="settings-hint">
+                      Subscribe in Apple Podcasts or Overcast to sync Listen Later
+                    </p>
+                  </div>
+                  <div class="voice-feed-url" aria-live="polite">
+                    {#if appStore.voiceFeedLoading}
+                      Loading…
+                    {:else if appStore.voiceFeedError}
+                      {appStore.voiceFeedError}
+                    {:else if appStore.voiceFeedUrl}
+                      {appStore.voiceFeedUrl}
+                    {:else}
+                      Unavailable
+                    {/if}
+                  </div>
+                  <div class="account-btn-group">
+                    <button
+                      type="button"
+                      class="pill-btn"
+                      disabled={!appStore.voiceFeedUrl || appStore.voiceFeedLoading}
+                      onclick={() => void copyVoiceFeedUrl()}
+                    >
+                      {feedCopied ? 'Copied' : 'Copy link'}
+                    </button>
+                    <button
+                      type="button"
+                      class="pill-btn"
+                      disabled={appStore.voiceFeedLoading}
+                      onclick={confirmRotateVoiceFeed}
+                    >
+                      Rotate token
+                    </button>
+                  </div>
+                </div>
+              {/if}
+            </div>
+          </section>
+        {:else if activeSection === 'feeds'}
           <div class="fm-actions">
             <button
               type="button"
@@ -822,7 +837,7 @@
               </div>
             {/each}
           {/if}
-        {:else}
+        {:else if activeSection === 'podcasts'}
           <div class="fm-actions">
             <button
               type="button"
@@ -841,57 +856,120 @@
           {#if sortedPodcasts.length === 0}
             <p class="fm-empty">No subscribed podcasts yet. Tap Add podcast to subscribe.</p>
           {:else}
-            {#each sortedPodcasts as show (show.id)}
-              <div class="feed-row">
-                <button
-                  type="button"
-                  class="feed-row-open"
-                  onclick={() => openPodcastShow(show.id)}
-                >
-                  <span class="feed-row-name">{show.title}</span>
-                  <span class="feed-row-cat">{show.author || show.feedUrl}</span>
-                </button>
-                <div class="feed-row-actions">
-                  <select
-                    class="feed-intro-select"
-                    aria-label={`Intro skip for ${show.title}`}
-                    title="Auto-skip intro on new episodes"
-                    value={String(appStore.getPodcastIntroSkip(show.id))}
-                    onchange={(e) =>
-                      appStore.setPodcastIntroSkip(
-                        show.id,
-                        Number((e.currentTarget as HTMLSelectElement).value),
-                      )}
-                  >
-                    <option value="0">Intro 0s</option>
-                    <option value="15">Skip 15s</option>
-                    <option value="30">Skip 30s</option>
-                    <option value="60">Skip 60s</option>
-                  </select>
+            <div class="settings-list fm-list-pad">
+              {#each sortedPodcasts as show (show.id)}
+                <div class="feed-row">
                   <button
                     type="button"
-                    class="feed-row-action remove"
-                    aria-label={`Unsubscribe from ${show.title}`}
-                    title="Unsubscribe"
-                    onclick={() => confirmUnsubscribePodcast(show)}
+                    class="feed-row-open"
+                    onclick={() => openPodcastShow(show.id)}
                   >
-                    <Icon name="trash" size={16} />
+                    <span class="feed-row-name">{show.title}</span>
+                    <span class="feed-row-cat">{show.author || show.feedUrl}</span>
                   </button>
+                  <div class="feed-row-actions">
+                    <select
+                      class="feed-intro-select"
+                      aria-label={`Intro skip for ${show.title}`}
+                      title="Auto-skip intro on new episodes"
+                      value={String(appStore.getPodcastIntroSkip(show.id))}
+                      onchange={(e) =>
+                        appStore.setPodcastIntroSkip(
+                          show.id,
+                          Number((e.currentTarget as HTMLSelectElement).value),
+                        )}
+                    >
+                      <option value="0">Intro 0s</option>
+                      <option value="15">Skip 15s</option>
+                      <option value="30">Skip 30s</option>
+                      <option value="60">Skip 60s</option>
+                    </select>
+                    <button
+                      type="button"
+                      class="feed-row-action remove"
+                      aria-label={`Unsubscribe from ${show.title}`}
+                      title="Unsubscribe"
+                      onclick={() => confirmUnsubscribePodcast(show)}
+                    >
+                      <Icon name="trash" size={16} />
+                    </button>
+                  </div>
+                </div>
+              {/each}
+            </div>
+          {/if}
+        {:else if activeSection === 'account'}
+          <section class="settings-group">
+            <h3 class="settings-section-label">Refresh</h3>
+            <div class="settings-list">
+              <div class="settings-row">
+                <label class="settings-item-label" for="pref-auto-refresh">Auto-Refresh</label>
+                <select
+                  id="pref-auto-refresh"
+                  class="settings-select"
+                  value={String(appStore.autoRefresh)}
+                  onchange={(e) =>
+                    appStore.setAutoRefresh(Number((e.currentTarget as HTMLSelectElement).value))}
+                >
+                  <option value="0">Off</option>
+                  <option value="15">15 minutes</option>
+                  <option value="30">30 minutes</option>
+                  <option value="60">1 hour</option>
+                </select>
+              </div>
+            </div>
+          </section>
+
+          <section class="settings-group">
+            <h3 class="settings-section-label">Account</h3>
+            <div class="settings-list">
+              <div class="settings-row settings-row-stacked">
+                <div class="settings-row-copy">
+                  <span class="settings-item-label account-email">{appStore.user?.email || 'Not signed in'}</span>
+                  <p class="settings-hint">
+                    {appStore.feeds.length} feeds · {appStore.podcastShows.length} podcasts ·
+                    {appStore.savedRaw.length} saved
+                  </p>
+                </div>
+                <div class="account-btn-group">
+                  <button
+                    type="button"
+                    class="pill-btn"
+                    onclick={() => appStore.refresh()}
+                    disabled={appStore.syncStatus === 'syncing' || !appStore.user}
+                  >
+                    {appStore.syncStatus === 'syncing' ? 'Syncing…' : 'Sync'}
+                  </button>
+                  {#if appStore.user && appStore.mode === 'cloud'}
+                    <button
+                      type="button"
+                      class="pill-btn is-danger"
+                      onclick={() => appStore.signOut()}
+                    >
+                      Sign Out
+                    </button>
+                  {/if}
                 </div>
               </div>
-            {/each}
-          {/if}
+              <button
+                type="button"
+                class="settings-row settings-action-row"
+                onclick={() => appStore.resetDisplayDefaults()}
+              >
+                Reset display defaults
+              </button>
+            </div>
+          </section>
         {/if}
-      {/if}
+      </div>
     </div>
-
-    <p class="build-stamp">Brief · v{APP_VERSION}</p>
   </div>
 </dialog>
 
 <style>
   .settings-dialog {
-    width: min(calc(100vw - 28px), 480px);
+    width: min(calc(100vw - 32px), 840px);
+    height: min(84vh, 660px);
     max-height: 90vh;
     padding: 0;
     border: 1px solid var(--border);
@@ -923,10 +1001,287 @@
   }
 
   .settings-shell {
+    container-type: inline-size;
+    container-name: settings-shell;
     display: flex;
     flex-direction: column;
-    max-height: 90vh;
+    height: 100%;
     min-height: 0;
+  }
+
+  .settings-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 16px;
+    border-block-end: 1px solid var(--hairline);
+    background-color: var(--bg-elevated);
+    flex-shrink: 0;
+  }
+
+  .settings-head-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .settings-back-btn {
+    display: none;
+    align-items: center;
+    gap: 2px;
+    min-height: 34px;
+    padding: 0 10px 0 4px;
+    border-radius: var(--radius-pill);
+    color: var(--accent);
+    font-size: calc(15px * var(--app-zoom, 1));
+    font-weight: 500;
+    flex-shrink: 0;
+  }
+
+  .settings-back-btn:hover {
+    background-color: var(--bg-subtle);
+  }
+
+  .settings-title {
+    font-size: calc(20px * var(--app-zoom, 1));
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text-1);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .title-detail {
+    display: none;
+  }
+
+  .settings-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 9999px;
+    color: var(--text-3);
+    flex-shrink: 0;
+  }
+
+  .settings-close:hover {
+    background-color: var(--bg-subtle);
+    color: var(--text-1);
+  }
+
+  .settings-body {
+    display: flex;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .settings-nav {
+    width: 228px;
+    flex-shrink: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+    padding: 14px 10px 10px;
+    border-inline-end: 1px solid var(--hairline);
+    background-color: var(--bg-elevated);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .nav-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .nav-group-label {
+    font-size: calc(12px * var(--app-zoom, 1));
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-3);
+    padding: 0 12px 2px;
+  }
+
+  .nav-group-items {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 38px;
+    padding: 6px 12px;
+    border-radius: var(--radius-pill);
+    color: var(--text-2);
+    font-size: calc(15px * var(--app-zoom, 1));
+    font-weight: 500;
+    text-align: start;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+
+  .nav-item:hover {
+    background-color: var(--bg-subtle);
+    color: var(--text-1);
+  }
+
+  .nav-item[data-active='true'] {
+    background-color: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .nav-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .nav-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .nav-count {
+    font-size: calc(13px * var(--app-zoom, 1));
+    font-variant-numeric: tabular-nums;
+    color: var(--text-3);
+    flex-shrink: 0;
+  }
+
+  .nav-item[data-active='true'] .nav-count {
+    color: var(--accent);
+  }
+
+  .nav-chevron {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-3);
+    flex-shrink: 0;
+  }
+
+  .settings-detail {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+    padding: 20px 24px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .detail-head {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-inline: 2px;
+  }
+
+  .detail-title {
+    font-size: calc(20px * var(--app-zoom, 1));
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text-1);
+  }
+
+  .detail-sub {
+    font-size: calc(13.5px * var(--app-zoom, 1));
+    color: var(--text-3);
+    line-height: 1.35;
+  }
+
+  .build-stamp {
+    margin-block-start: auto;
+    padding: 10px 12px 2px;
+    font-size: 11px;
+    color: var(--text-3);
+    text-align: center;
+  }
+
+  /* Single-pane drill-down on narrow desktop dialogs and phones. */
+  @container settings-shell (max-width: 679px) {
+    .settings-shell[data-mobile-level='root'] .settings-nav {
+      width: 100%;
+      border-inline-end: none;
+      background-color: transparent;
+      padding: 14px;
+    }
+
+    .settings-shell[data-mobile-level='root'] .settings-detail {
+      display: none;
+    }
+
+    .settings-shell[data-mobile-level='root'] .nav-group-items {
+      gap: 6px;
+    }
+
+    .settings-shell[data-mobile-level='root'] .nav-item {
+      min-height: 46px;
+      padding: 10px 14px;
+      font-size: calc(16px * var(--app-zoom, 1));
+      color: var(--text-1);
+      background-color: rgba(120, 120, 128, 0.1);
+    }
+
+    .settings-shell[data-mobile-level='root'] .nav-item[data-active='true'] {
+      color: var(--text-1);
+      font-weight: 500;
+      background-color: rgba(120, 120, 128, 0.1);
+    }
+
+    .settings-shell[data-mobile-level='root'] .nav-chevron {
+      display: inline-flex;
+    }
+
+    .settings-shell[data-mobile-level='detail'] .settings-nav {
+      display: none;
+    }
+
+    .settings-shell[data-mobile-level='detail'] .settings-detail {
+      width: 100%;
+      padding: 14px 14px 28px;
+    }
+
+    .settings-shell[data-mobile-level='detail'] .settings-back-btn {
+      display: inline-flex;
+    }
+
+    .settings-shell[data-mobile-level='detail'] .title-root,
+    .settings-shell[data-mobile-level='detail'] .detail-title {
+      display: none;
+    }
+
+    .settings-shell[data-mobile-level='detail'] .title-detail {
+      display: inline;
+    }
+  }
+
+  :global(:root.dark) .settings-shell[data-mobile-level='root'] .nav-item {
+    background-color: rgba(255, 255, 255, 0.055);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not(.light)) .settings-shell[data-mobile-level='root'] .nav-item {
+      background-color: rgba(255, 255, 255, 0.055);
+    }
   }
 
   @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
@@ -948,59 +1303,71 @@
       padding-block-end: env(safe-area-inset-bottom, 0px);
     }
 
-    .settings-top-tabs,
-    .settings-scroll {
+    .settings-head {
       padding-inline: 14px;
+    }
+
+    .settings-shell[data-mobile-level='root'] .settings-nav {
+      width: 100%;
+      border-inline-end: none;
+      background-color: transparent;
+      padding: 14px;
+    }
+
+    .settings-shell[data-mobile-level='root'] .settings-detail {
+      display: none;
+    }
+
+    .settings-shell[data-mobile-level='root'] .nav-group-items {
+      gap: 6px;
+    }
+
+    .settings-shell[data-mobile-level='root'] .nav-item {
+      min-height: 46px;
+      padding: 10px 14px;
+      font-size: calc(16px * var(--app-zoom, 1));
+      color: var(--text-1);
+      background-color: rgba(120, 120, 128, 0.1);
+    }
+
+    .settings-shell[data-mobile-level='root'] .nav-item[data-active='true'] {
+      color: var(--text-1);
+      font-weight: 500;
+      background-color: rgba(120, 120, 128, 0.1);
+    }
+
+    .settings-shell[data-mobile-level='root'] .nav-chevron {
+      display: inline-flex;
+    }
+
+    .settings-shell[data-mobile-level='detail'] .settings-nav {
+      display: none;
+    }
+
+    .settings-shell[data-mobile-level='detail'] .settings-detail {
+      width: 100%;
+      padding: 14px 14px 28px;
+    }
+
+    .settings-shell[data-mobile-level='detail'] .settings-back-btn {
+      display: inline-flex;
+    }
+
+    .settings-shell[data-mobile-level='detail'] .title-root,
+    .settings-shell[data-mobile-level='detail'] .detail-title {
+      display: none;
+    }
+
+    .settings-shell[data-mobile-level='detail'] .title-detail {
+      display: inline;
     }
   }
 
-  .settings-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 14px 16px;
-    border-block-end: 1px solid var(--hairline);
-    background-color: var(--bg-elevated);
-    flex-shrink: 0;
-  }
-
-  .settings-title {
-    font-size: calc(20px * var(--app-zoom, 1));
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    color: var(--text-1);
-  }
-
-  .settings-close {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 34px;
-    height: 34px;
-    border-radius: 9999px;
-    color: var(--text-3);
-  }
-
-  .settings-close:hover {
-    background-color: var(--bg-subtle);
-    color: var(--text-1);
-  }
-
-  .settings-top-tabs {
-    padding: 12px 18px 4px;
-    flex-shrink: 0;
-  }
-
-  .settings-scroll {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior-y: contain;
-    padding: 14px 18px 18px;
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
+  @media (max-resolution: 1.25dppx) {
+    .settings-title,
+    .detail-title {
+      font-size: round(nearest, calc(20px * var(--app-zoom, 1)), 1px);
+    }
   }
 
   .settings-group {
@@ -1019,13 +1386,17 @@
     padding-inline: 4px;
   }
 
-  /* iOS grouped list matching Build 804 .settings-list */
+  /* iOS grouped list */
   .settings-list {
     width: 100%;
     min-width: 0;
     background-color: rgba(120, 120, 128, 0.1);
     border-radius: 12px;
     overflow: hidden;
+  }
+
+  .fm-list-pad {
+    padding-inline: 10px;
   }
 
   :global(:root.dark) .settings-list {
@@ -1252,68 +1623,7 @@
     cursor: default;
   }
 
-  /* Exact Build 804 pill segmented control */
-  .segmented {
-    display: inline-flex;
-    padding: 2px;
-    background-color: rgba(120, 120, 128, 0.18);
-    border-radius: 999px;
-    font-size: calc(15px * var(--app-zoom, 1));
-    font-weight: 600;
-    flex-shrink: 0;
-    min-width: 0;
-    max-width: 100%;
-    margin-inline-start: auto;
-  }
-
-  .segmented-full {
-    display: flex;
-    width: 100%;
-    margin-inline-start: 0;
-  }
-
-  .segmented-full .seg-btn {
-    flex: 1 1 auto;
-    justify-content: center;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .seg-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    min-width: 0;
-    min-height: 30px;
-    padding: 5px 9px;
-    border-radius: 999px;
-    color: var(--text-3);
-    background: transparent;
-    transition: background-color 0.15s ease, color 0.15s ease;
-    white-space: nowrap;
-  }
-
-  .seg-btn[data-active='true'] {
-    background-color: #ffffff;
-    color: #111827;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
-  }
-
-  :global(:root.dark) .seg-btn[data-active='true'] {
-    background-color: #4a4a52;
-    color: #ffffff;
-    box-shadow: none;
-  }
-
-  @media (prefers-color-scheme: dark) {
-    :global(:root:not(.light)) .seg-btn[data-active='true'] {
-      background-color: #4a4a52;
-      color: #ffffff;
-      box-shadow: none;
-    }
-  }
-
-  /* Exact Build 804 iOS green toggle switch */
+  /* iOS green toggle switch */
   .toggle-switch {
     position: relative;
     flex-shrink: 0;
@@ -1434,11 +1744,6 @@
     color: var(--danger);
     border-color: transparent;
     background-color: var(--danger-bg);
-  }
-
-  /* Feeds & Podcasts Manager (matching Build 804 .fm-folder & .feed-row) */
-  .fm-tabs {
-    margin-block-end: 2px;
   }
 
   .fm-actions {
@@ -1591,15 +1896,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .build-stamp {
-    padding: 8px 16px 10px;
-    text-align: center;
-    font-size: 11px;
-    color: var(--text-3);
-    border-block-start: 1px solid var(--hairline);
-    flex-shrink: 0;
   }
 
   .sr-only-input {

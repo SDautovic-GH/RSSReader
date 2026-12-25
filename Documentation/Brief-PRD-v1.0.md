@@ -96,16 +96,16 @@
 
 ## 7. Settings & Feed Management
 
-Two-tab native `<dialog>` (**Settings** | **Feeds & Podcasts**) styled as iOS grouped lists:
+Responsive master-detail native `<dialog>` — **2-pane sidebar + detail** on desktop (`840px` modal, auto-collapses via `@container` below `680px`) and **2-level iOS drill-down** (`root` category list → `detail` with `< Settings` pill back button) on mobile:
 
-| Group | Settings |
-| :--- | :--- |
-| **Display & Reading** | **App Zoom** (`100%–150%`, default `110%`), **Theme** (`System` / `Light` / `Dark`), **Font** (`San Francisco`, `Inter`, `Georgia`, `Charter`, `Rounded`), **Title Size** & **Text Size** (`Compact` / `Default` / `Large` / `XL`), **Pictures** (`Off` / `Small` / `Large`), **Preview Lines** (default `4`), **Social Preview Lines** (default `10`), **Merge Title & Preview**, **Show source icons**. |
-| **Feed Behavior** | **Sort order** (default `Oldest first`), **Top Stories** toggle, **Deduplicate by title**, **Auto-Refresh** interval, **Muted words** chip manager. |
-| **Voice & Audio** | **Voice** (Chirp 3 HD / WaveNet), **Auto-mark read when finished**, **Show played episodes**, **Private Podcast RSS** (Copy / Rotate token). |
-| **Account** | Full-width email display, subscription counts, Sign out, Reset defaults. |
-| **Feeds & Podcasts Tab** | Section ordering (up/down), per-feed edit / pre-fetch toggle / delete, per-podcast intro skip & unsubscribe, **OPML import & export**. |
-| **Add Feed Shortcuts** | Supports direct RSS/Atom URLs, bare website homepages (via `discoverFeed`), Bluesky `@handle`, `medium:username`, and `youtube:channel_id`. |
+| Group | Category | Settings |
+| :--- | :--- | :--- |
+| **Preferences** | **Appearance** | **Theme** (`Auto` / `Light` / `Dark`), **App Zoom** (`100%–150%`, default `110%`), **Font** (`San Francisco`, `Inter`, `Georgia`, `Charter`, `Rounded`), **Title Size** & **Text Size** (`Compact` / `Default` / `Large` / `XL`), **Show source icons**. |
+| **Preferences** | **Reading & Cards** | **Top Stories** toggle, **Pictures** (`Off` / `Small` / `Large`), **Merge heading with text**, **Feed preview lines** (default `4`), **Social preview lines** (default `10`), **Sort order** (default `Oldest first`), **Deduplicate by title**, **Muted words** chip manager. |
+| **Preferences** | **Voice & Audio** | **Voice** (Chirp 3 HD / WaveNet), **Auto-mark read when finished**, **Show played episodes**, **Private Podcast RSS** (Copy / Rotate token). |
+| **Library** | **Feeds** | Add feed (`@handle`, `medium:`, `youtube:`, bare URL autodiscovery via `discoverFeed`), **OPML import & export**, section ordering (up/down), per-feed pre-fetch / edit / remove. |
+| **Library** | **Podcasts** | Add podcast, per-show intro skip (`0/15/30/60s`) & unsubscribe. |
+| **System** | **General & Account** | **Auto-Refresh** interval, full-width email & counts, Sync, Sign Out, Reset display defaults. |
 
 ---
 
