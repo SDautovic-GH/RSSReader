@@ -34,7 +34,7 @@
         {
           id: 'audio',
           label: 'Voice & Audio',
-          subtitle: 'Article speech, playback, and private podcast RSS.',
+          subtitle: 'Listen Later voice, playback, and private podcast RSS.',
           icon: 'headphones',
         },
       ],
@@ -276,7 +276,6 @@
         </button>
         <h1 id="settings-title" class="settings-title">
           <span class="title-root">Settings</span>
-          <span class="title-detail">{activeMeta.label}</span>
         </h1>
       </div>
       <button
@@ -318,10 +317,12 @@
       </nav>
 
       <div bind:this={detailScrollEl} class="settings-detail">
-        <div class="detail-head">
-          <h2 class="detail-title">{activeMeta.label}</h2>
-          <p class="detail-sub">{activeMeta.subtitle}</p>
-        </div>
+        {#key activeSection}
+          <div class="detail-pane">
+            <div class="detail-head">
+              <h2 class="detail-title">{activeMeta.label}</h2>
+              <p class="detail-sub">{activeMeta.subtitle}</p>
+            </div>
 
         {#if activeSection === 'appearance'}
           <section class="settings-group">
@@ -707,7 +708,7 @@
                     <button
                       type="button"
                       class="pill-btn"
-                      disabled={appStore.voiceFeedLoading}
+                      disabled={!appStore.user || appStore.voiceFeedLoading}
                       onclick={confirmRotateVoiceFeed}
                     >
                       Rotate token
@@ -785,6 +786,7 @@
                     {/if}
                   </div>
                 </div>
+                <div class="settings-list">
                 {#each group.feeds as feed (feed.url)}
                   <div class="feed-row">
                     <div class="feed-row-copy">
@@ -834,6 +836,7 @@
                     </div>
                   </div>
                 {/each}
+                </div>
               </div>
             {/each}
           {/if}
@@ -856,7 +859,7 @@
           {#if sortedPodcasts.length === 0}
             <p class="fm-empty">No subscribed podcasts yet. Tap Add podcast to subscribe.</p>
           {:else}
-            <div class="settings-list fm-list-pad">
+            <div class="settings-list">
               {#each sortedPodcasts as show (show.id)}
                 <div class="feed-row">
                   <button
@@ -951,16 +954,24 @@
                   {/if}
                 </div>
               </div>
-              <button
-                type="button"
-                class="settings-row settings-action-row"
-                onclick={() => appStore.resetDisplayDefaults()}
-              >
-                Reset display defaults
-              </button>
+              <div class="settings-row">
+                <div class="settings-row-copy">
+                  <span class="settings-item-label">Display defaults</span>
+                  <p class="settings-hint">Reset theme, zoom, font, and card layout</p>
+                </div>
+                <button
+                  type="button"
+                  class="pill-btn"
+                  onclick={() => appStore.resetDisplayDefaults()}
+                >
+                  Reset
+                </button>
+              </div>
             </div>
           </section>
         {/if}
+          </div>
+        {/key}
       </div>
     </div>
   </div>
@@ -1014,7 +1025,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding: 12px 16px;
+    padding: 14px 16px 14px 20px;
     border-block-end: 1px solid var(--hairline);
     background-color: var(--bg-elevated);
     flex-shrink: 0;
@@ -1052,10 +1063,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .title-detail {
-    display: none;
   }
 
   .settings-close {
@@ -1188,6 +1195,28 @@
     gap: 16px;
   }
 
+  .detail-pane {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .detail-pane {
+      animation: settings-pane-in 120ms ease-out;
+    }
+
+    @keyframes settings-pane-in {
+      from {
+        opacity: 0;
+      }
+      to {
+        opacity: 1;
+      }
+    }
+  }
+
   .detail-head {
     display: flex;
     flex-direction: column;
@@ -1229,6 +1258,10 @@
       display: none;
     }
 
+    .settings-shell[data-mobile-level='root'] .nav-group-label {
+      padding: 0 6px 2px;
+    }
+
     .settings-shell[data-mobile-level='root'] .nav-group-items {
       gap: 6px;
     }
@@ -1245,6 +1278,16 @@
       color: var(--text-1);
       font-weight: 500;
       background-color: rgba(120, 120, 128, 0.1);
+    }
+
+    :global(:root.dark) .settings-shell[data-mobile-level='root'] .nav-item {
+      background-color: rgba(255, 255, 255, 0.055);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :global(:root:not(.light)) .settings-shell[data-mobile-level='root'] .nav-item {
+        background-color: rgba(255, 255, 255, 0.055);
+      }
     }
 
     .settings-shell[data-mobile-level='root'] .nav-chevron {
@@ -1264,23 +1307,8 @@
       display: inline-flex;
     }
 
-    .settings-shell[data-mobile-level='detail'] .title-root,
-    .settings-shell[data-mobile-level='detail'] .detail-title {
+    .settings-shell[data-mobile-level='detail'] .title-root {
       display: none;
-    }
-
-    .settings-shell[data-mobile-level='detail'] .title-detail {
-      display: inline;
-    }
-  }
-
-  :global(:root.dark) .settings-shell[data-mobile-level='root'] .nav-item {
-    background-color: rgba(255, 255, 255, 0.055);
-  }
-
-  @media (prefers-color-scheme: dark) {
-    :global(:root:not(.light)) .settings-shell[data-mobile-level='root'] .nav-item {
-      background-color: rgba(255, 255, 255, 0.055);
     }
   }
 
@@ -1304,7 +1332,7 @@
     }
 
     .settings-head {
-      padding-inline: 14px;
+      padding: 12px 14px;
     }
 
     .settings-shell[data-mobile-level='root'] .settings-nav {
@@ -1316,6 +1344,10 @@
 
     .settings-shell[data-mobile-level='root'] .settings-detail {
       display: none;
+    }
+
+    .settings-shell[data-mobile-level='root'] .nav-group-label {
+      padding: 0 6px 2px;
     }
 
     .settings-shell[data-mobile-level='root'] .nav-group-items {
@@ -1336,6 +1368,16 @@
       background-color: rgba(120, 120, 128, 0.1);
     }
 
+    :global(:root.dark) .settings-shell[data-mobile-level='root'] .nav-item {
+      background-color: rgba(255, 255, 255, 0.055);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :global(:root:not(.light)) .settings-shell[data-mobile-level='root'] .nav-item {
+        background-color: rgba(255, 255, 255, 0.055);
+      }
+    }
+
     .settings-shell[data-mobile-level='root'] .nav-chevron {
       display: inline-flex;
     }
@@ -1353,13 +1395,8 @@
       display: inline-flex;
     }
 
-    .settings-shell[data-mobile-level='detail'] .title-root,
-    .settings-shell[data-mobile-level='detail'] .detail-title {
+    .settings-shell[data-mobile-level='detail'] .title-root {
       display: none;
-    }
-
-    .settings-shell[data-mobile-level='detail'] .title-detail {
-      display: inline;
     }
   }
 
@@ -1393,10 +1430,6 @@
     background-color: rgba(120, 120, 128, 0.1);
     border-radius: 12px;
     overflow: hidden;
-  }
-
-  .fm-list-pad {
-    padding-inline: 10px;
   }
 
   :global(:root.dark) .settings-list {
@@ -1433,17 +1466,6 @@
     align-items: stretch;
     gap: 10px;
     min-width: 0;
-  }
-
-  .settings-action-row {
-    color: var(--link);
-    font-size: calc(16px * var(--app-zoom, 1));
-    font-weight: 500;
-    justify-content: center;
-  }
-
-  .settings-action-row:hover {
-    background-color: rgba(148, 163, 184, 0.1);
   }
 
   .range-head {
@@ -1576,7 +1598,6 @@
     gap: 5px;
     min-width: 0;
     max-width: 100%;
-    overflow: hidden;
     padding: 5px 10px;
     border-radius: 999px;
     background-color: var(--ghost-active-bg);
@@ -1764,14 +1785,14 @@
   .fm-folder {
     display: flex;
     flex-direction: column;
+    gap: 2px;
   }
 
   .fm-folder-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 8px 4px 6px;
-    border-block-end: 1px solid rgba(148, 163, 184, 0.2);
+    padding: 2px 4px 6px;
   }
 
   .fm-folder-name {
@@ -1802,8 +1823,28 @@
     gap: 10px;
     min-width: 0;
     max-width: 100%;
-    padding: 12px 4px;
-    border-block-end: 1px solid rgba(148, 163, 184, 0.12);
+    padding: 12px 14px;
+    border-block-end: 1px solid rgba(148, 163, 184, 0.14);
+  }
+
+  @media (min-width: 901px), (hover: hover) and (pointer: fine) {
+    .feed-row {
+      transition: background-color 140ms ease;
+    }
+
+    .feed-row:hover {
+      background-color: rgba(120, 120, 128, 0.06);
+    }
+
+    :global(:root.dark) .feed-row:hover {
+      background-color: rgba(255, 255, 255, 0.03);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :global(:root:not(.light)) .feed-row:hover {
+        background-color: rgba(255, 255, 255, 0.03);
+      }
+    }
   }
 
   .feed-row:last-child {
@@ -1814,7 +1855,6 @@
   .feed-row-open {
     flex: 1;
     min-width: 0;
-    overflow: hidden;
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -1822,15 +1862,24 @@
   }
 
   .feed-row-name {
+    display: block;
+    max-width: 100%;
     font-size: calc(16px * var(--app-zoom, 1));
     font-weight: 600;
     color: var(--text-1);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    transition: color 140ms ease;
+  }
+
+  .feed-row-open:hover .feed-row-name {
+    color: var(--accent);
   }
 
   .feed-row-cat {
+    display: block;
+    max-width: 100%;
     font-size: calc(13px * var(--app-zoom, 1));
     color: var(--text-3);
     overflow: hidden;
