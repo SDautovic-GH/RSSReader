@@ -261,7 +261,7 @@
       {#if !durable}
         <button
           type="button"
-          class="act-btn"
+          class="act-btn act-check"
           aria-label="Mark read"
           title="Mark read"
           onclick={(e) => stopAndRun(e, () => void appStore.markRead(story))}
@@ -277,7 +277,7 @@
         title={inLater ? 'Remove from Read Later' : 'Read Later'}
         onclick={(e) => stopAndRun(e, () => void appStore.toggleReadLater(story))}
       >
-        <Icon name="bookmark" size={19} filled={inLater} />
+        <Icon name="bookmark" size={17} filled={inLater} />
       </button>
       <button
         type="button"
@@ -287,7 +287,7 @@
         title={inVoice ? 'Remove from Listen Later' : 'Listen Later'}
         onclick={(e) => stopAndRun(e, () => void appStore.toggleListenLater(story))}
       >
-        <Icon name="headphones" size={19} filled={inVoice} />
+        <Icon name="headphones" size={17} filled={inVoice} />
       </button>
       <button
         type="button"
@@ -297,7 +297,7 @@
         title={isSaved ? 'Unsave' : 'Save'}
         onclick={(e) => stopAndRun(e, () => void appStore.toggleSaved(story))}
       >
-        <Icon name="star" size={19} filled={isSaved} />
+        <Icon name="star" size={17} filled={isSaved} />
       </button>
       <button
         type="button"
@@ -697,7 +697,7 @@
     }
 
     .source-meta {
-      font-size: round(nearest, calc(15px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
+      font-size: round(nearest, calc(14px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
     }
   }
 
@@ -775,6 +775,39 @@
 
   .act-btn.active {
     color: var(--accent);
+  }
+
+  @media (min-width: 901px), (hover: hover) and (pointer: fine) {
+    .source-meta {
+      font-size: calc(14px * var(--text-scale, 1) * var(--app-zoom, 1));
+    }
+
+    .source-icon {
+      width: 18px;
+      height: 18px;
+    }
+
+    .source-dot {
+      width: 14px;
+      height: 14px;
+    }
+
+    .triage-actions .act-btn {
+      width: 34px;
+      height: 32px;
+    }
+
+    .triage-actions .act-check :global(svg) {
+      width: 18px;
+      height: 18px;
+    }
+  }
+
+  @media (min-width: 901px) and (max-resolution: 1.25dppx),
+    (hover: hover) and (pointer: fine) and (max-resolution: 1.25dppx) {
+    .source-meta {
+      font-size: round(nearest, calc(14px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
+    }
   }
 
   /* Native top-layer popover menu for mobile ••• actions */
