@@ -1,3 +1,7 @@
+<script lang="ts" module>
+  let suppressCardClickUntil = 0;
+</script>
+
 <script lang="ts">
   import Icon from './Icon.svelte';
   import { isBlueskyFeed } from '../engine/clientFeeds';
@@ -64,6 +68,7 @@
   let faviconFailed = $state(false);
   let triedFallbackFavicon = $state(false);
   let moreMenuEl: HTMLDivElement | undefined = $state();
+  let closingFromAction = false;
   const showLargePhoto = $derived(hasPhoto && appStore.pictureMode === 'large' && !imageFailed);
   const showSmallThumb = $derived(hasPhoto && appStore.pictureMode === 'small' && !imageFailed);
   const hasSecondaryActive = $derived(inLater || inVoice || isSaved);
@@ -92,8 +97,18 @@
   }
 
   function runMenuAction(fn: () => void): void {
+    closingFromAction = true;
     moreMenuEl?.hidePopover();
     fn();
+  }
+
+  function handleMenuToggle(event: ToggleEvent): void {
+    if (event.newState === 'closed') {
+      if (!closingFromAction) {
+        suppressCardClickUntil = Date.now() + 450;
+      }
+      closingFromAction = false;
+    }
   }
 
   function handleFaviconError(event: Event): void {
@@ -117,6 +132,14 @@
 
   function openInReader(event: MouseEvent): void {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+    if (
+      Date.now() < suppressCardClickUntil ||
+      document.querySelector('.card-more-menu:popover-open')
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     event.preventDefault();
     appStore.openStory(story);
   }
@@ -287,7 +310,7 @@
     </div>
   </div>
 
-  <div bind:this={moreMenuEl} popover="auto" class="card-more-menu" role="menu">
+  <div bind:this={moreMenuEl} popover="auto" class="card-more-menu" role="menu" onbeforetoggle={handleMenuToggle}>
     <button
       type="button"
       class={['more-menu-item', inLater && 'is-active']}
