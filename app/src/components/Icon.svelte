@@ -87,20 +87,30 @@
       <circle cx="12" cy="12" r="4" fill={filled ? 'currentColor' : 'none'} />
       <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
     {:else if name === 'inbox'}
-      <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
+      {#if filled}
+        <path d="M2 12h6l2 3h4l2-3h6v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z" fill="currentColor" stroke="none" />
+      {:else}
+        <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
+      {/if}
       <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
     {:else if name === 'bookmark'}
       <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" fill={filled ? 'currentColor' : 'none'} />
     {:else if name === 'star'}
       <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill={filled ? 'currentColor' : 'none'} />
     {:else if name === 'clock'}
-      <circle cx="12" cy="12" r="10" />
+      <circle
+        cx="12"
+        cy="12"
+        r="10"
+        fill={filled ? 'currentColor' : 'none'}
+        fill-opacity={filled ? '0.2' : undefined}
+      />
       <polyline points="12 6 12 12 16 14" />
     {:else if name === 'headphones'}
       <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
       <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" fill={filled ? 'currentColor' : 'none'} />
     {:else if name === 'podcast'}
-      <circle cx="12" cy="11" r="2" fill="currentColor" />
+      <circle cx="12" cy="11" r={filled ? 2.6 : 2} fill="currentColor" />
       <path d="M12 13v8M8.5 16.5a5 5 0 1 1 7 0M5.5 19.5a9 9 0 1 1 13 0" />
     {:else if name === 'folder'}
       <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />

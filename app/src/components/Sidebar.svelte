@@ -7,17 +7,16 @@
   interface SmartItem {
     view: ActiveView;
     label: string;
-    shortLabel: string;
     icon: IconName;
   }
 
   const SMART_ITEMS: SmartItem[] = [
-    { view: 'today', label: 'Unread', shortLabel: 'Unread', icon: 'inbox' },
-    { view: 'read-later', label: 'Read Later', shortLabel: 'Later', icon: 'bookmark' },
-    { view: 'saved', label: 'Saved', shortLabel: 'Saved', icon: 'star' },
-    { view: 'history', label: 'History', shortLabel: 'History', icon: 'clock' },
-    { view: 'listen-later', label: 'Listen Later', shortLabel: 'Listen', icon: 'headphones' },
-    { view: 'podcasts', label: 'Podcasts', shortLabel: 'Podcasts', icon: 'podcast' },
+    { view: 'today', label: 'Unread', icon: 'inbox' },
+    { view: 'read-later', label: 'Read Later', icon: 'bookmark' },
+    { view: 'saved', label: 'Saved', icon: 'star' },
+    { view: 'history', label: 'History', icon: 'clock' },
+    { view: 'listen-later', label: 'Listen Later', icon: 'headphones' },
+    { view: 'podcasts', label: 'Podcasts', icon: 'podcast' },
   ];
 
   function showRailBadge(view: ActiveView): boolean {
@@ -26,14 +25,6 @@
       view === 'read-later' ||
       view === 'listen-later' ||
       view === 'podcasts'
-    );
-  }
-
-  function isDimmedWhenEmpty(view: ActiveView): boolean {
-    return (
-      (view === 'read-later' || view === 'saved' || view === 'listen-later') &&
-      countFor(view) === 0 &&
-      appStore.activeView !== view
     );
   }
 
@@ -69,8 +60,10 @@
       aria-label={appStore.sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
     >
       <span class="brand-mark" aria-hidden="true">
-        <img src="/favicon.svg" alt="" class="brand-logo" width="22" height="22" />
-        <span class="brand-panel-icon"><Icon name="panel-left" size={18} /></span>
+        <img src="/favicon.svg" alt="" class="brand-logo" width="24" height="24" />
+        <span class="brand-panel-icon">
+          <Icon name="panel-left" size={appStore.sidebarCollapsed ? 20 : 18} />
+        </span>
       </span>
       {#if !appStore.sidebarCollapsed}
         <span class="brand-name">Brief</span>
@@ -96,32 +89,29 @@
         <li>
           <button
             type="button"
-            class={[
-              'smart-btn',
-              appStore.activeView === item.view && 'active',
-              appStore.sidebarCollapsed && isDimmedWhenEmpty(item.view) && 'dimmed',
-            ]}
+            class={['smart-btn', appStore.activeView === item.view && 'active']}
             aria-current={appStore.activeView === item.view ? 'page' : undefined}
+            aria-label={item.label}
             onclick={() => appStore.setView(item.view)}
             title={item.label}
           >
             <span class="smart-icon-wrap">
               <Icon
                 name={item.icon}
-                size={appStore.sidebarCollapsed ? 20 : 18}
+                size={appStore.sidebarCollapsed ? 22 : 18}
                 filled={appStore.activeView === item.view}
               />
-              {#if appStore.sidebarCollapsed && showRailBadge(item.view) && countFor(item.view) > 0}
-                <span class={['rail-badge', item.view !== 'today' && 'is-secondary']}>
-                  {countFor(item.view) > 99 ? '99+' : countFor(item.view)}
-                </span>
+            </span>
+            {#if appStore.sidebarCollapsed && showRailBadge(item.view) && countFor(item.view) > 0}
+              <span class={['rail-badge', item.view !== 'today' && 'is-secondary']}>
+                {countFor(item.view) > 99 ? '99+' : countFor(item.view)}
+              </span>
+            {/if}
+            {#if !appStore.sidebarCollapsed}
+              <span class="smart-label">{item.label}</span>
+              {#if countFor(item.view) > 0}
+                <span class="row-count">{countFor(item.view)}</span>
               {/if}
-            </span>
-            <span class="smart-label">
-              {appStore.sidebarCollapsed ? item.shortLabel : item.label}
-            </span>
-            {#if !appStore.sidebarCollapsed && countFor(item.view) > 0}
-              <span class="row-count">{countFor(item.view)}</span>
             {/if}
           </button>
         </li>
@@ -244,8 +234,12 @@
       title={appStore.activeView === 'podcasts' ? 'Add podcast' : 'Add feed'}
       aria-label={appStore.activeView === 'podcasts' ? 'Add podcast' : 'Add feed'}
     >
-      <Icon name="plus" size={18} />
-      <span class="dock-label">{appStore.sidebarCollapsed ? 'Add' : appStore.activeView === 'podcasts' ? 'Add Podcast' : 'Add Feed'}</span>
+      <Icon name="plus" size={appStore.sidebarCollapsed ? 20 : 18} />
+      {#if !appStore.sidebarCollapsed}
+        <span class="dock-label">
+          {appStore.activeView === 'podcasts' ? 'Add Podcast' : 'Add Feed'}
+        </span>
+      {/if}
     </button>
 
     <button
@@ -260,9 +254,11 @@
       aria-label={appStore.activeView === 'podcasts' ? 'Refresh podcasts' : 'Refresh stories'}
     >
       <span class={[appStore.syncStatus === 'syncing' && 'spinning']}>
-        <Icon name="refresh" size={18} />
+        <Icon name="refresh" size={appStore.sidebarCollapsed ? 20 : 18} />
       </span>
-      <span class="dock-label">{appStore.sidebarCollapsed ? 'Sync' : 'Refresh'}</span>
+      {#if !appStore.sidebarCollapsed}
+        <span class="dock-label">Refresh</span>
+      {/if}
     </button>
 
     <button
@@ -272,8 +268,10 @@
       title="Settings"
       aria-label="Settings"
     >
-      <Icon name="settings" size={18} />
-      <span class="dock-label">Settings</span>
+      <Icon name="settings" size={appStore.sidebarCollapsed ? 20 : 18} />
+      {#if !appStore.sidebarCollapsed}
+        <span class="dock-label">Settings</span>
+      {/if}
     </button>
   </div>
 </aside>
@@ -317,7 +315,7 @@
 
   .sidebar.collapsed .sidebar-header {
     justify-content: center;
-    padding-inline: 4px;
+    padding-inline: 0;
   }
 
   .brand-btn {
@@ -334,14 +332,20 @@
   }
 
   .sidebar.collapsed .brand-btn {
-    width: 100%;
+    width: 44px;
+    height: 44px;
+    padding: 0;
     justify-content: center;
     gap: 0;
-    padding: 6px 2px;
+    transition: background-color 140ms ease;
   }
 
   .brand-btn:hover {
     background-color: var(--bg-subtle);
+  }
+
+  .sidebar.collapsed .brand-btn:hover {
+    background-color: var(--ghost-hover-bg);
   }
 
   .brand-mark {
@@ -357,6 +361,13 @@
     width: 22px;
     height: 22px;
     display: block;
+    transition: opacity 140ms ease;
+  }
+
+  .sidebar.collapsed .brand-mark,
+  .sidebar.collapsed .brand-logo {
+    width: 24px;
+    height: 24px;
   }
 
   /* Optical centering: the RSS dot and thick arc bases sit on the left, so nudge +2px in rail mode. */
@@ -371,7 +382,8 @@
     align-items: center;
     justify-content: center;
     opacity: 0;
-    color: var(--text-2);
+    color: var(--text-1);
+    transition: opacity 140ms ease;
   }
 
   .sidebar.collapsed .brand-btn:hover .brand-logo {
@@ -406,7 +418,7 @@
   }
 
   .sidebar.collapsed .sidebar-scroll {
-    padding: 14px 4px;
+    padding: 16px 0;
     scrollbar-width: none;
   }
 
@@ -418,6 +430,11 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
+  }
+
+  .sidebar.collapsed .smart-list {
+    align-items: center;
+    gap: 8px;
   }
 
   .smart-btn {
@@ -445,30 +462,39 @@
     font-weight: 600;
   }
 
-  /* Collapsed rail active state: filled + accent icon & label, no background pill. */
+  /* Collapsed rail: uniform 44px circles with accent-soft active ring and filled icon. */
   .sidebar.collapsed .smart-btn {
-    flex-direction: column;
+    position: relative;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
     justify-content: center;
-    gap: 4px;
-    min-height: 54px;
-    padding: 6px 2px;
+    gap: 0;
     border-radius: var(--radius-pill);
-    font-size: 10.5px;
-    text-align: center;
+    color: var(--text-1);
     background-color: transparent;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+
+  .sidebar.collapsed .smart-icon-wrap {
+    opacity: 0.84;
+    transition: opacity 140ms ease;
+  }
+
+  .sidebar.collapsed .smart-btn:hover .smart-icon-wrap,
+  .sidebar.collapsed .smart-btn.active .smart-icon-wrap {
+    opacity: 1;
   }
 
   .sidebar.collapsed .smart-btn:hover:not(.active) {
-    background-color: var(--bg-subtle);
+    background-color: var(--ghost-hover-bg);
+    color: var(--text-1);
   }
 
   .sidebar.collapsed .smart-btn.active {
-    background-color: transparent;
+    background-color: var(--accent-soft);
     color: var(--accent);
-  }
-
-  .sidebar.collapsed .smart-btn.dimmed {
-    opacity: 0.45;
   }
 
   .smart-icon-wrap {
@@ -480,8 +506,8 @@
 
   .rail-badge {
     position: absolute;
-    inset-block-start: -5px;
-    inset-inline-end: -8px;
+    inset-block-start: -1px;
+    inset-inline-end: -3px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -491,10 +517,11 @@
     border-radius: var(--radius-pill);
     background-color: var(--accent);
     color: #ffffff;
-    font-size: 10px;
+    font-size: 9.5px;
     font-weight: 700;
     line-height: 1;
     font-variant-numeric: tabular-nums;
+    box-shadow: 0 0 0 2px var(--bg-canvas);
   }
 
   .rail-badge.is-secondary {
@@ -508,11 +535,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .sidebar.collapsed .smart-label {
-    flex: 0 0 auto;
-    max-width: 64px;
   }
 
   .row-count {
@@ -694,8 +716,19 @@
   }
 
   .sidebar.collapsed .sidebar-dock {
+    position: relative;
     align-items: center;
-    padding: 10px 4px 14px;
+    gap: 6px;
+    padding: 14px 0 18px;
+    border-block-start: none;
+  }
+
+  .sidebar.collapsed .sidebar-dock::before {
+    content: '';
+    width: 24px;
+    height: 1px;
+    background-color: var(--hairline);
+    margin-block-end: 6px;
   }
 
   .dock-btn {
@@ -722,12 +755,26 @@
   }
 
   .sidebar.collapsed .dock-btn {
-    flex-direction: column;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
     justify-content: center;
-    gap: 3px;
-    min-height: 46px;
-    padding: 5px 2px;
-    font-size: 10px;
+    gap: 0;
+    color: var(--text-1);
+    opacity: 0.72;
+    transition: background-color 140ms ease, color 140ms ease, opacity 140ms ease;
+  }
+
+  .sidebar.collapsed .dock-btn:hover:not(:disabled) {
+    background-color: var(--ghost-hover-bg);
+    color: var(--text-1);
+    opacity: 1;
+  }
+
+  .sidebar.collapsed .dock-btn:disabled {
+    opacity: 0.32;
+    cursor: default;
   }
 
   .dock-label {
