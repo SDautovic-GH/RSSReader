@@ -572,19 +572,6 @@
       padding-inline: 16px;
       padding-block-start: calc(58px + env(safe-area-inset-top, 0px));
     }
-
-    .lead-figure,
-    .reader-prose :global(figure) {
-      margin: 0 -16px 20px;
-      width: calc(100% + 32px);
-      max-width: calc(100% + 32px);
-      box-sizing: border-box;
-    }
-
-    .lead-img,
-    .reader-prose :global(figure img) {
-      border-radius: 0;
-    }
   }
 
   .reader-article {
@@ -677,6 +664,7 @@
 
   .lead-figure {
     margin: 0 0 22px;
+    max-width: 100%;
   }
 
   .lead-img {
@@ -781,6 +769,7 @@
 
   .reader-prose :global(figure) {
     margin: 16px 0;
+    max-width: 100%;
   }
 
   .reader-prose :global(figcaption) {
