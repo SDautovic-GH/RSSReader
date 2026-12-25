@@ -3,7 +3,7 @@
   import Icon from './Icon.svelte';
   import { isBlueskyFeed } from '../engine/clientFeeds';
   import { formatRelativeTime, getHostname, isSafeHttpUrl, safeSetHTML } from '../lib/sanitize';
-  import { countWords, isNewsletterStory, tidyArticle, tidyEmail } from '../lib/tidyArticle';
+  import { cleanStoryBody, countWords, isNewsletterStory } from '../lib/tidyArticle';
   import { appStore } from '../state/app.svelte';
   import type { Story } from '../types';
 
@@ -66,7 +66,7 @@
   ];
   const READER_ATTRIBUTES = [
     'href', 'target', 'rel', 'src', 'srcset', 'sizes', 'media', 'alt', 'title', 'class',
-    'loading', 'referrerpolicy', 'controls', 'poster', 'type', 'colspan', 'rowspan',
+    'width', 'height', 'loading', 'referrerpolicy', 'controls', 'poster', 'type', 'colspan', 'rowspan',
   ];
 
   // Auto-hide the floating mobile Reader bars while scrolling down and restore on scroll up, near top, or at the end.
@@ -172,11 +172,7 @@
       attributes: READER_ATTRIBUTES,
     }).then(() => {
       if (cancelled || !target.isConnected) return;
-      if (isNewsletter) {
-        tidyEmail(target);
-      } else {
-        tidyArticle(target);
-      }
+      cleanStoryBody(target, story, isNewsletter);
       bodyHasMedia = Boolean(target.querySelector('img, video, picture'));
       target.querySelectorAll('img').forEach((img) => {
         img.addEventListener('error', () => {

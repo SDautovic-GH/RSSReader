@@ -317,8 +317,15 @@ function getTagText(parent: Element, selectors: string[]): string {
 }
 
 const NL_JUNK_IMG_RE =
-  /track|pixel|open|beacon|spacer|1x1|blank|transparent|unsubscribe|avatar|icon|logo|favicon|badge|emoji|button|social|substack-app|publication-icon|user-profile/i;
+  /track|pixel|open|beacon|spacer|1x1|blank|transparent|unsubscribe|avatar|icon|logo|favicon|badge|emoji|button|social|substack-app|publication-icon|user-profile|wordmark|masthead|brand|watermark|monogram|emblem|seal|restack/i;
+const NL_CHROME_ANCESTOR_SEL =
+  'header, footer, nav, [class*="header" i], [class*="footer" i], [class*="logo" i], [class*="icon" i], [class*="avatar" i], [class*="byline" i], [class*="author" i], [class*="publication" i], [class*="subscribe" i], [class*="ufi" i], [class*="promo" i], [class*="social" i], [class*="share" i], [class*="badge" i], [class*="button" i], [class*="masthead" i], [class*="wordmark" i], [class*="brand" i], [class*="preamble" i], [class*="preview" i]';
+const NL_CONTENT_FIGURE_SEL =
+  'figure, [class*="captioned-image" i], [class*="image2-inset" i], [class*="image-link" i]';
 const NL_CDN_WIDTH_RE = /(?:^|[,/&?])(?:w|width)[_=:](\d+)/i;
+const NL_CDN_HEIGHT_RE = /(?:^|[,/&?])(?:h|height)[_=:](\d+)/i;
+const NL_FILENAME_DIM_RE = /_(\d{2,5})x(\d{2,5})\.(?:png|jpe?g|webp|gif)(?:[?#]|$)/i;
+const NL_HOME_PATH_RE = /^\/(?:subscribe|about|archive|home)?\/?$/i;
 
 function parseDimPx(val: string | null | undefined): number {
   if (!val) return 0;
@@ -326,42 +333,135 @@ function parseDimPx(val: string | null | undefined): number {
   return m ? parseFloat(m[1]) : 0;
 }
 
+function minPositive(a: number, b: number): number {
+  if (a > 0 && b > 0) return Math.min(a, b);
+  return a > 0 ? a : b;
+}
+
+function safeDecodeUrl(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+function isHomepageLogoLink(img: Element): boolean {
+  const anchor = img.closest('a[href]');
+  if (!anchor) return false;
+  const href = (anchor.getAttribute('href') || '').trim();
+  if (!href || !isSafeHttpUrl(href)) return false;
+  try {
+    const parsed = new URL(href);
+    return NL_HOME_PATH_RE.test(parsed.pathname);
+  } catch {
+    return false;
+  }
+}
+
 function extractBestImageFromHtml(html: string): string {
   if (!html) return '';
   try {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const imgs = Array.from(doc.querySelectorAll('img'));
+    if (imgs.length === 0) return '';
+
+    const firstProseEl = Array.from(doc.querySelectorAll('p, td')).find((el) => {
+      if (el.tagName === 'TD' && el.querySelector('table')) return false;
+      return (el.textContent || '').replace(/\s+/g, ' ').trim().length > 80;
+    });
+
+    let bestSrc = '';
+    let bestScore = -1;
+
     for (const img of imgs) {
       const src = (img.getAttribute('src') || '').trim();
       if (!src || !isSafeHttpUrl(src)) continue;
       const meta = `${src} ${img.getAttribute('alt') || ''} ${img.getAttribute('class') || ''}`;
       if (NL_JUNK_IMG_RE.test(meta)) continue;
 
+      const inFigure = Boolean(img.closest(NL_CONTENT_FIGURE_SEL));
+      if (!inFigure && img.closest(NL_CHROME_ANCESTOR_SEL)) continue;
+      if (!inFigure && isHomepageLogoLink(img)) continue;
+
       const style = img.getAttribute('style') || '';
-      const styleW = style.match(/(?:^|;)\s*width\s*:\s*([^;]+)/i)?.[1];
-      const styleH = style.match(/(?:^|;)\s*height\s*:\s*([^;]+)/i)?.[1];
-      const w = parseDimPx(img.getAttribute('width')) || parseDimPx(styleW);
-      const h = parseDimPx(img.getAttribute('height')) || parseDimPx(styleH);
+      const styleW = parseDimPx(style.match(/(?:^|;)\s*width\s*:\s*([^;]+)/i)?.[1]);
+      const styleMaxW = parseDimPx(style.match(/(?:^|;)\s*max-width\s*:\s*([^;]+)/i)?.[1]);
+      const styleH = parseDimPx(style.match(/(?:^|;)\s*height\s*:\s*([^;]+)/i)?.[1]);
+      const styleMaxH = parseDimPx(style.match(/(?:^|;)\s*max-height\s*:\s*([^;]+)/i)?.[1]);
+      const attrW = parseDimPx(img.getAttribute('width'));
+      const attrH = parseDimPx(img.getAttribute('height'));
+      const w = minPositive(minPositive(attrW, styleW), styleMaxW);
+      const h = minPositive(minPositive(attrH, styleH), styleMaxH);
       if ((w > 0 && w < 180) || (h > 0 && h < 100)) continue;
 
-      const cdnW = src.match(NL_CDN_WIDTH_RE);
-      if (cdnW && Number(cdnW[1]) > 0 && Number(cdnW[1]) < 200) continue;
+      const cdnW = Number(src.match(NL_CDN_WIDTH_RE)?.[1] || 0);
+      const cdnH = Number(src.match(NL_CDN_HEIGHT_RE)?.[1] || 0);
+      if (cdnW > 0 && cdnW < 200) continue;
+      if (cdnH > 0 && cdnH < 120) continue;
+      if (cdnW > 0 && cdnW <= 256 && cdnW === cdnH) continue;
 
-      return src;
+      const decodedSrc = safeDecodeUrl(src);
+      const fnMatch = decodedSrc.match(NL_FILENAME_DIM_RE);
+      const fnW = fnMatch ? Number(fnMatch[1]) : 0;
+      const fnH = fnMatch ? Number(fnMatch[2]) : 0;
+      if (fnW > 0 && fnH > 0) {
+        if (fnW < 200 || fnH < 120) continue;
+        const ratio = fnW / fnH;
+        if (ratio > 2.8 || ratio < 0.35) continue;
+        if (
+          !inFigure &&
+          fnW === fnH &&
+          fnW <= 640 &&
+          /\.(?:png|webp)(?:[?#]|$)/i.test(decodedSrc)
+        ) {
+          continue;
+        }
+      }
+
+      const effW = Math.max(w, cdnW, fnW);
+      const effH = Math.max(h, cdnH, fnH);
+      const ratio = effW > 0 && effH > 0 ? effW / effH : 0;
+
+      let score = 0;
+      if (inFigure) score += 60;
+      if (effW >= 600) score += 40;
+      else if (effW >= 360) score += 20;
+      if (ratio >= 0.55 && ratio <= 2.2 && (Math.abs(ratio - 1) > 0.05 || effW > 640)) {
+        score += 15;
+      }
+      const afterProse =
+        !firstProseEl || Boolean(firstProseEl.compareDocumentPosition(img) & 4);
+      if (afterProse || (inFigure && effW > 0 && effH > 0 && Math.abs(effW - effH) > 40)) {
+        score += 10;
+      }
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestSrc = src;
+      }
     }
+    return bestSrc;
   } catch {
     // Ignore malformed newsletter HTML.
   }
   return '';
 }
 
-function cleanNewsletterExcerpt(raw: string): string {
-  return cleanExcerpt(raw)
+function cleanNewsletterExcerpt(raw: string, title?: string): string {
+  let text = cleanExcerpt(raw)
+    .replace(/\bView this post on the web at\s+https?:\/\/\S+\s*/gi, '')
     .replace(/^(?:Forwarded this email\?\s*Subscribe here for more\s*)/i, '')
-    .replace(/^(?:View this post on the web at\s+https?:\/\/\S+\s*)/i, '')
-    .replace(/^(?:Read in app\s*)/i, '')
-    .replace(/^(?:View this post on the web at\s+https?:\/\/\S+\s*)/i, '')
+    .replace(/^(?:Read in app|Open in app|View in browser|Open online)\s*/i, '')
+    .replace(/\s+/g, ' ')
     .trim();
+
+  const norm = (title || '').replace(/\s+/g, ' ').trim();
+  if (norm && text.toLowerCase().startsWith(norm.toLowerCase())) {
+    const rest = text.slice(norm.length).replace(/^[\s.:—–-]+/, '').trim();
+    if (rest) text = rest;
+  }
+  return text;
 }
 
 export async function fetchNewsletterFeed(feed: Feed): Promise<Story[]> {
@@ -399,7 +499,7 @@ export async function fetchNewsletterFeed(feed: Feed): Promise<Story[]> {
       feedUrl: feed.url,
       category: feed.category || 'Newsletters',
       author,
-      excerpt: cleanNewsletterExcerpt(desc || body).slice(0, 600),
+      excerpt: cleanNewsletterExcerpt(desc || body, decodeEntities(rawTitle)).slice(0, 600),
       body,
       bodyExtracted: true,
       image,

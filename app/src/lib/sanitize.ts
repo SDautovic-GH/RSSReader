@@ -58,6 +58,14 @@ const NAMED_ENTITIES: Record<string, string> = {
   ndash: '\u2013',
   mdash: '\u2014',
   hellip: '\u2026',
+  zwnj: '\u200c',
+  zwj: '\u200d',
+  shy: '\u00ad',
+  lrm: '\u200e',
+  rlm: '\u200f',
+  ensp: ' ',
+  emsp: ' ',
+  thinsp: ' ',
 };
 
 export function decodeEntities(input: string): string {
@@ -82,12 +90,19 @@ export function decodeEntities(input: string): string {
   return out;
 }
 
+const INVISIBLE_CHARS_RE =
+  /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]+/g;
+
 export function cleanExcerpt(input: string): string {
-  const stripped = String(input ?? '')
-    .replace(/<[^>]+>/g, ' ')
+  const withoutTags = String(input ?? '')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ');
+  return decodeEntities(withoutTags)
+    .replace(INVISIBLE_CHARS_RE, '')
+    .replace(/\s*\|\s*(?:Photo|Image|Illustration|Credit)\s*:[^|]{0,160}$/i, '')
+    .replace(/\s*\|\s*(?:Photo|Image|Illustration)\s*:[^.!?]{0,120}(?=\s+[A-Z])/i, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  return decodeEntities(stripped);
 }
 
 export function formatRelativeTime(timestampMs: number, nowMs = Date.now()): string {

@@ -79,6 +79,8 @@ const NAMED_ENTITIES = {
     amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
     lsquo: '\u2018', rsquo: '\u2019', ldquo: '\u201C', rdquo: '\u201D',
     ndash: '\u2013', mdash: '\u2014', hellip: '\u2026',
+    zwnj: '\u200c', zwj: '\u200d', shy: '\u00ad', lrm: '\u200e', rlm: '\u200f',
+    ensp: ' ', emsp: ' ', thinsp: ' ',
 };
 
 function decodeHtmlEntities(str) {
@@ -104,8 +106,13 @@ function decodeHtmlEntities(str) {
     return out;
 }
 
+const INVISIBLE_CHARS_RE = /[\u00ad\u034f\u061c\u200b-\u200f\u2060\ufeff]+/g;
+
 function stripTags(html) {
-    return decodeHtmlEntities(String(html || '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+    return decodeHtmlEntities(String(html || '').replace(/<[^>]+>/g, ' '))
+        .replace(INVISIBLE_CHARS_RE, '')
+        .replace(/\s+/g, ' ')
+        .trim();
 }
 
 function storyIdFromLink(link) {
@@ -139,7 +146,13 @@ const PRE_READABILITY_CHROME_SELECTORS = [
     '.news_info', '.news_gallery', '.dcfp', 'ul.info',
     '.post-meta', '.entry-meta', '.article-meta', '.story-meta',
     '.post-info', '.entry-info',
+    // Interactive follow-author / follow-topic chips
+    '[id^="follow-author-"]', '[id^="follow-category-"]', '[id^="follow-topic-"]',
 ].join(', ');
+
+const FOLLOW_PROMO_RE = /^follow\s+(?:topics|authors|this\s+(?:story|topic|author))\b.{0,180}(?:homepage\s+feed|email\s+updates|personalized|notifications|alerts|more\s+like\s+this)/i;
+const BLANK_STRIP_RE = /[\s\u00a0\u034f\u2007\u00ad\u200b-\u200d\ufeff]/g;
+const MEDIA_GUARD_SEL = 'img, video, audio, iframe, picture, svg, hr, table';
 
 // Convert lazy JS-only video placeholders (e.g. <div data-src="https://youtube.com/embed/..."> or Instagram Reels)
 // before Readability runs: YouTube/Vimeo become playable <iframe>s; social video embeds become clean 1-tap links.
@@ -280,6 +293,65 @@ function bridgeInlineImageEmbeds(document, rawHtml, ogImage) {
     } catch {}
 }
 
+// Strip interactive follow-topics/authors promo blocks and their accompanying chip lists before Readability runs.
+function stripFollowPromoBlocks(document) {
+    try {
+        const isLandmark = (el) => {
+            const tag = (el.tagName || '').toUpperCase();
+            return tag === 'BODY' || tag === 'MAIN' || tag === 'ARTICLE' || el.getAttribute('role') === 'main';
+        };
+        const normTxt = (el) => (el.textContent || '').replace(/\s+/g, ' ').trim();
+        document.querySelectorAll('p, div, span, section, aside').forEach((el) => {
+            if (!el.parentNode || isLandmark(el)) return;
+            if (el.querySelector('ul, ol, img, video, picture')) return;
+            const txt = normTxt(el);
+            if (txt.length < 25 || txt.length > 240 || !FOLLOW_PROMO_RE.test(txt)) return;
+
+            let target = el;
+            while (target.parentElement && !isLandmark(target.parentElement) && normTxt(target.parentElement) === txt) {
+                target = target.parentElement;
+            }
+            const next = target.nextElementSibling;
+            if (next && (next.tagName === 'UL' || next.tagName === 'OL')) {
+                const items = Array.from(next.querySelectorAll('li'));
+                const allChipsOrShort = items.length > 0 && items.every((li) => {
+                    const id = li.getAttribute('id') || '';
+                    if (/^follow-/.test(id)) return true;
+                    if (li.querySelector('[id^="follow-"], button, [role="button"]')) return true;
+                    return normTxt(li).length <= 60;
+                });
+                if (allChipsOrShort) next.remove();
+            }
+            target.remove();
+        });
+    } catch {}
+}
+
+// Drop empty list items, empty lists, and empty wrappers left behind by Readability or stripped interactive widgets.
+function postCleanExtractedHtml(html) {
+    if (!html) return '';
+    try {
+        const { document } = parseHTML(`<!doctype html><html><body>${html}</body></html>`);
+        const isBlank = (el) => !el.querySelector(MEDIA_GUARD_SEL) && !(el.textContent || '').replace(BLANK_STRIP_RE, '');
+
+        for (const li of [...document.body.querySelectorAll('li')].reverse()) {
+            if (li.parentNode && isBlank(li)) li.remove();
+        }
+        for (const list of [...document.body.querySelectorAll('ul, ol')].reverse()) {
+            if (!list.parentNode || list.querySelector(MEDIA_GUARD_SEL)) continue;
+            const hasLi = list.querySelector('li') !== null;
+            const hasText = Boolean((list.textContent || '').replace(BLANK_STRIP_RE, ''));
+            if (!hasLi || !hasText) list.remove();
+        }
+        for (const el of [...document.body.querySelectorAll('p, div, span, section, aside')].reverse()) {
+            if (el.parentNode && isBlank(el)) el.remove();
+        }
+        return document.body.innerHTML;
+    } catch {
+        return html;
+    }
+}
+
 // Conservative pre-Readability cleanup while class/id attributes are still intact.
 // Safety guards ensure we never strip main article containers, long prose, or real photos.
 function preCleanDocument(document, baseUrl, rawHtml, ogImage) {
@@ -287,6 +359,7 @@ function preCleanDocument(document, baseUrl, rawHtml, ogImage) {
         promoteLazyImages(document, baseUrl);
         bridgeInlineImageEmbeds(document, rawHtml, ogImage);
         upgradeLazyVideoEmbeds(document, baseUrl);
+        stripFollowPromoBlocks(document);
         document.querySelectorAll(PRE_READABILITY_CHROME_SELECTORS).forEach((el) => {
             const tag = (el.tagName || '').toUpperCase();
             if (tag === 'BODY' || tag === 'MAIN' || tag === 'ARTICLE' || el.getAttribute('role') === 'main') return;
@@ -373,12 +446,13 @@ async function extractArticleHtml(targetUrl, timeoutMs = 9000) {
         return { ok: false, status: 422, error: 'Readability could not extract article', ms: Date.now() - t0 };
     }
 
-    const wordCount = (parsed.textContent || '').trim().split(/\s+/).filter(Boolean).length;
+    const cleanedContent = postCleanExtractedHtml(parsed.content);
+    const wordCount = stripTags(cleanedContent).split(/\s+/).filter(Boolean).length;
     return {
         ok: true,
         title: parsed.title || '',
         byline: parsed.byline || '',
-        content: parsed.content,
+        content: cleanedContent,
         wordCount,
         ogImage,
         audioUrl,
