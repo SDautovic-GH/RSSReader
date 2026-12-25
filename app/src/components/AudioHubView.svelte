@@ -769,7 +769,7 @@
     font-family: var(--font-reading);
     font-size: calc(16.5px * var(--title-scale, 1) * var(--app-zoom, 1));
     line-height: 1.32;
-    font-weight: 650;
+    font-weight: 550;
     color: var(--text-1);
   }
 
@@ -798,7 +798,7 @@
   }
 
   .merged-title {
-    font-weight: 600;
+    font-weight: 550;
     color: var(--text-1);
   }
 

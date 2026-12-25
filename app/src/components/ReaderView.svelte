@@ -627,7 +627,7 @@
     font-family: var(--font-reading);
     font-size: calc(20px * var(--title-scale, 1) * var(--app-zoom, 1));
     line-height: 1.28;
-    font-weight: 620;
+    font-weight: 550;
     letter-spacing: -0.018em;
     color: var(--text-1);
     padding-block-end: 12px;
@@ -690,7 +690,7 @@
   .reader-prose :global(h3),
   .reader-prose :global(h4) {
     color: var(--text-1);
-    font-weight: 680;
+    font-weight: 600;
     line-height: 1.3;
     margin-block: 1.35em 0.55em;
   }

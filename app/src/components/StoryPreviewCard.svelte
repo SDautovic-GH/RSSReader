@@ -352,7 +352,7 @@
   }
 
   .social-parent-name {
-    font-weight: 600;
+    font-weight: 550;
     color: var(--text-1);
     white-space: nowrap;
     overflow: hidden;
@@ -483,7 +483,7 @@
     font-family: var(--font-reading);
     font-size: calc(18px * var(--title-scale, 1) * var(--app-zoom, 1));
     line-height: 1.32;
-    font-weight: 600;
+    font-weight: 550;
     letter-spacing: -0.012em;
     color: var(--text-1);
     text-wrap: pretty;
@@ -511,7 +511,7 @@
 
   .social-lead {
     font-size: calc(15px * var(--title-scale, 1) * var(--app-zoom, 1));
-    font-weight: 600;
+    font-weight: 550;
     color: var(--text-1);
   }
 
@@ -530,7 +530,7 @@
 
   .merged-title {
     font-size: calc(15px * var(--title-scale, 1) * var(--app-zoom, 1));
-    font-weight: 600;
+    font-weight: 550;
     color: var(--text-1);
   }
 
