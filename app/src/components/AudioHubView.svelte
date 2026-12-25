@@ -272,63 +272,63 @@
         <option value="oldest">Oldest first</option>
         <option value="by-show">By podcast</option>
       </select>
-
-      <button
-        type="button"
-        class="ctrl-icon-btn is-accent"
-        aria-label="Add podcast"
-        title="Add podcast"
-        onclick={() => appStore.openAddPodcast()}
-      >
-        <Icon name="plus" size={16} />
-      </button>
-
-      <button
-        type="button"
-        class="ctrl-icon-btn"
-        aria-label="Refresh podcasts"
-        title="Refresh podcasts"
-        onclick={() => void appStore.refreshPodcasts(true)}
-      >
-        <Icon name="refresh" size={15} />
-      </button>
     </div>
 
-    {#if appStore.selectedPodcastId || hasPlayedPodcasts}
-      <div class="podcast-subbar">
-        {#if appStore.selectedPodcastId}
-          <select
-            class="select-pill intro-skip-pill"
-            aria-label="Intro skip"
-            title="Auto-skip intro on new episodes"
-            value={String(appStore.getPodcastIntroSkip(appStore.selectedPodcastId))}
-            onchange={(e) => {
-              if (appStore.selectedPodcastId) {
-                appStore.setPodcastIntroSkip(
-                  appStore.selectedPodcastId,
-                  Number((e.currentTarget as HTMLSelectElement).value),
-                );
-              }
-            }}
-          >
-            <option value="0">Intro 0s</option>
-            <option value="15">Skip 15s</option>
-            <option value="30">Skip 30s</option>
-            <option value="60">Skip 60s</option>
-          </select>
-        {/if}
+    <div class="podcast-subbar">
+      {#if appStore.selectedPodcastId}
+        <select
+          class="select-pill intro-skip-pill"
+          aria-label="Intro skip"
+          title="Auto-skip intro on new episodes"
+          value={String(appStore.getPodcastIntroSkip(appStore.selectedPodcastId))}
+          onchange={(e) => {
+            if (appStore.selectedPodcastId) {
+              appStore.setPodcastIntroSkip(
+                appStore.selectedPodcastId,
+                Number((e.currentTarget as HTMLSelectElement).value),
+              );
+            }
+          }}
+        >
+          <option value="0">Intro 0s</option>
+          <option value="15">Skip 15s</option>
+          <option value="30">Skip 30s</option>
+          <option value="60">Skip 60s</option>
+        </select>
+      {/if}
 
-        {#if hasPlayedPodcasts}
-          <button
-            type="button"
-            class="pill-btn"
-            onclick={() => (appStore.showPlayedAudio = !appStore.showPlayedAudio)}
-          >
-            {appStore.showPlayedAudio ? 'Hide played' : 'Show played'}
-          </button>
-        {/if}
+      {#if hasPlayedPodcasts}
+        <button
+          type="button"
+          class="pill-btn"
+          onclick={() => (appStore.showPlayedAudio = !appStore.showPlayedAudio)}
+        >
+          {appStore.showPlayedAudio ? 'Hide played' : 'Show played'}
+        </button>
+      {/if}
+
+      <div class="subbar-actions">
+        <button
+          type="button"
+          class="ctrl-icon-btn is-accent"
+          aria-label="Add podcast"
+          title="Add podcast"
+          onclick={() => appStore.openAddPodcast()}
+        >
+          <Icon name="plus" size={16} />
+        </button>
+
+        <button
+          type="button"
+          class="ctrl-icon-btn"
+          aria-label="Refresh podcasts"
+          title="Refresh podcasts"
+          onclick={() => void appStore.refreshPodcasts(true)}
+        >
+          <Icon name="refresh" size={15} />
+        </button>
       </div>
-    {/if}
+    </div>
 
     {#if filteredEpisodes.length === 0}
       <section class="empty-state">
@@ -470,9 +470,10 @@
   }
 
   .select-pill {
+    field-sizing: content;
     min-height: 34px;
     height: 34px;
-    padding: 0 26px 0 11px;
+    padding: 0 10px 0 12px;
     border-radius: var(--radius-pill);
     background-color: var(--bg-elevated);
     border: 1px solid var(--border);
@@ -487,6 +488,7 @@
 
   @supports not (appearance: base-select) {
     .select-pill {
+      padding-inline-end: 26px;
       -webkit-appearance: none;
       appearance: none;
       background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%2712%27%20height%3D%2712%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27%238b949e%27%20stroke-width%3D%272.4%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpolyline%20points%3D%276%209%2012%2015%2018%209%27%2F%3E%3C%2Fsvg%3E");
@@ -496,23 +498,29 @@
     }
   }
 
-  @media (min-width: 901px), (hover: hover) and (pointer: fine) {
-    @supports (appearance: base-select) {
-      .select-pill {
-        padding: 0 10px 0 12px;
-      }
-    }
-  }
-
   .podcast-show-select {
     flex: 1 1 0;
     min-width: 0;
-    max-width: 260px;
+    max-width: none;
+  }
+
+  @media (min-width: 901px), (hover: hover) and (pointer: fine) {
+    .podcast-show-select {
+      max-width: 320px;
+    }
   }
 
   .podcast-sort-select {
-    flex: 0 0 auto;
-    max-width: 132px;
+    flex: 0 1 auto;
+    max-width: none;
+  }
+
+  .subbar-actions {
+    margin-inline-start: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
   }
 
   .ctrl-icon-btn {
