@@ -2,7 +2,13 @@
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
   import { isBlueskyFeed } from '../engine/clientFeeds';
-  import { formatRelativeTime, getHostname, isSafeHttpUrl, safeSetHTML } from '../lib/sanitize';
+  import {
+    cleanAuthor,
+    formatRelativeTime,
+    getHostname,
+    isSafeHttpUrl,
+    safeSetHTML,
+  } from '../lib/sanitize';
   import { cleanStoryBody, isNewsletterStory } from '../lib/tidyArticle';
   import { appStore } from '../state/app.svelte';
   import type { Story } from '../types';
@@ -42,6 +48,7 @@
 
   const href = $derived(isSafeHttpUrl(story.link) ? story.link : '#');
   const host = $derived(getHostname(story.link));
+  const displayAuthor = $derived(cleanAuthor(story.author));
   const favicon = $derived(appStore.getFavicon(story));
   const inLater = $derived(appStore.isReadLater(story.link));
   const isSaved = $derived(appStore.isSaved(story.link));
@@ -288,9 +295,9 @@
         <img src={favicon} alt="" class="meta-icon" referrerpolicy="no-referrer" />
       {/if}
       <span class="meta-source">{story.source || host}</span>
-      {#if story.author && story.author !== story.source}
+      {#if displayAuthor && displayAuthor !== story.source}
         <span class="meta-sep">·</span>
-        <span>{story.author}</span>
+        <span>{displayAuthor}</span>
       {/if}
       {#if dateText}
         <span class="meta-sep">·</span>
@@ -789,6 +796,48 @@
     overflow-x: auto;
     touch-action: pan-x pan-y;
     border-collapse: collapse;
+  }
+
+  .reader-prose.is-newsletter :global(table.reader-email-table) {
+    display: table;
+    width: 100%;
+    max-width: 100%;
+    table-layout: auto;
+    border-collapse: collapse;
+  }
+
+  .reader-prose.is-newsletter :global(td),
+  .reader-prose.is-newsletter :global(th) {
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: break-word;
+    word-break: normal;
+  }
+
+  .reader-prose.is-newsletter :global(img) {
+    margin-block: 6px;
+  }
+
+  .reader-prose.is-newsletter :global(ul) {
+    list-style: disc;
+    padding-inline-start: 1.25em;
+  }
+
+  .reader-prose.is-newsletter :global(ol) {
+    list-style: decimal;
+    padding-inline-start: 1.5em;
+  }
+
+  .reader-prose.is-newsletter :global(li) {
+    margin-inline-start: 0;
+  }
+
+  .reader-prose.is-newsletter :global(.twitter-embed) {
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-sm);
+    padding: 12px;
+    margin-block: 14px;
   }
 
   .reader-footer-actions {

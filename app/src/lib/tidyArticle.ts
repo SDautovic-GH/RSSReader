@@ -44,6 +44,11 @@ const FOLLOW_PROMO_RE =
 const NEWSLETTER_TOP_PROMO_RE =
   /^(?:view this post on the web at\s+https?:\/\/\S+|read in app|open in app|view in browser)$/i;
 
+const EMAIL_GIFT_PROMO_RE =
+  /^(?:send|give)\s+the\s+gift\s+of\b.{0,140}(?:gift|holiday|season|subscrib)/i;
+const EMAIL_SUPPORT_PROMO_RE =
+  /^thank\s+you\s+for\s+reading\b.{0,180}(?:subscrib|support\s+the\s+project|upgrade\s+to\s+paid|paid\s+subscrib|pledge)/i;
+
 const PAGE_CHROME_CLASS =
   /(?:^|[\s_-])(?:audio|video|media|player)[\w-]*-(?:tools?|toggle|overlay|duration|more)(?:[\s_-]|$)|(?:^|\s)embed-(?:overlay|url|code)(?:\s|$)/i;
 
@@ -260,7 +265,7 @@ function stripRepeatedHeader(root: HTMLElement, story: Story | null | undefined)
   );
   const before = (el: Element): boolean =>
     !firstP || Boolean(el.compareDocumentPosition(firstP) & 4);
-  const heading = Array.from(root.querySelectorAll('h1, h2')).find(
+  const heading = Array.from(root.querySelectorAll('h1, h2, h3')).find(
     (h) => normTitle(h.textContent || '') === want,
   );
   if (!heading || !before(heading)) return;
@@ -388,6 +393,36 @@ export function tidyEmail(root: HTMLElement): void {
       box = box.parentElement;
     }
     box.remove();
+  });
+
+  const hasLargeImg = (el: Element): boolean =>
+    Array.from(el.querySelectorAll('img')).some(
+      (img) => (parseInt(img.getAttribute('width') || '0', 10) || 0) > 200,
+    );
+
+  root.querySelectorAll('p, div, span, td, tr, table, section').forEach((el) => {
+    if (!el.isConnected || !el.parentElement) return;
+    if (el.querySelector('figure') || hasLargeImg(el)) return;
+    const text = normText(el);
+    if (
+      !text ||
+      text.length > 280 ||
+      (!EMAIL_GIFT_PROMO_RE.test(text) && !EMAIL_SUPPORT_PROMO_RE.test(text))
+    ) {
+      return;
+    }
+    let target: HTMLElement = el as HTMLElement;
+    const enclosingTable = target.closest('table');
+    if (
+      enclosingTable &&
+      root.contains(enclosingTable) &&
+      !enclosingTable.querySelector('figure') &&
+      !hasLargeImg(enclosingTable) &&
+      normText(enclosingTable).length <= 280
+    ) {
+      target = enclosingTable;
+    }
+    target.remove();
   });
 
   // Convert nested email layout tables to flow nicely on small screens.
@@ -535,10 +570,11 @@ export function cleanStoryBody(root: HTMLElement, story: Story, isNewsletter: bo
   stripJsonBlobs(root);
   stripImagePlaceholders(root);
   stripLeadingEmptyBlocks(root);
-  stripRepeatedHeader(root, story);
   if (isNewsletter) {
     tidyEmail(root);
+    stripRepeatedHeader(root, story);
   } else {
+    stripRepeatedHeader(root, story);
     tidyArticle(root);
   }
   initBodyImages(root, story);

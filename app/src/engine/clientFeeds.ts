@@ -1,4 +1,4 @@
-import { cleanExcerpt, decodeEntities, isSafeHttpUrl } from '../lib/sanitize';
+import { cleanAuthor, cleanExcerpt, decodeEntities, isSafeHttpUrl } from '../lib/sanitize';
 import type { Feed, SocialParent, Story } from '../types';
 
 export function isBlueskyFeed(url: string): boolean {
@@ -359,7 +359,36 @@ function isHomepageLogoLink(img: Element): boolean {
   }
 }
 
-function extractBestImageFromHtml(html: string): string {
+export function isJunkNewsletterImageUrl(url: string): boolean {
+  const src = String(url || '').trim();
+  if (!src || !isSafeHttpUrl(src)) return true;
+  if (NL_JUNK_IMG_RE.test(src)) return true;
+
+  const cdnW = Number(src.match(NL_CDN_WIDTH_RE)?.[1] || 0);
+  const cdnH = Number(src.match(NL_CDN_HEIGHT_RE)?.[1] || 0);
+  if (cdnW > 0 && cdnW < 200) return true;
+  if (cdnH > 0 && cdnH < 120) return true;
+  if (cdnW > 0 && cdnW <= 256 && cdnW === cdnH) return true;
+
+  const decodedSrc = safeDecodeUrl(src);
+  const fnMatch = decodedSrc.match(NL_FILENAME_DIM_RE);
+  if (fnMatch) {
+    const fnW = Number(fnMatch[1]);
+    const fnH = Number(fnMatch[2]);
+    if (fnW > 0 && fnH > 0) {
+      if (fnW < 200 || fnH < 120) return true;
+      const ratio = fnW / fnH;
+      if (ratio > 2.8 || ratio < 0.35) return true;
+      if (fnW === fnH && fnW <= 640 && /\.(?:png|webp)(?:[?#]|$)/i.test(decodedSrc)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+export function extractBestImageFromHtml(html: string): string {
   if (!html) return '';
   try {
     const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -448,7 +477,7 @@ function extractBestImageFromHtml(html: string): string {
   return '';
 }
 
-function cleanNewsletterExcerpt(raw: string, title?: string): string {
+export function cleanNewsletterExcerpt(raw: string, title?: string): string {
   let text = cleanExcerpt(raw)
     .replace(/\bView this post on the web at\s+https?:\/\/\S+\s*/gi, '')
     .replace(/^(?:Forwarded this email\?\s*Subscribe here for more\s*)/i, '')
@@ -483,7 +512,7 @@ export async function fetchNewsletterFeed(feed: Feed): Promise<Story[]> {
     const rawTitle = getTagText(item, ['title']) || 'Newsletter';
     const rawDate = getTagText(item, ['pubDate', 'published', 'updated']);
     const parsedTs = rawDate ? Date.parse(rawDate) : now;
-    const author = decodeEntities(getTagText(item, ['author', 'dc\\:creator', 'creator']));
+    const author = cleanAuthor(getTagText(item, ['author', 'dc\\:creator', 'creator']));
     const encodedNode =
       item.getElementsByTagName('content:encoded')[0] ||
       item.getElementsByTagNameNS('*', 'encoded')[0];

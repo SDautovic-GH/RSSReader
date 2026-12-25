@@ -93,6 +93,15 @@ export function decodeEntities(input: string): string {
 const INVISIBLE_CHARS_RE =
   /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]+/g;
 
+const BOUNCE_OR_EMAIL_RE = /^bounce[+=._-]|newsletters=|@[a-z0-9.-]+\.[a-z]{2,}$/i;
+
+export function cleanAuthor(raw: string | null | undefined): string {
+  const cleaned = decodeEntities(String(raw ?? '')).trim();
+  if (!cleaned) return '';
+  if (BOUNCE_OR_EMAIL_RE.test(cleaned)) return '';
+  return cleaned;
+}
+
 export function cleanExcerpt(input: string): string {
   const withoutTags = String(input ?? '')
     .replace(/<br\s*\/?>/gi, ' ')

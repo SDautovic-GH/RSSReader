@@ -9,7 +9,7 @@ export default {
   // 1. Inbound email handler (triggered by Cloudflare Email Routing)
   async email(message, env, ctx) {
     try {
-      const rawFromHeader = message.from || message.headers.get('from') || 'Unknown Sender';
+      const rawFromHeader = message.headers.get('from') || message.from || 'Unknown Sender';
       const rawFrom = decodeMimeHeader(rawFromHeader);
       const to = message.to || '';
       const subject = decodeMimeHeader(message.headers.get('subject') || 'Untitled Issue');

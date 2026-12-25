@@ -2,7 +2,13 @@ import { tick } from 'svelte';
 import { FirebaseAdapter } from '../adapters/firebase';
 import { LocalAdapter } from '../adapters/local';
 import type { DataAdapter, Unsubscribe } from '../adapters/types';
-import { fetchAllClientFeeds, isClientOnlyFeed } from '../engine/clientFeeds';
+import {
+  cleanNewsletterExcerpt,
+  extractBestImageFromHtml,
+  fetchAllClientFeeds,
+  isClientOnlyFeed,
+  isJunkNewsletterImageUrl,
+} from '../engine/clientFeeds';
 import {
   computeReadingLiftMap,
   READING_WINDOW_MS,
@@ -15,7 +21,7 @@ import {
 } from '../engine/topStories';
 import { feedDocIdFromUrl, isDirectFeedUrl, normalizeFeedInput } from '../lib/feedShortcuts';
 import { hashLink, sha256Hex24 } from '../lib/hash';
-import { getGoogleFaviconUrl, resolveFaviconUrl } from '../lib/sanitize';
+import { cleanAuthor, getGoogleFaviconUrl, resolveFaviconUrl } from '../lib/sanitize';
 import { countWords, isNewsletterStory } from '../lib/tidyArticle';
 import { audioStore, parseDurationSeconds } from './audio.svelte';
 import {
@@ -185,14 +191,14 @@ function toMs(val: string | number | null | undefined): number {
 
 function bucketItemToStory(item: BucketItem): Story {
   const ts = toMs(item.timestamp || item.addedAt);
-  return {
+  const story: Story = {
     id: `b:${item.link}`,
     link: item.link,
     title: item.title || item.link,
     source: item.source,
     feedUrl: item.feedUrl,
     category: '',
-    author: item.author,
+    author: cleanAuthor(item.author),
     excerpt: item.excerpt,
     body: item.body,
     bodyExtracted: Boolean(item.body),
@@ -201,17 +207,24 @@ function bucketItemToStory(item: BucketItem): Story {
     publishedAt: ts,
     fetchedAt: toMs(item.addedAt),
   };
+  if (isNewsletterStory(story)) {
+    story.excerpt = cleanNewsletterExcerpt(story.excerpt, story.title);
+    if (!story.image || isJunkNewsletterImageUrl(story.image)) {
+      story.image = story.body ? extractBestImageFromHtml(story.body) : '';
+    }
+  }
+  return story;
 }
 
 function historyItemToStory(item: HistoryItem): Story {
-  return {
+  const story: Story = {
     id: `h:${item.link}`,
     link: item.link,
     title: item.title || item.link,
     source: item.source,
     feedUrl: item.feedUrl,
     category: '',
-    author: item.author,
+    author: cleanAuthor(item.author),
     excerpt: item.excerpt,
     body: '',
     bodyExtracted: false,
@@ -220,6 +233,10 @@ function historyItemToStory(item: HistoryItem): Story {
     publishedAt: item.readAt || toMs(item.timestamp),
     fetchedAt: item.readAt || Date.now(),
   };
+  if (isNewsletterStory(story)) {
+    story.excerpt = cleanNewsletterExcerpt(story.excerpt, story.title);
+  }
+  return story;
 }
 
 class AppStore {
