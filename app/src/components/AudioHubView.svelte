@@ -547,7 +547,7 @@
     align-items: center;
     flex-wrap: nowrap;
     gap: 6px;
-    padding: 4px 0 8px;
+    padding: 4px 14px 8px;
     min-width: 0;
   }
 
@@ -632,7 +632,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 0 0 8px;
+    padding: 0 14px 8px;
     flex-wrap: wrap;
   }
 
@@ -648,7 +648,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 4px 0 10px;
+    padding: 4px 14px 10px;
     font-size: 13.5px;
     color: var(--text-3);
   }
@@ -664,7 +664,7 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    padding: 0 0 10px;
+    padding: 0 14px 10px;
   }
 
   .paste-url-row {
@@ -691,19 +691,6 @@
   .paste-url-input:focus {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
-  }
-
-  @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
-    .podcast-controls,
-    .podcast-subbar,
-    .toolbar,
-    .paste-url-form {
-      padding-inline: 14px;
-    }
-
-    .show-group-heading {
-      padding-inline: 14px;
-    }
   }
 
   .pill-btn {
@@ -746,6 +733,7 @@
 
   .show-group-heading {
     margin: 14px 0 6px;
+    padding-inline: 14px;
     font-size: 13px;
     font-weight: 600;
     letter-spacing: 0.04em;
@@ -759,25 +747,41 @@
   }
 
   .audio-card {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 10px;
     margin: 0;
     padding: 18px 14px;
     border-radius: 0;
-    border-block-end: 1px solid var(--story-divider);
     background: transparent;
     transition: background-color 150ms ease;
   }
 
-  .audio-card:last-of-type {
-    border-block-end: none;
+  .audio-card::after {
+    content: '';
+    position: absolute;
+    inset-inline: 14px;
+    inset-block-end: 0;
+    height: 1px;
+    background-color: var(--story-divider);
+    pointer-events: none;
+    transition: opacity 150ms ease;
+  }
+
+  .audio-card:last-of-type::after {
+    display: none;
   }
 
   @media (min-width: 901px), (hover: hover) and (pointer: fine) {
     .audio-card:hover {
       background: var(--bg-subtle);
       border-radius: 10px;
+    }
+
+    .audio-card:hover::after,
+    .audio-card:has(+ .audio-card:hover)::after {
+      opacity: 0;
     }
   }
 

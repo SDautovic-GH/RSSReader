@@ -420,7 +420,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 8px 4px 10px;
+    padding: 8px 14px 10px;
     margin-block-end: 14px;
     background-color: var(--bg-canvas);
     border-block-end: 1px solid var(--hairline);
@@ -563,7 +563,7 @@
   }
 
   .reader-article {
-    max-width: 680px;
+    max-width: 704px;
     width: 100%;
     margin-inline: auto;
     padding-block-end: 48px;

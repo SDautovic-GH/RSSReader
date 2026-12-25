@@ -928,6 +928,7 @@
   .header-title {
     font-size: calc(27px * var(--app-zoom, 1));
     font-weight: 700;
+    line-height: 1.12;
     letter-spacing: -0.025em;
     color: var(--text-1);
     overflow: hidden;
@@ -942,8 +943,9 @@
   }
 
   .header-meta {
-    margin-block-start: 2px;
+    margin-block-start: 3px;
     font-size: calc(13px * var(--app-zoom, 1));
+    line-height: 1.2;
     color: var(--text-3);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1165,9 +1167,25 @@
       z-index: 25;
     }
 
+    .header-inner {
+      padding-inline: 28px 20px;
+    }
+
     .content-scroll {
       flex: 1 0 auto;
       overflow: visible;
+    }
+
+    .content-inner {
+      padding: 16px 14px 56px;
+    }
+
+    .jump-bar {
+      padding: 4px 0 18px;
+    }
+
+    .jump-nav-btn {
+      transform: translateY(calc(-50% - 7px));
     }
 
     .cat-section {
@@ -1322,7 +1340,7 @@
     }
 
     .header-inner {
-      padding: 10px 14px;
+      padding: 10px 7px 10px 14px;
       gap: 8px;
     }
 

@@ -5,7 +5,7 @@
 | **Document Type** | Design System & Typography Standard |
 | **App Name** | Brief (`brief.dautovic.com`, `app/`) |
 | **Standard Baseline** | Apple Human Interface Guidelines (Dynamic Type) + global `personal-design-system` skill |
-| **Version** | `v2026.12.25.13` |
+| **Version** | `v2026.12.25.17` |
 | **Last Updated** | 2026-12-25 |
 
 ---
@@ -74,7 +74,7 @@ Defined in `app/src/storage/boot.ts` and mirrored in `app/index.html` pre-paint 
 | :--- | :--- |
 | **Buttons** | **All buttons pill-shaped (`border-radius: 9999px` / `var(--radius-pill)`), no exceptions.** |
 | **CSS Discipline** | **Zero `!important`** and **zero `text-decoration: underline`** anywhere in `app/src/`. |
-| **Desktop `14px` Left Axis** | `.cat-header` (`padding: 4px 14px 8px`), `.jump-pill` (`padding: 9px 13px` + `1px` border = `14px`), and story card content (`.card-body-row`, `.social-repost-pill`, `.card-meta`) all share the exact `14px` left vertical text axis. `.cat-end` uses `padding: 4px 14px 0`. |
+| **Desktop Editorial Grid (`28px..732px`, `704px`)** | Unified `--header-h: 72px` desktop header (`padding-inline: 28px 20px`), `content-inner` (`padding: 16px 14px 56px`), `.jump-bar` (`padding: 4px 0 18px`), `.cat-header` (`4px 14px 8px`), story cards, Audio Hub toolbars/cards, and Reader (`max-width: 704px`) share exact left (`28px`) and right (`732px`) visual axes. Collapsed `Unread` circle, expanded `Unread` pill (`padding: 19px 12px 16px`), and the jump bar share one `38px` horizontal centerline below the header divider. Story/audio card dividers use `14px`-inset `::after` hairlines (hidden on hover and adjacent hover). Mobile uses symmetrical `14px` left/right visual axes (`header-inner: 10px 7px 10px 14px`, `card-meta: 8px 6.5px 11px 14px`). |
 | **Story Card Footer** | Single balanced bottom line: `[Icon 17px · Source · Time]` left-aligned + right-side triage actions (`✓ 🔖 🎧 ★` on desktop; `✓` + `•••` native `popover="auto"` menu on mobile). |
 | **Dropdown Controls** | Native `<select>` elements styled with custom pill appearance and `base-select` enhancements on supporting desktop browsers. |
 | **Media & Wrapping** | Quoted/reposted `.social-parent-card` and small right-floating thumbnails use `display: flow-root` so copy wraps cleanly full-width underneath. |

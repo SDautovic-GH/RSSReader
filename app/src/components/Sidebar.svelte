@@ -414,7 +414,7 @@
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior-y: contain;
-    padding: 16px 12px;
+    padding: 19px 12px 16px;
   }
 
   .sidebar.collapsed .sidebar-scroll {
