@@ -1109,7 +1109,7 @@
     align-self: center;
     justify-content: center;
     gap: 7px;
-    padding: 9px 16px;
+    padding: 9px 13px;
     border-radius: 9999px;
     border: 1px solid var(--ghost-border);
     background-color: var(--ghost-bg);
@@ -1179,7 +1179,7 @@
     display: flex;
     align-items: center;
     width: 100%;
-    padding: 4px 0 8px;
+    padding: 4px 14px 8px;
   }
 
   .cat-title {
@@ -1220,7 +1220,7 @@
   .cat-end {
     display: flex;
     justify-content: flex-end;
-    padding-block-start: 4px;
+    padding: 4px 14px 0;
   }
 
   .mark-section-btn {
