@@ -14,8 +14,8 @@ const DESKTOP_MQ = '(min-width: 901px), (hover: hover) and (pointer: fine)';
 const TEXT_SCALE_VALUES: Record<TextScale, number> = {
   compact: 0.92,
   default: 1,
-  comfortable: 1.08,
-  large: 1.16,
+  comfortable: 1.16,
+  large: 1.2,
 };
 
 export const FONT_FAMILY_MAP: Record<string, string> = {
