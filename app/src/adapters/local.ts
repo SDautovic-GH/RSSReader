@@ -441,6 +441,25 @@ export class LocalAdapter implements DataAdapter {
     await db.put('voiceQueue', item);
   }
 
+  async reorderVoiceQueue(
+    _uid: string,
+    items: Array<{ id: string; link: string; order: number }>,
+  ): Promise<void> {
+    const existing = await db.getAll<VoiceQueueItem>('voiceQueue');
+    const byLink = new Map(existing.map((it) => [it.link, it]));
+    const now = Date.now();
+    const updates: VoiceQueueItem[] = [];
+    for (const it of items) {
+      const cur = byLink.get(it.link);
+      if (cur) updates.push({ ...cur, order: it.order, updatedAt: now });
+    }
+    if (updates.length > 0) await db.putMany('voiceQueue', updates);
+  }
+
+  async getVoiceFeedToken(): Promise<{ ok: boolean; feedUrl?: string; error?: string }> {
+    return { ok: false, error: 'Sign in to use the private podcast RSS feed.' };
+  }
+
   async markVoiceItemPlayed(_uid: string, item: VoiceQueueItem, played: boolean): Promise<void> {
     await db.put('voiceQueue', {
       ...item,

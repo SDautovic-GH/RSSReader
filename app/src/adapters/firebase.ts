@@ -61,6 +61,7 @@ const firebaseConfig = {
 
 const APP_ID = 'rss-reader-fyi';
 const VOICE_SYNTH_URL = 'https://us-central1-rss-reader-fyi.cloudfunctions.net/synthesizeVoice';
+const VOICE_FEED_URL = 'https://us-central1-rss-reader-fyi.cloudfunctions.net/voiceFeed';
 const PODCAST_API_URL = 'https://us-central1-rss-reader-fyi.cloudfunctions.net/podcastApi';
 const EXTRACT_ARTICLE_URL = 'https://extractarticle-dj3dxu3xwq-uc.a.run.app';
 const NINETY_DAYS_MS = 90 * 86_400_000;
@@ -492,9 +493,12 @@ export class FirebaseAdapter implements DataAdapter {
 
   async extractArticle(url: string): Promise<{
     ok: boolean;
+    title?: string;
+    byline?: string;
     content?: string;
     wordCount?: number;
     ogImage?: string;
+    audioUrl?: string;
     error?: string;
   }> {
     if (!isSafeHttpUrl(url)) return { ok: false, error: 'Invalid URL' };
@@ -517,9 +521,12 @@ export class FirebaseAdapter implements DataAdapter {
       }
       return {
         ok: true,
+        title: typeof data.title === 'string' ? data.title : '',
+        byline: typeof data.byline === 'string' ? data.byline : '',
         content: data.content,
         wordCount: typeof data.wordCount === 'number' ? data.wordCount : 0,
         ogImage: typeof data.ogImage === 'string' ? data.ogImage : '',
+        audioUrl: typeof data.audioUrl === 'string' ? safeAudioUrl(data.audioUrl) : '',
       };
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : 'Extraction failed' };
@@ -720,6 +727,39 @@ export class FirebaseAdapter implements DataAdapter {
       updatedAt: Date.now(),
     };
     await setDoc(this.userDoc(uid, 'voiceQueue', docId), payload, { merge: true });
+  }
+
+  async reorderVoiceQueue(
+    uid: string,
+    items: Array<{ id: string; link: string; order: number }>,
+  ): Promise<void> {
+    const now = Date.now();
+    await Promise.all(
+      items.map(async (it) => {
+        const docId = it.id || (await sha256Hex24(it.link));
+        await setDoc(
+          this.userDoc(uid, 'voiceQueue', docId),
+          { order: it.order, updatedAt: now },
+          { merge: true },
+        );
+      }),
+    );
+  }
+
+  async getVoiceFeedToken(
+    rotate = false,
+  ): Promise<{ ok: boolean; feedUrl?: string; error?: string }> {
+    const res = await this.authedPost(VOICE_SYNTH_URL, {
+      action: rotate ? 'rotateToken' : 'getToken',
+    });
+    if (!res.ok || !res.uid || !res.feedToken) {
+      return {
+        ok: false,
+        error: typeof res.error === 'string' ? res.error : 'Could not load podcast RSS link',
+      };
+    }
+    const feedUrl = `${VOICE_FEED_URL}?u=${encodeURIComponent(String(res.uid))}&t=${encodeURIComponent(String(res.feedToken))}`;
+    return { ok: true, feedUrl };
   }
 
   async markVoiceItemPlayed(uid: string, item: VoiceQueueItem, played: boolean): Promise<void> {

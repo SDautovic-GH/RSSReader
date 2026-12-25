@@ -22,6 +22,28 @@
 
   let failedArt = $state<Record<string, boolean>>({});
   let retriedArt = new Set<string>();
+  let pasteOpen = $state(false);
+  let pasteUrl = $state('');
+  let pasteBusy = $state(false);
+  let pasteError = $state('');
+
+  async function submitPasteUrl(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    if (pasteBusy) return;
+    pasteError = '';
+    pasteBusy = true;
+    try {
+      const res = await appStore.addVoiceUrl(pasteUrl);
+      if (!res.ok) {
+        pasteError = res.error || 'Could not add URL.';
+        return;
+      }
+      pasteUrl = '';
+      pasteOpen = false;
+    } finally {
+      pasteBusy = false;
+    }
+  }
 
   function showTitleFor(podcastId: string): string {
     return appStore.podcastShows.find((s) => s.id === podcastId)?.title ?? 'Podcast';
@@ -132,16 +154,54 @@
       <span class="toolbar-meta">
         {appStore.unplayedVoiceCount} unplayed
       </span>
-      {#if hasPlayedVoice}
+      <div class="toolbar-actions">
         <button
           type="button"
-          class="pill-btn"
-          onclick={() => (appStore.showPlayedAudio = !appStore.showPlayedAudio)}
+          class={['pill-btn', pasteOpen && 'is-accent']}
+          onclick={() => {
+            pasteOpen = !pasteOpen;
+            pasteError = '';
+          }}
         >
-          {appStore.showPlayedAudio ? 'Hide played' : 'Show played'}
+          <Icon name={pasteOpen ? 'x' : 'plus'} size={14} />
+          <span>{pasteOpen ? 'Cancel' : 'Add URL'}</span>
         </button>
-      {/if}
+        {#if hasPlayedVoice}
+          <button
+            type="button"
+            class="pill-btn"
+            onclick={() => (appStore.showPlayedAudio = !appStore.showPlayedAudio)}
+          >
+            {appStore.showPlayedAudio ? 'Hide played' : 'Show played'}
+          </button>
+        {/if}
+      </div>
     </div>
+
+    {#if pasteOpen}
+      <form class="paste-url-form" onsubmit={submitPasteUrl}>
+        <div class="paste-url-row">
+          <input
+            type="url"
+            class="paste-url-input"
+            placeholder="Paste article URL…"
+            aria-label="Article URL"
+            bind:value={pasteUrl}
+            disabled={pasteBusy}
+          />
+          <button
+            type="submit"
+            class="pill-btn is-primary"
+            disabled={pasteBusy || !pasteUrl.trim()}
+          >
+            {pasteBusy ? 'Adding…' : 'Add'}
+          </button>
+        </div>
+        {#if pasteError}
+          <p class="error-note">{pasteError}</p>
+        {/if}
+      </form>
+    {/if}
 
     {#if filteredVoice.length === 0}
       <section class="empty-state">
@@ -152,7 +212,7 @@
       </section>
     {:else}
       <div class="audio-list">
-        {#each filteredVoice as item (item.link)}
+        {#each filteredVoice as item, idx (item.link)}
           <article class={['audio-card', item.played && 'is-played']}>
             <div class="card-top">
               <div class="meta-line">
@@ -170,6 +230,28 @@
               </div>
 
               <div class="card-actions">
+                {#if filteredVoice.length > 1}
+                  <button
+                    type="button"
+                    class="icon-act"
+                    aria-label="Move up"
+                    title="Move up"
+                    disabled={idx === 0}
+                    onclick={() => void appStore.moveVoiceItem(item, -1)}
+                  >
+                    <Icon name="chevron-up" size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    class="icon-act"
+                    aria-label="Move down"
+                    title="Move down"
+                    disabled={idx === filteredVoice.length - 1}
+                    onclick={() => void appStore.moveVoiceItem(item, 1)}
+                  >
+                    <Icon name="chevron-down" size={16} />
+                  </button>
+                {/if}
                 {#if item.audioUrl}
                   <button
                     type="button"
@@ -565,15 +647,57 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 8px;
     padding: 4px 0 10px;
     font-size: 13.5px;
     color: var(--text-3);
   }
 
+  .toolbar-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .paste-url-form {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 0 0 10px;
+  }
+
+  .paste-url-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .paste-url-input {
+    flex: 1 1 0;
+    width: 0;
+    min-width: 0;
+    min-height: 36px;
+    padding: 6px 14px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border);
+    background-color: var(--bg-elevated);
+    color: var(--text-1);
+    font-size: 16px;
+  }
+
+  .paste-url-input:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
   @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
     .podcast-controls,
     .podcast-subbar,
-    .toolbar {
+    .toolbar,
+    .paste-url-form {
       padding-inline: 14px;
     }
 
@@ -597,8 +721,27 @@
     flex-shrink: 0;
   }
 
-  .pill-btn:hover {
+  .pill-btn:hover:not(:disabled) {
     color: var(--text-1);
+  }
+
+  .pill-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .pill-btn.is-accent {
+    background-color: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .pill-btn.is-primary {
+    background-color: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+    min-height: 36px;
+    padding-inline: 16px;
   }
 
   .show-group-heading {
@@ -760,9 +903,14 @@
     color: var(--text-3);
   }
 
-  .icon-act:hover {
+  .icon-act:hover:not(:disabled) {
     background-color: var(--bg-elevated);
     color: var(--text-1);
+  }
+
+  .icon-act:disabled {
+    opacity: 0.28;
+    cursor: default;
   }
 
   .icon-act.is-accent {

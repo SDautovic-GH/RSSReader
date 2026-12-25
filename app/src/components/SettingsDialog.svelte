@@ -11,6 +11,33 @@
   let mainTab = $state<'settings' | 'library'>('settings');
   let subTab = $state<'feeds' | 'podcasts'>('feeds');
   let muteInput = $state('');
+  let feedCopied = $state(false);
+  let copyTimer: ReturnType<typeof setTimeout> | null = null;
+
+  async function copyVoiceFeedUrl(): Promise<void> {
+    if (!appStore.voiceFeedUrl) return;
+    try {
+      await navigator.clipboard.writeText(appStore.voiceFeedUrl);
+      feedCopied = true;
+      if (copyTimer) clearTimeout(copyTimer);
+      copyTimer = setTimeout(() => {
+        feedCopied = false;
+      }, 2000);
+    } catch {
+      appStore.notify('Could not copy link');
+    }
+  }
+
+  function confirmRotateVoiceFeed(): void {
+    if (
+      window.confirm(
+        'Rotate your private podcast RSS link? Existing podcast apps will need the new URL.',
+      )
+    ) {
+      feedCopied = false;
+      void appStore.loadVoiceFeedUrl(true);
+    }
+  }
 
   const feedsByFolder = $derived.by(() => {
     const map = new Map<string, Feed[]>();
@@ -97,6 +124,18 @@
       dialogEl.showModal();
     } else if (!appStore.settingsOpen && dialogEl.open) {
       dialogEl.close();
+    }
+  });
+
+  $effect(() => {
+    if (
+      appStore.settingsOpen &&
+      appStore.mode === 'cloud' &&
+      !appStore.voiceFeedUrl &&
+      !appStore.voiceFeedLoading &&
+      !appStore.voiceFeedError
+    ) {
+      void appStore.loadVoiceFeedUrl(false);
     }
   });
 
@@ -557,6 +596,46 @@
                 onclick={() => (appStore.showPlayedAudio = !appStore.showPlayedAudio)}
               ></button>
             </div>
+
+            {#if appStore.mode === 'cloud'}
+              <div class="settings-row settings-row-stacked">
+                <div class="settings-row-copy">
+                  <span class="settings-item-label">Private Podcast RSS</span>
+                  <p class="settings-hint">
+                    Subscribe in Apple Podcasts or Overcast to sync Listen Later
+                  </p>
+                </div>
+                <div class="voice-feed-url" aria-live="polite">
+                  {#if appStore.voiceFeedLoading}
+                    Loading…
+                  {:else if appStore.voiceFeedError}
+                    {appStore.voiceFeedError}
+                  {:else if appStore.voiceFeedUrl}
+                    {appStore.voiceFeedUrl}
+                  {:else}
+                    Unavailable
+                  {/if}
+                </div>
+                <div class="account-btn-group">
+                  <button
+                    type="button"
+                    class="pill-btn"
+                    disabled={!appStore.voiceFeedUrl || appStore.voiceFeedLoading}
+                    onclick={() => void copyVoiceFeedUrl()}
+                  >
+                    {feedCopied ? 'Copied' : 'Copy link'}
+                  </button>
+                  <button
+                    type="button"
+                    class="pill-btn"
+                    disabled={appStore.voiceFeedLoading}
+                    onclick={confirmRotateVoiceFeed}
+                  >
+                    Rotate token
+                  </button>
+                </div>
+              </div>
+            {/if}
           </div>
         </section>
 
@@ -1497,6 +1576,21 @@
   .feed-row-action.remove:hover {
     color: #ef4444;
     background-color: rgba(239, 68, 68, 0.12);
+  }
+
+  .voice-feed-url {
+    width: 100%;
+    min-width: 0;
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background-color: var(--bg-canvas);
+    color: var(--text-2);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: calc(13px * var(--app-zoom, 1));
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .build-stamp {

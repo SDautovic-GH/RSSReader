@@ -180,6 +180,9 @@ class AppStore {
   selectedPodcastId = $state<string | null>(null);
   podcastSort = $state<PodcastSortMode>('newest');
   showPlayedAudio = $state(false);
+  voiceFeedUrl = $state('');
+  voiceFeedLoading = $state(false);
+  voiceFeedError = $state('');
   podcastArtCache = $state<Record<string, string>>({});
   introSkipMap = $state<Record<string, number>>({});
   editingFeed = $state<Feed | null>(null);
@@ -1258,6 +1261,127 @@ class AppStore {
         }
       });
     }
+  }
+
+  async loadVoiceFeedUrl(rotate = false): Promise<void> {
+    if (!this.adapter || this.mode !== 'cloud') {
+      this.voiceFeedError = 'Sign in to use the private podcast RSS feed.';
+      return;
+    }
+    this.voiceFeedLoading = true;
+    this.voiceFeedError = '';
+    try {
+      const res = await this.adapter.getVoiceFeedToken(rotate);
+      if (!res.ok || !res.feedUrl) {
+        this.voiceFeedError = res.error || 'Could not load podcast RSS link.';
+        return;
+      }
+      this.voiceFeedUrl = res.feedUrl;
+    } catch (err) {
+      this.voiceFeedError = err instanceof Error ? err.message : 'Could not load podcast RSS link.';
+    } finally {
+      this.voiceFeedLoading = false;
+    }
+  }
+
+  async moveVoiceItem(item: VoiceQueueItem, direction: -1 | 1): Promise<void> {
+    if (!this.adapter || !this.user) return;
+    const ordered = [...this.voiceQueueItems];
+    const visible = this.showPlayedAudio ? ordered : ordered.filter((v) => !v.played);
+    const visIdx = visible.findIndex((v) => v.link === item.link);
+    const targetVisIdx = visIdx + direction;
+    if (visIdx === -1 || targetVisIdx < 0 || targetVisIdx >= visible.length) return;
+    const target = visible[targetVisIdx];
+    const idxA = ordered.findIndex((v) => v.link === item.link);
+    const idxB = ordered.findIndex((v) => v.link === target.link);
+    if (idxA === -1 || idxB === -1) return;
+
+    const swapped = [...ordered];
+    [swapped[idxA], swapped[idxB]] = [swapped[idxB], swapped[idxA]];
+    const now = Date.now();
+    const reordered = swapped.map((v, i) => ({
+      ...v,
+      order: i + 1,
+      updatedAt: v.order === i + 1 ? v.updatedAt : now,
+    }));
+    const changed = reordered
+      .filter((v, i) => ordered[i].order !== v.order || ordered[i].link !== v.link)
+      .map((v) => ({ id: v.id, link: v.link, order: v.order }));
+
+    this.voiceQueueRaw = reordered;
+    void db.putMany('voiceQueue', reordered);
+    if (changed.length > 0) {
+      await this.adapter.reorderVoiceQueue(this.user.uid, changed).catch((e) => console.warn(e));
+    }
+  }
+
+  async addVoiceUrl(rawUrl: string): Promise<{ ok: boolean; error?: string }> {
+    if (!this.adapter || !this.user) {
+      return { ok: false, error: 'Sign in required.' };
+    }
+    const trimmed = rawUrl.trim();
+    if (!trimmed) return { ok: false, error: 'Paste an article URL.' };
+    const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    let parsed: URL;
+    try {
+      parsed = new URL(candidate);
+    } catch {
+      return { ok: false, error: 'Enter a valid http(s) URL.' };
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return { ok: false, error: 'Enter a valid http(s) URL.' };
+    }
+    const normalizedUrl = parsed.toString();
+    if (this.voiceQueueRaw.some((v) => v.link === normalizedUrl)) {
+      return { ok: false, error: 'Already in Listen Later.' };
+    }
+
+    const host = parsed.hostname.replace(/^www\./i, '');
+    let title = host;
+    let author = '';
+    let body = '';
+    let excerpt = '';
+    let image = '';
+    let audioUrl = '';
+
+    try {
+      const ext = await this.adapter.extractArticle(normalizedUrl);
+      if (ext.ok) {
+        if (ext.title?.trim()) title = ext.title.trim();
+        if (ext.byline?.trim()) author = ext.byline.trim();
+        if (ext.content?.trim()) {
+          body = ext.content;
+          excerpt = ext.content
+            .replace(/<[^>]*>/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, 280);
+        }
+        if (ext.ogImage?.trim()) image = ext.ogImage.trim();
+        if (ext.audioUrl?.trim()) audioUrl = ext.audioUrl.trim();
+      }
+    } catch {
+      // Fall back cleanly; synthesizeVoice also extracts server-side.
+    }
+
+    const story: Story = {
+      id: normalizedUrl,
+      title,
+      link: normalizedUrl,
+      source: host,
+      feedUrl: '',
+      category: 'Listen Later',
+      author,
+      excerpt,
+      body,
+      bodyExtracted: Boolean(body),
+      image,
+      audioUrl,
+      publishedAt: Date.now(),
+      fetchedAt: Date.now(),
+    };
+    await this.toggleListenLater(story);
+    return { ok: true };
   }
 
   async markVoicePlayed(item: VoiceQueueItem, played: boolean): Promise<void> {

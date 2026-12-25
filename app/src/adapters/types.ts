@@ -55,9 +55,12 @@ export interface DataAdapter {
   ): Promise<{ stories: Story[]; maxFetchedAt: number }>;
   extractArticle(url: string): Promise<{
     ok: boolean;
+    title?: string;
+    byline?: string;
     content?: string;
     wordCount?: number;
     ogImage?: string;
+    audioUrl?: string;
     error?: string;
   }>;
   subscribeBucket(
@@ -81,8 +84,13 @@ export interface DataAdapter {
     onError?: (err: Error) => void,
   ): Unsubscribe;
   addToVoiceQueue(uid: string, item: VoiceQueueItem): Promise<void>;
+  reorderVoiceQueue(
+    uid: string,
+    items: Array<{ id: string; link: string; order: number }>,
+  ): Promise<void>;
   markVoiceItemPlayed(uid: string, item: VoiceQueueItem, played: boolean): Promise<void>;
   removeVoiceItem(uid: string, item: VoiceQueueItem): Promise<void>;
+  getVoiceFeedToken(rotate?: boolean): Promise<{ ok: boolean; feedUrl?: string; error?: string }>;
   triggerVoiceSynthesize(
     item: VoiceQueueItem,
     voicePrefs?: Partial<VoicePrefsSnapshot>,
