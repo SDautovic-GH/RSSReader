@@ -85,6 +85,76 @@ function getOrCreateDeviceId(): string {
 
 export type MobileTab = 'today' | 'bookmarks' | 'audio' | 'library';
 
+const LAST_VIEW_KEY = 'brief_last_view_v1';
+const VALID_VIEWS = new Set<ActiveView>([
+  'today',
+  'read-later',
+  'saved',
+  'history',
+  'listen-later',
+  'podcasts',
+  'folder',
+  'feed',
+]);
+const VALID_MOBILE_TABS = new Set<MobileTab>(['today', 'bookmarks', 'audio', 'library']);
+
+interface PersistedViewState {
+  view: ActiveView;
+  folder: string | null;
+  feedUrl: string | null;
+  mobileTab: MobileTab;
+}
+
+function readLastView(): PersistedViewState {
+  const fallback: PersistedViewState = {
+    view: 'today',
+    folder: null,
+    feedUrl: null,
+    mobileTab: 'today',
+  };
+  try {
+    const raw = localStorage.getItem(LAST_VIEW_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<PersistedViewState>;
+    const candidateView = parsed.view as ActiveView;
+    let view: ActiveView = VALID_VIEWS.has(candidateView) ? candidateView : 'today';
+    let folder = typeof parsed.folder === 'string' && parsed.folder.trim() ? parsed.folder : null;
+    let feedUrl =
+      typeof parsed.feedUrl === 'string' && parsed.feedUrl.trim() ? parsed.feedUrl : null;
+    if (view === 'folder' && !folder) {
+      view = 'today';
+      folder = null;
+    } else if (view !== 'folder') {
+      folder = null;
+    }
+    if (view === 'feed' && !feedUrl) {
+      view = 'today';
+      feedUrl = null;
+    } else if (view !== 'feed') {
+      feedUrl = null;
+    }
+    const mobileTab: MobileTab =
+      parsed.mobileTab && VALID_MOBILE_TABS.has(parsed.mobileTab) && parsed.mobileTab === 'library'
+        ? 'library'
+        : view === 'read-later' || view === 'saved' || view === 'history'
+          ? 'bookmarks'
+          : view === 'listen-later' || view === 'podcasts'
+            ? 'audio'
+            : 'today';
+    return { view, folder, feedUrl, mobileTab };
+  } catch {
+    return fallback;
+  }
+}
+
+function writeLastView(state: PersistedViewState): void {
+  try {
+    localStorage.setItem(LAST_VIEW_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage quota or privacy-mode errors.
+  }
+}
+
 function slugify(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'general';
 }
@@ -247,6 +317,12 @@ class AppStore {
   private storyMap = new Map<string, Story>();
 
   constructor() {
+    const lastView = readLastView();
+    this.activeView = lastView.view;
+    this.activeFolder = lastView.folder;
+    this.activeFeedUrl = lastView.feedUrl;
+    this.mobileTab = lastView.mobileTab;
+
     const boot = readBootConfig();
     this.theme = boot.theme;
     this.sidebarCollapsed = boot.sidebarCollapsed;
@@ -1930,6 +2006,15 @@ class AppStore {
     }
   }
 
+  private persistView(): void {
+    writeLastView({
+      view: this.activeView,
+      folder: this.activeFolder,
+      feedUrl: this.activeFeedUrl,
+      mobileTab: this.mobileTab,
+    });
+  }
+
   setView(view: ActiveView, target?: string): void {
     this.activeStory = null;
     this.readerQueue = [];
@@ -1957,6 +2042,7 @@ class AppStore {
     } else if (view === 'listen-later' || view === 'podcasts') {
       this.mobileTab = 'audio';
     }
+    this.persistView();
     this.setScrollTop(0);
   }
 
@@ -1988,6 +2074,7 @@ class AppStore {
       if (tab === 'audio') {
         if (isDoubleTap || this.getScrollTop() <= 60) {
           this.activeView = this.activeView === 'podcasts' ? 'listen-later' : 'podcasts';
+          this.persistView();
           this.setScrollTop(0);
         } else {
           this.setScrollTop(0, true);
@@ -1999,6 +2086,7 @@ class AppStore {
           const order: ActiveView[] = ['read-later', 'saved', 'history'];
           const idx = order.indexOf(this.activeView);
           this.activeView = order[(idx + 1) % order.length];
+          this.persistView();
           this.setScrollTop(0);
         } else {
           this.setScrollTop(0, true);
@@ -2028,13 +2116,16 @@ class AppStore {
       ) {
         this.activeView = 'read-later';
       }
+      this.persistView();
       this.setScrollTop(0);
     } else if (tab === 'audio') {
       if (this.activeView !== 'listen-later' && this.activeView !== 'podcasts') {
         this.activeView = 'listen-later';
       }
+      this.persistView();
       this.setScrollTop(0);
     } else {
+      this.persistView();
       this.setScrollTop(0);
     }
   }
