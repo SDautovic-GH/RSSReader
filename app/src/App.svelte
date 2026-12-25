@@ -926,19 +926,14 @@
   }
 
   .header-title {
-    font-size: calc(19px * var(--app-zoom, 1));
+    font-size: calc(27px * var(--app-zoom, 1));
+    font-size: round(nearest, calc(27px * var(--app-zoom, 1)), 1px);
     font-weight: 700;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.025em;
     color: var(--text-1);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .header-title.is-masthead {
-    font-size: calc(25px * var(--app-zoom, 1));
-    font-size: round(nearest, calc(25px * var(--app-zoom, 1)), 1px);
-    letter-spacing: -0.025em;
   }
 
   .header-meta {
@@ -1322,13 +1317,9 @@
       height: 32px;
     }
 
-    .header-title {
-      font-size: clamp(16px, 4.7vw, 19px);
-      letter-spacing: -0.025em;
-    }
-
+    .header-title,
     .header-title.is-masthead {
-      font-size: clamp(18px, 5.4vw, 22px);
+      font-size: clamp(20px, 5.9vw, 24px);
       letter-spacing: -0.025em;
     }
 
