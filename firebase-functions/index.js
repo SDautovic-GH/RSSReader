@@ -1815,3 +1815,154 @@ export const podcastApi = onRequest(
         res.status(400).json({ ok: false, error: 'Unknown action' });
     }
 );
+
+const FEED_XML_SNIFF_RE = /<(?:rss|feed|rdf:RDF)\b/i;
+const GENERIC_FEED_TITLE_RE = /^(?:rss|rss\s*2\.0|rss\s*feed|atom|atom\s*feed|feed|xml|news\s*feed|subscribe)$/i;
+const MAX_DISCOVER_BYTES = 512 * 1024;
+
+function extractXmlFeedTitle(xml) {
+    const match = String(xml || '').match(/<title[^>]*>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/i);
+    const raw = match?.[1]?.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+    return raw || undefined;
+}
+
+function cleanPageTitle(raw) {
+    const cleaned = String(raw || '').replace(/\s+/g, ' ').trim();
+    if (!cleaned) return undefined;
+    const primary = cleaned.split(/\s+[|—–]\s+/)[0]?.trim() || cleaned;
+    return primary.length <= 80 ? primary : primary.slice(0, 80).trim();
+}
+
+async function fetchFeedText(targetUrl, timeoutMs = 7000) {
+    const res = await fetch(targetUrl, {
+        redirect: 'follow',
+        headers: {
+            'User-Agent': 'BriefRSS/1.0 (+https://brief.dautovic.com)',
+            Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, text/html;q=0.9, */*;q=0.5',
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+    });
+    const finalUrl = res.url || targetUrl;
+    if (!isSafeHttpUrl(finalUrl)) return null;
+    if (!res.ok) return null;
+
+    if (!res.body || typeof res.body.getReader !== 'function') {
+        const text = await res.text();
+        return { text: text.slice(0, MAX_DISCOVER_BYTES), finalUrl };
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let total = 0;
+    let text = '';
+    while (total < MAX_DISCOVER_BYTES) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+    try { await reader.cancel(); } catch {}
+    return { text, finalUrl };
+}
+
+export const discoverFeed = onRequest(
+    {
+        region: 'us-central1',
+        memory: '256MiB',
+        timeoutSeconds: 15,
+        minInstances: 0,
+        maxInstances: 2,
+        cors: true,
+    },
+    async (req, res) => {
+        if (req.method !== 'POST' && req.method !== 'GET') {
+            res.status(405).json({ ok: false, error: 'Method not allowed' });
+            return;
+        }
+        const uid = await verifyAuth(req, res);
+        if (!uid) return;
+
+        const targetUrl = String(req.method === 'POST' ? (req.body?.url || '') : (req.query?.url || '')).trim();
+        if (!isSafeHttpUrl(targetUrl)) {
+            res.status(400).json({ ok: false, error: 'Invalid or disallowed URL' });
+            return;
+        }
+
+        let origin;
+        try {
+            origin = new URL(targetUrl).origin;
+        } catch {
+            res.status(400).json({ ok: false, error: 'Invalid URL' });
+            return;
+        }
+
+        try {
+            const page = await fetchFeedText(targetUrl, 7000);
+            if (page?.text) {
+                if (FEED_XML_SNIFF_RE.test(page.text.slice(0, 1500))) {
+                    res.json({ ok: true, url: page.finalUrl, title: extractXmlFeedTitle(page.text) });
+                    return;
+                }
+                try {
+                    origin = new URL(page.finalUrl).origin;
+                    const { document } = parseHTML(page.text);
+                    const pageTitle = cleanPageTitle(document.querySelector('title')?.textContent || '');
+                    const links = Array.from(document.querySelectorAll('link[rel]')).filter((el) => {
+                        const rel = (el.getAttribute('rel') || '').toLowerCase().split(/\s+/);
+                        if (!rel.includes('alternate')) return false;
+                        const type = (el.getAttribute('type') || '').toLowerCase();
+                        return (
+                            type.includes('rss+xml') ||
+                            type.includes('atom+xml') ||
+                            type === 'application/xml' ||
+                            type === 'text/xml'
+                        );
+                    });
+                    links.sort((a, b) => {
+                        const score = (el) => {
+                            const t = (el.getAttribute('type') || '').toLowerCase();
+                            if (t.includes('rss+xml')) return 0;
+                            if (t.includes('atom+xml')) return 1;
+                            return 2;
+                        };
+                        return score(a) - score(b);
+                    });
+                    for (const link of links) {
+                        const href = (link.getAttribute('href') || '').trim();
+                        if (!href) continue;
+                        try {
+                            const resolved = new URL(href, page.finalUrl).href;
+                            if (!isSafeHttpUrl(resolved)) continue;
+                            const linkTitle = (link.getAttribute('title') || '').trim();
+                            const title = linkTitle && !GENERIC_FEED_TITLE_RE.test(linkTitle) ? linkTitle : pageTitle;
+                            res.json({ ok: true, url: resolved, title });
+                            return;
+                        } catch {
+                            // Ignore malformed href.
+                        }
+                    }
+                } catch {
+                    // Fall through to common feed paths.
+                }
+            }
+
+            for (const path of ['/feed', '/rss.xml', '/atom.xml']) {
+                const candidate = `${origin}${path}`;
+                if (!isSafeHttpUrl(candidate)) continue;
+                try {
+                    const feedRes = await fetchFeedText(candidate, 4500);
+                    if (feedRes?.text && FEED_XML_SNIFF_RE.test(feedRes.text.slice(0, 1500))) {
+                        res.json({ ok: true, url: feedRes.finalUrl, title: extractXmlFeedTitle(feedRes.text) });
+                        return;
+                    }
+                } catch {
+                    // Try next fallback path.
+                }
+            }
+
+            res.status(404).json({ ok: false, error: 'No RSS or Atom feed found at that URL' });
+        } catch (err) {
+            res.status(502).json({ ok: false, error: err?.name || String(err) });
+        }
+    }
+);

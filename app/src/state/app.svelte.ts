@@ -12,7 +12,7 @@ import {
   TOP_STORIES_NAME,
   type ReadingLogEntry,
 } from '../engine/topStories';
-import { discoverWebsiteFeed, feedDocIdFromUrl, normalizeFeedInput } from '../lib/feedShortcuts';
+import { feedDocIdFromUrl, isDirectFeedUrl, normalizeFeedInput } from '../lib/feedShortcuts';
 import { hashLink, sha256Hex24 } from '../lib/hash';
 import { getGoogleFaviconUrl, resolveFaviconUrl } from '../lib/sanitize';
 import { countWords, isNewsletterStory } from '../lib/tidyArticle';
@@ -1590,9 +1590,9 @@ class AppStore {
     if (!normalizedUrl) return { ok: false, error: 'Enter a valid feed URL or @handle.' };
     let url = normalizedUrl;
     let discoveredTitle: string | undefined;
-    if (!isClientOnlyFeed(normalizedUrl)) {
-      const discovered = await discoverWebsiteFeed(normalizedUrl);
-      if (discovered?.url) {
+    if (!isClientOnlyFeed(normalizedUrl) && !isDirectFeedUrl(normalizedUrl)) {
+      const discovered = await this.adapter.discoverFeed(normalizedUrl);
+      if (discovered.ok && discovered.url) {
         url = discovered.url;
         discoveredTitle = discovered.title;
       }

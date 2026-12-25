@@ -53,6 +53,9 @@ export interface DataAdapter {
     sinceMs: number,
     cold?: boolean,
   ): Promise<{ stories: Story[]; maxFetchedAt: number }>;
+  discoverFeed(
+    url: string,
+  ): Promise<{ ok: boolean; url?: string; title?: string; error?: string }>;
   extractArticle(url: string): Promise<{
     ok: boolean;
     title?: string;

@@ -392,6 +392,10 @@ export class LocalAdapter implements DataAdapter {
     return { stories: samples, maxFetchedAt: now };
   }
 
+  async discoverFeed(): Promise<{ ok: boolean; url?: string; title?: string; error?: string }> {
+    return { ok: false, error: 'Feed autodiscovery requires sign-in.' };
+  }
+
   async extractArticle(): Promise<{ ok: boolean; error?: string }> {
     return { ok: false, error: 'Full-text extraction unavailable in local preview.' };
   }

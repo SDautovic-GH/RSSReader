@@ -63,6 +63,7 @@ const APP_ID = 'rss-reader-fyi';
 const VOICE_SYNTH_URL = 'https://us-central1-rss-reader-fyi.cloudfunctions.net/synthesizeVoice';
 const VOICE_FEED_URL = 'https://us-central1-rss-reader-fyi.cloudfunctions.net/voiceFeed';
 const PODCAST_API_URL = 'https://us-central1-rss-reader-fyi.cloudfunctions.net/podcastApi';
+const DISCOVER_FEED_URL = 'https://us-central1-rss-reader-fyi.cloudfunctions.net/discoverFeed';
 const EXTRACT_ARTICLE_URL = 'https://extractarticle-dj3dxu3xwq-uc.a.run.app';
 const NINETY_DAYS_MS = 90 * 86_400_000;
 
@@ -489,6 +490,28 @@ export class FirebaseAdapter implements DataAdapter {
     }
 
     return { stories: Array.from(byLink.values()), maxFetchedAt: maxFetchedAt || sinceMs };
+  }
+
+  async discoverFeed(
+    url: string,
+  ): Promise<{ ok: boolean; url?: string; title?: string; error?: string }> {
+    if (!isSafeHttpUrl(url)) return { ok: false, error: 'Invalid URL' };
+    try {
+      const data = await this.authedPost(DISCOVER_FEED_URL, { url });
+      if (!data.ok || typeof data.url !== 'string' || !isSafeHttpUrl(data.url)) {
+        return {
+          ok: false,
+          error: typeof data.error === 'string' ? data.error : 'No feed found',
+        };
+      }
+      return {
+        ok: true,
+        url: data.url,
+        title: typeof data.title === 'string' ? data.title : undefined,
+      };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Feed discovery failed' };
+    }
   }
 
   async extractArticle(url: string): Promise<{
