@@ -193,6 +193,15 @@
     return out.slice(0, 40);
   });
 
+  function handleScopeWheel(e: WheelEvent): void {
+    const el = e.currentTarget as HTMLElement;
+    if (el.scrollWidth <= el.clientWidth) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      e.preventDefault();
+      el.scrollLeft += e.deltaY;
+    }
+  }
+
   function selectResult(res: SearchResult): void {
     dialogEl?.close();
     if (res.kind === 'story' && res.story) {
@@ -230,13 +239,20 @@
       </button>
     </div>
 
-    <div class="scope-row" role="group" aria-label="Search scope">
+    <div class="scope-row" role="group" aria-label="Search scope" onwheel={handleScopeWheel}>
       {#each SCOPES as s (s.id)}
         <button
           type="button"
           class={['scope-chip', scope === s.id && 'active']}
           aria-pressed={scope === s.id}
-          onclick={() => (scope = s.id)}
+          onclick={(e) => {
+            scope = s.id;
+            (e.currentTarget as HTMLElement).scrollIntoView({
+              inline: 'nearest',
+              block: 'nearest',
+              behavior: 'smooth',
+            });
+          }}
         >
           <Icon name={s.icon} size={13} />
           <span>{s.label}</span>
@@ -303,6 +319,7 @@
   .search-inner {
     display: flex;
     flex-direction: column;
+    min-width: 0;
     max-height: min(76vh, 640px);
     padding: 14px 14px 10px;
     gap: 10px;
@@ -355,7 +372,13 @@
   .scope-row {
     display: flex;
     gap: 6px;
+    width: 100%;
+    min-width: 0;
     overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x;
+    overscroll-behavior-x: contain;
     scrollbar-width: none;
     padding-block: 2px 4px;
     flex-shrink: 0;
