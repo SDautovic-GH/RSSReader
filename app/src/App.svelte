@@ -927,13 +927,18 @@
 
   .header-title {
     font-size: calc(27px * var(--app-zoom, 1));
-    font-size: round(nearest, calc(27px * var(--app-zoom, 1)), 1px);
     font-weight: 700;
     letter-spacing: -0.025em;
     color: var(--text-1);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  @media (max-resolution: 1.25dppx) {
+    .header-title {
+      font-size: round(nearest, calc(27px * var(--app-zoom, 1)), 1px);
+    }
   }
 
   .header-meta {

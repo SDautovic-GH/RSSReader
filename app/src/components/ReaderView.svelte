@@ -601,9 +601,14 @@
     flex-wrap: wrap;
     gap: 6px;
     font-size: calc(13px * var(--app-zoom, 1));
-    font-size: round(nearest, calc(13px * var(--app-zoom, 1)), 1px);
     color: var(--text-3);
     margin-block-end: 10px;
+  }
+
+  @media (max-resolution: 1.25dppx) {
+    .reader-meta {
+      font-size: round(nearest, calc(13px * var(--app-zoom, 1)), 1px);
+    }
   }
 
   .meta-icon {
@@ -627,7 +632,6 @@
   .reader-title {
     font-family: var(--font-reading);
     font-size: calc(20px * var(--title-scale, 1) * var(--app-zoom, 1));
-    font-size: round(nearest, calc(20px * var(--title-scale, 1) * var(--app-zoom, 1)), 1px);
     line-height: 1.28;
     font-weight: 550;
     color: var(--text-1);
@@ -636,6 +640,12 @@
     border-block-end: 1px solid var(--reader-divider);
     text-wrap: balance;
     overflow-wrap: break-word;
+  }
+
+  @media (max-resolution: 1.25dppx) {
+    .reader-title {
+      font-size: round(nearest, calc(20px * var(--title-scale, 1) * var(--app-zoom, 1)), 1px);
+    }
   }
 
   @media (min-resolution: 1.5dppx) {
@@ -680,13 +690,18 @@
   .reader-prose {
     font-family: var(--font-reading);
     font-size: calc(15.5px * var(--text-scale, 1) * var(--app-zoom, 1));
-    font-size: round(nearest, calc(15.5px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
     line-height: 1.62;
     color: var(--text-reader-body);
     hanging-punctuation: first last;
     max-width: 100%;
     overflow-x: clip;
     overflow-wrap: anywhere;
+  }
+
+  @media (max-resolution: 1.25dppx) {
+    .reader-prose {
+      font-size: round(nearest, calc(15.5px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
+    }
   }
 
   .reader-prose :global(p) {

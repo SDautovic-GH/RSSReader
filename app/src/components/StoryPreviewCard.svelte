@@ -419,7 +419,6 @@
     gap: 6px;
     padding: 12px 14px 0;
     font-size: calc(12px * var(--app-zoom, 1));
-    font-size: round(nearest, calc(12px * var(--app-zoom, 1)), 1px);
     font-weight: 550;
     color: var(--text-3);
   }
@@ -442,7 +441,6 @@
     gap: 6px;
     margin-block-end: 4px;
     font-size: calc(13px * var(--text-scale, 1) * var(--app-zoom, 1));
-    font-size: round(nearest, calc(13px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
     min-width: 0;
     overflow: hidden;
   }
@@ -472,7 +470,6 @@
 
   .social-parent-text {
     font-size: calc(14px * var(--text-scale, 1) * var(--app-zoom, 1));
-    font-size: round(nearest, calc(14px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
     line-height: 1.45;
     color: var(--text-2);
     display: -webkit-box;
@@ -589,7 +586,6 @@
   .card-title {
     font-family: var(--font-reading);
     font-size: calc(18px * var(--title-scale, 1) * var(--app-zoom, 1));
-    font-size: round(nearest, calc(18px * var(--title-scale, 1) * var(--app-zoom, 1)), 1px);
     line-height: 1.32;
     font-weight: 550;
     color: var(--text-1);
@@ -607,7 +603,6 @@
   .card-excerpt {
     font-family: var(--font-reading);
     font-size: calc(15px * var(--text-scale, 1) * var(--app-zoom, 1));
-    font-size: round(nearest, calc(15px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
     line-height: 1.5;
     color: var(--text-2);
     hanging-punctuation: first last;
@@ -625,7 +620,6 @@
 
   .social-lead {
     font-size: calc(15px * var(--title-scale, 1) * var(--app-zoom, 1));
-    font-size: round(nearest, calc(15px * var(--title-scale, 1) * var(--app-zoom, 1)), 1px);
     font-weight: 550;
     color: var(--text-1);
   }
@@ -633,7 +627,6 @@
   .card-merged-copy {
     font-family: var(--font-reading);
     font-size: calc(15px * var(--text-scale, 1) * var(--app-zoom, 1));
-    font-size: round(nearest, calc(15px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
     line-height: 1.5;
     color: var(--text-2);
     hanging-punctuation: first last;
@@ -646,7 +639,6 @@
 
   .merged-title {
     font-size: calc(15px * var(--title-scale, 1) * var(--app-zoom, 1));
-    font-size: round(nearest, calc(15px * var(--title-scale, 1) * var(--app-zoom, 1)), 1px);
     font-weight: 550;
     color: var(--text-1);
   }
@@ -671,10 +663,42 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    font-size: calc(13px * var(--text-scale, 1) * var(--app-zoom, 1));
-    font-size: round(nearest, calc(13px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
+    font-size: calc(12px * var(--text-scale, 1) * var(--app-zoom, 1));
     color: var(--text-3);
     min-width: 0;
+  }
+
+  /* Snap font sizes to integer pixels only on 1x monitors for crisp ClearType rendering. */
+  @media (max-resolution: 1.25dppx) {
+    .social-repost-pill {
+      font-size: round(nearest, calc(12px * var(--app-zoom, 1)), 1px);
+    }
+
+    .social-parent-header {
+      font-size: round(nearest, calc(13px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
+    }
+
+    .social-parent-text {
+      font-size: round(nearest, calc(14px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
+    }
+
+    .card-title {
+      font-size: round(nearest, calc(18px * var(--title-scale, 1) * var(--app-zoom, 1)), 1px);
+    }
+
+    .card-excerpt,
+    .card-merged-copy {
+      font-size: round(nearest, calc(15px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
+    }
+
+    .social-lead,
+    .merged-title {
+      font-size: round(nearest, calc(15px * var(--title-scale, 1) * var(--app-zoom, 1)), 1px);
+    }
+
+    .source-meta {
+      font-size: round(nearest, calc(12px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
+    }
   }
 
   .source-icon {
