@@ -100,31 +100,6 @@
     </div>
   {/if}
 
-  <div class="card-meta">
-    <div class="source-meta">
-      {#if appStore.showSourceIcons}
-        {#if favicon && !faviconFailed}
-          <img
-            src={favicon}
-            alt=""
-            class="source-icon"
-            loading="lazy"
-            referrerpolicy="no-referrer"
-            onerror={handleFaviconError}
-          />
-        {:else}
-          <span class="source-dot" aria-hidden="true"></span>
-        {/if}
-      {/if}
-      <div class="meta-text">
-        <span class="source-name">{story.source || fallbackHost}</span>
-        {#if timeLabel}
-          <span class="source-time">{timeLabel}</span>
-        {/if}
-      </div>
-    </div>
-  </div>
-
   <div class="card-body-row">
     {#if showSmallThumb}
       <a {href} onclick={openInReader} class="card-thumb" tabindex="-1" aria-hidden="true">
@@ -203,7 +178,31 @@
     </div>
   {/if}
 
-  <div class="card-actions-bar">
+  <div class="card-meta">
+    <div class="source-meta">
+      {#if appStore.showSourceIcons}
+        {#if favicon && !faviconFailed}
+          <img
+            src={favicon}
+            alt=""
+            class="source-icon"
+            loading="lazy"
+            referrerpolicy="no-referrer"
+            onerror={handleFaviconError}
+          />
+        {:else}
+          <span class="source-dot" aria-hidden="true"></span>
+        {/if}
+      {/if}
+      <div class="meta-text">
+        <span class="source-name">{story.source || fallbackHost}</span>
+        {#if timeLabel}
+          <span class="source-sep" aria-hidden="true">·</span>
+          <span class="source-time">{timeLabel}</span>
+        {/if}
+      </div>
+    </div>
+
     <div class="triage-actions">
       {#if !durable}
         <button
@@ -304,8 +303,8 @@
 
   @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
     .triage-actions .act-btn:not(.active) {
-      color: var(--text-2);
-      opacity: 0.85;
+      color: var(--text-3);
+      opacity: 0.82;
     }
   }
 
@@ -314,14 +313,14 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 14px 14px 0;
+    padding: 12px 14px 0;
     font-size: calc(12px * var(--app-zoom, 1));
     font-size: round(nearest, calc(12px * var(--app-zoom, 1)), 1px);
     font-weight: 550;
     color: var(--text-3);
   }
 
-  .social-repost-pill + .card-meta {
+  .social-repost-pill + .card-body-row {
     padding-block-start: 4px;
   }
 
@@ -383,7 +382,7 @@
     display: flex;
     align-items: flex-start;
     gap: 12px;
-    padding: 5px 14px 4px;
+    padding: 14px 14px 0;
     min-width: 0;
   }
 
@@ -468,9 +467,9 @@
     transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 
-  /* Full-width 16:9 editorial picture spanning story left-to-right (below text). */
+  /* Full-width 16:9 editorial picture spanning story left-to-right (below text, above footer). */
   .card-large-wrap {
-    padding: 8px 14px 4px;
+    padding: 10px 14px 0;
   }
 
   .card-large-photo {
@@ -553,12 +552,13 @@
     color: var(--text-2);
   }
 
-  /* 1. Top attribution line */
+  /* Single compact bottom footer: source · time left, triage actions right */
   .card-meta {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 8px;
-    padding: 12px 14px 0;
+    padding: 8px 10px 12px 14px;
     min-width: 0;
   }
 
@@ -574,8 +574,8 @@
   }
 
   .source-icon {
-    width: 16px;
-    height: 16px;
+    width: 17px;
+    height: 17px;
     border-radius: 4px;
     object-fit: cover;
     flex-shrink: 0;
@@ -594,7 +594,7 @@
     display: flex;
     flex-direction: row;
     align-items: baseline;
-    gap: 6px;
+    gap: 5px;
     min-width: 0;
   }
 
@@ -608,6 +608,12 @@
     text-overflow: ellipsis;
   }
 
+  .source-sep {
+    color: var(--text-3);
+    opacity: 0.65;
+    flex-shrink: 0;
+  }
+
   .source-time {
     font-size: 0.92em;
     line-height: 1.2;
@@ -616,18 +622,10 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* 3. Bottom compact triage bar */
-  .card-actions-bar {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    padding: 2px 10px 8px;
-  }
-
   .triage-actions {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: 4px;
     flex-shrink: 0;
   }
 

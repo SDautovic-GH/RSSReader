@@ -1174,7 +1174,7 @@
     display: flex;
     align-items: center;
     width: 100%;
-    padding: 2px 0 8px;
+    padding: 4px 0 8px;
   }
 
   .cat-title {
@@ -1339,7 +1339,7 @@
     }
 
     .content-inner {
-      padding: 4px 0 calc(92px + env(safe-area-inset-bottom, 0px));
+      padding: 12px 0 calc(92px + env(safe-area-inset-bottom, 0px));
     }
 
     .main-pane.is-reading .content-inner {
