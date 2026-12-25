@@ -20,11 +20,24 @@ const TEXT_SCALE_VALUES: Record<TextScale, number> = {
 
 export const FONT_FAMILY_MAP: Record<string, string> = {
   system:
-    '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+    '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+  inter:
+    '"Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
   serif: 'Georgia, "Iowan Old Style", "Palatino Linotype", serif',
   charter: '"Charter", "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif',
-  rounded: 'ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, sans-serif',
+  rounded:
+    'ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", sans-serif',
 };
+
+function ensureWebFontLoaded(key: string): void {
+  if (key !== 'inter' || typeof document === 'undefined') return;
+  if (document.getElementById('brief-webfont-inter')) return;
+  const link = document.createElement('link');
+  link.id = 'brief-webfont-inter';
+  link.rel = 'stylesheet';
+  link.href = 'https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap';
+  document.head.appendChild(link);
+}
 
 function normalizeTextScale(val: unknown): TextScale {
   return val === 'compact' || val === 'comfortable' || val === 'large' ? val : 'default';
@@ -177,7 +190,9 @@ export function applyAppZoom(pct: number): void {
 }
 
 export function applyFontFamily(key: string): void {
-  const stack = FONT_FAMILY_MAP[normalizeFontFamily(key)] ?? FONT_FAMILY_MAP.system;
+  const norm = normalizeFontFamily(key);
+  ensureWebFontLoaded(norm);
+  const stack = FONT_FAMILY_MAP[norm] ?? FONT_FAMILY_MAP.system;
   document.documentElement.style.setProperty('--font-reading', stack);
 }
 

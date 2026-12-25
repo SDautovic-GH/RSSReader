@@ -781,6 +781,7 @@
   .card-title {
     font-family: var(--font-reading);
     font-size: calc(16.5px * var(--title-scale, 1) * var(--app-zoom, 1));
+    font-size: round(nearest, calc(16.5px * var(--title-scale, 1) * var(--app-zoom, 1)), 1px);
     line-height: 1.32;
     font-weight: 550;
     color: var(--text-1);
@@ -789,6 +790,7 @@
   .card-excerpt {
     font-family: var(--font-reading);
     font-size: calc(14.5px * var(--text-scale, 1) * var(--app-zoom, 1));
+    font-size: round(nearest, calc(14.5px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
     line-height: 1.46;
     color: var(--text-2);
     display: -webkit-box;
@@ -801,6 +803,7 @@
   .card-merged-copy {
     font-family: var(--font-reading);
     font-size: calc(14.5px * var(--text-scale, 1) * var(--app-zoom, 1));
+    font-size: round(nearest, calc(14.5px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
     line-height: 1.46;
     color: var(--text-2);
     display: -webkit-box;

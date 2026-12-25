@@ -601,6 +601,7 @@
     flex-wrap: wrap;
     gap: 6px;
     font-size: calc(13px * var(--app-zoom, 1));
+    font-size: round(nearest, calc(13px * var(--app-zoom, 1)), 1px);
     color: var(--text-3);
     margin-block-end: 10px;
   }
@@ -626,15 +627,21 @@
   .reader-title {
     font-family: var(--font-reading);
     font-size: calc(20px * var(--title-scale, 1) * var(--app-zoom, 1));
+    font-size: round(nearest, calc(20px * var(--title-scale, 1) * var(--app-zoom, 1)), 1px);
     line-height: 1.28;
     font-weight: 550;
-    letter-spacing: -0.018em;
     color: var(--text-1);
     padding-block-end: 12px;
     margin-block-end: 14px;
     border-block-end: 1px solid var(--reader-divider);
     text-wrap: balance;
     overflow-wrap: break-word;
+  }
+
+  @media (min-resolution: 1.5dppx) {
+    .reader-title {
+      letter-spacing: -0.018em;
+    }
   }
 
   .reader-body-surface {
@@ -673,6 +680,7 @@
   .reader-prose {
     font-family: var(--font-reading);
     font-size: calc(15.5px * var(--text-scale, 1) * var(--app-zoom, 1));
+    font-size: round(nearest, calc(15.5px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
     line-height: 1.62;
     color: var(--text-reader-body);
     hanging-punctuation: first last;

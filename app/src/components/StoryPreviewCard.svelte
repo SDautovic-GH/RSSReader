@@ -252,7 +252,6 @@
   /* Open editorial stream: hairline separator between stories, zero boxes or gradients. */
   .media-card {
     position: relative;
-    isolation: isolate;
     display: flex;
     flex-direction: column;
     width: 100%;
@@ -310,13 +309,12 @@
 
   /* 2. Headline, excerpt & optional right-side small thumbnail */
   .social-repost-pill {
-    position: relative;
-    z-index: 2;
     display: inline-flex;
     align-items: center;
     gap: 6px;
     padding: 16px 14px 0;
     font-size: calc(12px * var(--app-zoom, 1));
+    font-size: round(nearest, calc(12px * var(--app-zoom, 1)), 1px);
     font-weight: 550;
     color: var(--text-3);
   }
@@ -339,6 +337,7 @@
     gap: 6px;
     margin-block-end: 4px;
     font-size: calc(13px * var(--text-scale, 1) * var(--app-zoom, 1));
+    font-size: round(nearest, calc(13px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
     min-width: 0;
     overflow: hidden;
   }
@@ -368,6 +367,7 @@
 
   .social-parent-text {
     font-size: calc(14px * var(--text-scale, 1) * var(--app-zoom, 1));
+    font-size: round(nearest, calc(14px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
     line-height: 1.45;
     color: var(--text-2);
     display: -webkit-box;
@@ -378,8 +378,6 @@
   }
 
   .card-body-row {
-    position: relative;
-    z-index: 2;
     display: flex;
     align-items: flex-start;
     gap: 12px;
@@ -407,12 +405,12 @@
     overflow: clip;
     -webkit-line-clamp: unset;
     line-clamp: unset;
-    max-height: calc(var(--excerpt-lines, 4) * 1.48em + 0.1em);
+    max-height: calc(var(--excerpt-lines, 4) * 1.5em + 0.1em);
   }
 
   .media-card.has-thumb .card-excerpt.is-social {
     margin-block-start: 0;
-    max-height: calc(var(--social-excerpt-lines, 10) * 1.48em + 0.1em);
+    max-height: calc(var(--social-excerpt-lines, 10) * 1.5em + 0.1em);
   }
 
   .media-card.has-thumb .card-merged-copy {
@@ -420,7 +418,7 @@
     overflow: clip;
     -webkit-line-clamp: unset;
     line-clamp: unset;
-    max-height: calc(var(--excerpt-lines, 4) * 1.48em + 0.1em);
+    max-height: calc(var(--excerpt-lines, 4) * 1.5em + 0.1em);
   }
 
   .media-card.has-thumb .social-parent-card {
@@ -482,19 +480,26 @@
   .card-title {
     font-family: var(--font-reading);
     font-size: calc(18px * var(--title-scale, 1) * var(--app-zoom, 1));
+    font-size: round(nearest, calc(18px * var(--title-scale, 1) * var(--app-zoom, 1)), 1px);
     line-height: 1.32;
     font-weight: 550;
-    letter-spacing: -0.012em;
     color: var(--text-1);
     text-wrap: pretty;
     hanging-punctuation: first last;
     overflow-wrap: break-word;
   }
 
+  @media (min-resolution: 1.5dppx) {
+    .card-title {
+      letter-spacing: -0.012em;
+    }
+  }
+
   .card-excerpt {
     font-family: var(--font-reading);
     font-size: calc(15px * var(--text-scale, 1) * var(--app-zoom, 1));
-    line-height: 1.48;
+    font-size: round(nearest, calc(15px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
+    line-height: 1.5;
     color: var(--text-2);
     hanging-punctuation: first last;
     display: -webkit-box;
@@ -511,6 +516,7 @@
 
   .social-lead {
     font-size: calc(15px * var(--title-scale, 1) * var(--app-zoom, 1));
+    font-size: round(nearest, calc(15px * var(--title-scale, 1) * var(--app-zoom, 1)), 1px);
     font-weight: 550;
     color: var(--text-1);
   }
@@ -518,7 +524,8 @@
   .card-merged-copy {
     font-family: var(--font-reading);
     font-size: calc(15px * var(--text-scale, 1) * var(--app-zoom, 1));
-    line-height: 1.48;
+    font-size: round(nearest, calc(15px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
+    line-height: 1.5;
     color: var(--text-2);
     hanging-punctuation: first last;
     display: -webkit-box;
@@ -530,6 +537,7 @@
 
   .merged-title {
     font-size: calc(15px * var(--title-scale, 1) * var(--app-zoom, 1));
+    font-size: round(nearest, calc(15px * var(--title-scale, 1) * var(--app-zoom, 1)), 1px);
     font-weight: 550;
     color: var(--text-1);
   }
@@ -541,8 +549,6 @@
 
   /* 3. Bottom attribution & triage bar */
   .card-meta {
-    position: relative;
-    z-index: 2;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -557,6 +563,7 @@
     align-items: center;
     gap: 9px;
     font-size: calc(12.5px * var(--text-scale, 1) * var(--app-zoom, 1));
+    font-size: round(nearest, calc(12.5px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
     color: var(--text-3);
     min-width: 0;
   }

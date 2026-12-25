@@ -287,6 +287,7 @@
                   appStore.setFontFamily((e.currentTarget as HTMLSelectElement).value)}
               >
                 <option value="system">San Francisco</option>
+                <option value="inter">Inter</option>
                 <option value="serif">Georgia</option>
                 <option value="charter">Charter</option>
                 <option value="rounded">Rounded</option>
@@ -490,6 +491,7 @@
                 <input
                   id="mute-word-input"
                   type="text"
+                  size={1}
                   class="mute-input"
                   placeholder="Add a word or phrase"
                   autocomplete="off"
@@ -513,44 +515,6 @@
                 </div>
               {/if}
             </div>
-
-            {#if appStore.folders.length > 1}
-              <div class="settings-row settings-row-stacked">
-                <div class="settings-row-copy">
-                  <span class="settings-item-label">Section order</span>
-                  <p class="settings-hint">Move folders up or down in Today and the sidebar</p>
-                </div>
-                <div class="section-order-list">
-                  {#each appStore.folders as folder, idx (folder.name)}
-                    <div class="section-order-row">
-                      <span class="section-order-name">{folder.name}</span>
-                      <div class="order-move-group">
-                        <button
-                          type="button"
-                          class="order-move-btn"
-                          aria-label={`Move ${folder.name} up`}
-                          title="Move up"
-                          disabled={idx === 0}
-                          onclick={() => appStore.moveCategoryOrder(folder.name, -1)}
-                        >
-                          <Icon name="chevron-up" size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          class="order-move-btn"
-                          aria-label={`Move ${folder.name} down`}
-                          title="Move down"
-                          disabled={idx === appStore.folders.length - 1}
-                          onclick={() => appStore.moveCategoryOrder(folder.name, 1)}
-                        >
-                          <Icon name="chevron-down" size={14} />
-                        </button>
-                      </div>
-                    </div>
-                  {/each}
-                </div>
-              </div>
-            {/if}
           </div>
         </section>
 
@@ -620,9 +584,9 @@
         <section class="settings-group">
           <h2 class="settings-section-label">Account</h2>
           <div class="settings-list">
-            <div class="settings-row">
+            <div class="settings-row settings-row-stacked">
               <div class="settings-row-copy">
-                <span class="settings-item-label">{appStore.user?.email || 'Not signed in'}</span>
+                <span class="settings-item-label account-email">{appStore.user?.email || 'Not signed in'}</span>
                 <p class="settings-hint">
                   {appStore.feeds.length} feeds · {appStore.podcastShows.length} podcasts ·
                   {appStore.savedRaw.length} saved
@@ -978,6 +942,7 @@
   .settings-group {
     display: flex;
     flex-direction: column;
+    min-width: 0;
   }
 
   .settings-section-label {
@@ -992,6 +957,8 @@
 
   /* iOS grouped list matching Build 804 .settings-list */
   .settings-list {
+    width: 100%;
+    min-width: 0;
     background-color: rgba(120, 120, 128, 0.1);
     border-radius: 12px;
     overflow: hidden;
@@ -1015,6 +982,7 @@
     column-gap: 12px;
     row-gap: 8px;
     width: 100%;
+    min-width: 0;
     padding: 12px 14px;
     border-block-end: 1px solid rgba(148, 163, 184, 0.14);
     text-align: start;
@@ -1026,8 +994,10 @@
 
   .settings-row-stacked {
     flex-direction: column;
+    flex-wrap: nowrap;
     align-items: stretch;
     gap: 10px;
+    min-width: 0;
   }
 
   .settings-action-row {
@@ -1098,11 +1068,25 @@
   }
 
   .settings-row-copy {
-    flex: 1;
+    flex: 1 1 160px;
     min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 2px;
+  }
+
+  .settings-row-stacked .settings-row-copy {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+
+  .account-email {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .settings-item-label {
@@ -1122,14 +1106,20 @@
   /* Muted words */
   .mute-row {
     display: flex;
+    align-items: center;
     gap: 8px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
   }
 
   .mute-input {
-    flex: 1;
+    flex: 1 1 0;
+    width: 0;
     min-width: 0;
-    height: 34px;
-    padding: 0 12px;
+    max-width: 100%;
+    min-height: 36px;
+    padding: 6px 12px;
     border-radius: 8px;
     border: 1px solid var(--border);
     background-color: var(--bg-canvas);
@@ -1141,12 +1131,17 @@
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
+    width: 100%;
+    min-width: 0;
   }
 
   .mute-chip {
     display: inline-flex;
     align-items: center;
     gap: 5px;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
     padding: 5px 10px;
     border-radius: 999px;
     background-color: var(--ghost-active-bg);
@@ -1155,34 +1150,13 @@
     font-size: calc(12.5px * var(--app-zoom, 1));
   }
 
-  .section-order-list {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    margin-block-start: 2px;
-  }
-
-  .section-order-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 6px 8px;
-    border-radius: 8px;
-    background-color: var(--bg-subtle);
-  }
-
-  .section-order-name {
-    font-size: calc(13.5px * var(--app-zoom, 1));
-    font-weight: 500;
-    color: var(--text-1);
+  .mute-chip span {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .order-move-group,
   .fm-folder-right {
     display: inline-flex;
     align-items: center;
@@ -1223,6 +1197,7 @@
     font-size: calc(13px * var(--app-zoom, 1));
     font-weight: 600;
     flex-shrink: 0;
+    min-width: 0;
     max-width: 100%;
     margin-inline-start: auto;
   }
@@ -1234,16 +1209,19 @@
   }
 
   .segmented-full .seg-btn {
-    flex: 1 1 0;
+    flex: 1 1 auto;
     justify-content: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .seg-btn {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
+    min-width: 0;
     min-height: 30px;
-    padding: 5px 10px;
+    padding: 5px 9px;
     border-radius: 999px;
     color: var(--text-3);
     background: transparent;
@@ -1310,8 +1288,8 @@
   /* Custom-chevron inline selects; desktop base-select browsers use ::picker-icon from selects.css. */
   .settings-select,
   .feed-intro-select {
-    height: 30px;
-    padding: 0 24px 0 12px;
+    min-height: 30px;
+    padding: 4px 24px 4px 12px;
     border-radius: var(--radius-pill);
     border: 1px solid var(--border);
     background-color: rgba(120, 120, 128, 0.14);
@@ -1320,6 +1298,7 @@
     font-weight: 500;
     cursor: pointer;
     flex-shrink: 0;
+    min-width: 0;
     max-width: 100%;
     margin-inline-start: auto;
   }
@@ -1340,20 +1319,21 @@
     @supports (appearance: base-select) {
       .settings-select,
       .feed-intro-select {
-        padding: 0 10px 0 12px;
+        padding: 4px 10px 4px 12px;
       }
     }
   }
 
   .feed-intro-select {
-    max-width: 96px;
-    font-size: 12px;
+    max-width: 124px;
+    font-size: calc(12px * var(--app-zoom, 1));
   }
 
   .account-btn-group {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     flex-shrink: 0;
   }
 
@@ -1406,6 +1386,7 @@
 
   .fm-actions {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
@@ -1413,6 +1394,7 @@
 
   .fm-opml-actions {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
   }
@@ -1456,6 +1438,8 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
+    min-width: 0;
+    max-width: 100%;
     padding: 12px 4px;
     border-block-end: 1px solid rgba(148, 163, 184, 0.12);
   }
@@ -1468,6 +1452,7 @@
   .feed-row-open {
     flex: 1;
     min-width: 0;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
     gap: 2px;
