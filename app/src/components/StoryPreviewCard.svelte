@@ -178,30 +178,26 @@
     </div>
   {/if}
 
-  <div class="card-meta">
-    <div class="source-meta">
-      {#if appStore.showSourceIcons}
-        {#if favicon && !faviconFailed}
-          <img
-            src={favicon}
-            alt=""
-            class="source-icon"
-            loading="lazy"
-            referrerpolicy="no-referrer"
-            onerror={handleFaviconError}
-          />
-        {:else}
-          <span class="source-dot" aria-hidden="true"></span>
-        {/if}
+  <div class="card-source-row">
+    {#if appStore.showSourceIcons}
+      {#if favicon && !faviconFailed}
+        <img
+          src={favicon}
+          alt=""
+          class="source-icon"
+          loading="lazy"
+          referrerpolicy="no-referrer"
+          onerror={handleFaviconError}
+        />
+      {:else}
+        <span class="source-dot" aria-hidden="true"></span>
       {/if}
-      <div class="meta-text">
-        <span class="source-name">{story.source || fallbackHost}</span>
-        {#if timeLabel}
-          <span class="source-sep" aria-hidden="true">·</span>
-          <span class="source-time">{timeLabel}</span>
-        {/if}
-      </div>
-    </div>
+    {/if}
+    <span class="source-name">{story.source || fallbackHost}</span>
+  </div>
+
+  <div class="card-meta">
+    <span class="source-time">{timeLabel || ''}</span>
 
     <div class="triage-actions">
       {#if !durable}
@@ -212,7 +208,7 @@
           title="Mark read"
           onclick={(e) => stopAndRun(e, () => void appStore.markRead(story))}
         >
-          <Icon name="check" size={16} />
+          <Icon name="check" size={20} />
         </button>
       {/if}
       <button
@@ -223,7 +219,7 @@
         title={inLater ? 'Remove from Read Later' : 'Read Later'}
         onclick={(e) => stopAndRun(e, () => void appStore.toggleReadLater(story))}
       >
-        <Icon name="bookmark" size={15} filled={inLater} />
+        <Icon name="bookmark" size={19} filled={inLater} />
       </button>
       <button
         type="button"
@@ -233,7 +229,7 @@
         title={inVoice ? 'Remove from Listen Later' : 'Listen Later'}
         onclick={(e) => stopAndRun(e, () => void appStore.toggleListenLater(story))}
       >
-        <Icon name="headphones" size={15} filled={inVoice} />
+        <Icon name="headphones" size={19} filled={inVoice} />
       </button>
       <button
         type="button"
@@ -243,7 +239,7 @@
         title={isSaved ? 'Unsave' : 'Save'}
         onclick={(e) => stopAndRun(e, () => void appStore.toggleSaved(story))}
       >
-        <Icon name="star" size={15} filled={isSaved} />
+        <Icon name="star" size={19} filled={isSaved} />
       </button>
     </div>
   </div>
@@ -552,71 +548,59 @@
     color: var(--text-2);
   }
 
-  /* Single compact bottom footer: source · time left, triage actions right */
-  .card-meta {
+  /* Footer row 1: right-aligned single-line source with larger icon and name */
+  .card-source-row {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     gap: 8px;
-    padding: 8px 10px 12px 14px;
-    min-width: 0;
-  }
-
-  .source-meta {
-    flex: 1 1 auto;
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    font-size: calc(12.5px * var(--text-scale, 1) * var(--app-zoom, 1));
-    font-size: round(nearest, calc(12.5px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
-    color: var(--text-3);
+    padding: 8px 14px 2px;
     min-width: 0;
   }
 
   .source-icon {
-    width: 17px;
-    height: 17px;
-    border-radius: 4px;
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
     object-fit: cover;
     flex-shrink: 0;
   }
 
   .source-dot {
-    width: 1.1em;
-    height: 1.1em;
-    border-radius: 0.3em;
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
     background-color: var(--accent);
     flex-shrink: 0;
   }
 
-  .meta-text {
-    flex: 1 1 auto;
-    display: flex;
-    flex-direction: row;
-    align-items: baseline;
-    gap: 5px;
-    min-width: 0;
-  }
-
   .source-name {
+    font-size: calc(14.5px * var(--text-scale, 1) * var(--app-zoom, 1));
+    font-size: round(nearest, calc(14.5px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
     font-weight: 550;
     line-height: 1.25;
     color: var(--text-2);
-    max-width: 100%;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    min-width: 0;
   }
 
-  .source-sep {
-    color: var(--text-3);
-    opacity: 0.65;
-    flex-shrink: 0;
+  /* Footer row 2: larger time metadata left, larger triage buttons right */
+  .card-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 2px 8px 10px 14px;
+    min-width: 0;
   }
 
   .source-time {
-    font-size: 0.92em;
-    line-height: 1.2;
+    font-size: calc(14px * var(--text-scale, 1) * var(--app-zoom, 1));
+    font-size: round(nearest, calc(14px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
+    line-height: 1.25;
+    color: var(--text-3);
     white-space: nowrap;
     flex-shrink: 0;
     font-variant-numeric: tabular-nums;
@@ -633,8 +617,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 30px;
-    height: 28px;
+    width: 38px;
+    height: 36px;
     border-radius: var(--radius-pill);
     color: var(--text-3);
   }
