@@ -423,7 +423,7 @@
   }
 
   .media-card.has-thumb .social-parent-card {
-    clear: both;
+    display: flow-root;
   }
 
   .card-copy {
