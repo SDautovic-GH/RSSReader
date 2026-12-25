@@ -936,7 +936,8 @@
   }
 
   .header-title.is-masthead {
-    font-size: calc(22px * var(--app-zoom, 1));
+    font-size: calc(25px * var(--app-zoom, 1));
+    font-size: round(nearest, calc(25px * var(--app-zoom, 1)), 1px);
     letter-spacing: -0.025em;
   }
 
@@ -1321,9 +1322,13 @@
       height: 32px;
     }
 
-    .header-title,
-    .header-title.is-masthead {
+    .header-title {
       font-size: clamp(16px, 4.7vw, 19px);
+      letter-spacing: -0.025em;
+    }
+
+    .header-title.is-masthead {
+      font-size: clamp(18px, 5.4vw, 22px);
       letter-spacing: -0.025em;
     }
 

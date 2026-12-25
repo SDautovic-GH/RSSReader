@@ -41,6 +41,11 @@ export interface DataAdapter {
     uid: string,
     patch: { autoRefresh?: number; muteWords?: string[]; categoryOrder?: string[] },
   ): Promise<void>;
+  saveReadingTally(
+    uid: string,
+    deviceId: string,
+    tally: Record<string, [number, number]>,
+  ): Promise<void>;
   loadVoicePrefs(uid: string): Promise<VoicePrefsSnapshot | null>;
   saveVoicePrefs(uid: string, patch: Partial<VoicePrefsSnapshot>): Promise<void>;
   pullCloudStories(

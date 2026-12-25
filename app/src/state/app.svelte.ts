@@ -2,6 +2,16 @@ import { FirebaseAdapter } from '../adapters/firebase';
 import { LocalAdapter } from '../adapters/local';
 import type { DataAdapter, Unsubscribe } from '../adapters/types';
 import { fetchAllClientFeeds, isClientOnlyFeed } from '../engine/clientFeeds';
+import {
+  computeReadingLiftMap,
+  READING_WINDOW_MS,
+  selectTopStories,
+  tallyFromReadingLog,
+  TOP_STORIES_ID,
+  TOP_STORIES_LIMIT,
+  TOP_STORIES_NAME,
+  type ReadingLogEntry,
+} from '../engine/topStories';
 import { discoverWebsiteFeed, feedDocIdFromUrl, normalizeFeedInput } from '../lib/feedShortcuts';
 import { hashLink, sha256Hex24 } from '../lib/hash';
 import { getGoogleFaviconUrl, resolveFaviconUrl } from '../lib/sanitize';
@@ -40,6 +50,7 @@ import type {
   PodcastSearchResult,
   PodcastShow,
   PodcastSortMode,
+  ReadingTallyDeviceEntry,
   Story,
   SyncStatus,
   TextScale,
@@ -57,6 +68,20 @@ const META_CLOUD_V = 'cloud_stories_v2';
 const META_READ_HASHES = 'read_hashes';
 const META_AUDIO_PROGRESS = 'audio_progress';
 const META_INTRO_SKIP = 'podcast_intro_skip';
+const META_READING_LOG = 'brief_reading_log';
+
+function getOrCreateDeviceId(): string {
+  try {
+    let id = localStorage.getItem('newsreader_device_id');
+    if (!id) {
+      id = Math.random().toString(36).slice(2, 10);
+      localStorage.setItem('newsreader_device_id', id);
+    }
+    return id;
+  } catch {
+    return 'device';
+  }
+}
 
 export type MobileTab = 'today' | 'bookmarks' | 'audio' | 'library';
 
@@ -174,6 +199,8 @@ class AppStore {
   mergeTitlePreview = $state<boolean>(false);
   sortOrder = $state<'desc' | 'asc'>('asc');
   dedupTitles = $state(true);
+  showTopStories = $state(true);
+  readingLogVersion = $state(0);
   autoRefresh = $state(30);
   muteWords = $state<string[]>([]);
   voiceName = $state('en-US-Chirp3-HD-Charon');
@@ -205,6 +232,11 @@ class AppStore {
   private autoRefreshTimer: ReturnType<typeof setInterval> | null = null;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private progressSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  private readingSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  private readingLog = new Map<string, ReadingLogEntry>();
+  private cloudReadingTally: Record<string, ReadingTallyDeviceEntry> = {};
+  private learnResetAt = 0;
+  private deviceId = getOrCreateDeviceId();
   private toastSeq = 0;
   private initialized = false;
   private currentUid: string | null = null;
@@ -227,6 +259,7 @@ class AppStore {
     this.mergeTitlePreview = boot.mergeTitlePreview;
     this.sortOrder = boot.sortOrder;
     this.dedupTitles = boot.dedupTitles;
+    this.showTopStories = boot.showTopStories;
     this.podcastSort = boot.podcastSort;
   }
 
@@ -466,8 +499,11 @@ class AppStore {
 
   todaySections = $derived.by<TodaySection[]>(() => {
     if (this.activeView !== 'today') return [];
+    void this.readingLogVersion;
+
+    const allStories = this.visibleStories;
     const groups = new Map<string, Story[]>();
-    for (const s of this.visibleStories) {
+    for (const s of allStories) {
       const feed = this.feedByUrl.get(s.feedUrl);
       const folder = (feed?.category || s.category || 'General').trim() || 'General';
       let bucket = groups.get(folder);
@@ -476,6 +512,21 @@ class AppStore {
         groups.set(folder, bucket);
       }
       bucket.push(s);
+    }
+
+    let topStories: Story[] = [];
+    let topLinks = new Set<string>();
+    if (this.showTopStories && groups.size > 1 && allStories.length > TOP_STORIES_LIMIT * 2) {
+      const liftMap = computeReadingLiftMap(
+        this.readingLog,
+        this.cloudReadingTally,
+        this.deviceId,
+        this.learnResetAt,
+        this.historyItems,
+      );
+      const picked = selectTopStories(allStories, liftMap);
+      topStories = picked.topStories;
+      topLinks = picked.topLinks;
     }
 
     const orderIndex = new Map<string, number>();
@@ -490,11 +541,27 @@ class AppStore {
       return a.localeCompare(b);
     });
 
-    return names.map((name) => ({
-      id: slugify(name),
-      name,
-      stories: groups.get(name) ?? [],
-    }));
+    const sections: TodaySection[] = [];
+    if (topStories.length > 0) {
+      sections.push({
+        id: TOP_STORIES_ID,
+        name: TOP_STORIES_NAME,
+        stories: topStories,
+      });
+    }
+    for (const name of names) {
+      const rawStories = groups.get(name) ?? [];
+      const stories =
+        topLinks.size > 0 ? rawStories.filter((s) => !topLinks.has(s.link)) : rawStories;
+      if (stories.length > 0) {
+        sections.push({
+          id: slugify(name),
+          name,
+          stories,
+        });
+      }
+    }
+    return sections;
   });
 
   isSaved(link: string): boolean {
@@ -562,6 +629,7 @@ class AppStore {
       mergeTitlePreview: this.mergeTitlePreview,
       sortOrder: this.sortOrder,
       dedupTitles: this.dedupTitles,
+      showTopStories: this.showTopStories,
       podcastSort: this.podcastSort,
     };
   }
@@ -605,6 +673,7 @@ class AppStore {
       cachedEpisodes,
       cachedProgress,
       cachedIntroSkip,
+      cachedReadingLog,
     ] = await Promise.all([
       db.getAll<Feed>('feeds'),
       db.getAll<Story>('stories'),
@@ -617,6 +686,7 @@ class AppStore {
       db.getAll<PodcastEpisode>('podcastEpisodes'),
       db.getMeta<Record<string, AudioProgressEntry>>(META_AUDIO_PROGRESS),
       db.getMeta<Record<string, number>>(META_INTRO_SKIP),
+      db.getMeta<[string, ReadingLogEntry][]>(META_READING_LOG),
     ]);
 
     if (cachedFeeds.length > 0) this.feeds = cachedFeeds;
@@ -643,6 +713,15 @@ class AppStore {
     }
     if (cachedProgress) audioStore.mergeProgress(cachedProgress);
     if (cachedIntroSkip) this.introSkipMap = cachedIntroSkip;
+    if (Array.isArray(cachedReadingLog)) {
+      for (const row of cachedReadingLog) {
+        if (Array.isArray(row) && row.length === 2 && !this.readingLog.has(row[0])) {
+          this.readingLog.set(row[0], row[1]);
+        }
+      }
+      this.pruneReadingLog();
+      this.readingLogVersion += 1;
+    }
   }
 
   private startSync(uid: string): void {
@@ -693,6 +772,14 @@ class AppStore {
           this.autoRefresh = prefs.autoRefresh;
           this.resetAutoRefreshTimer();
         }
+        if (prefs.readingTally) {
+          this.cloudReadingTally = prefs.readingTally;
+        }
+        if (typeof prefs.learnResetAt === 'number') {
+          this.learnResetAt = prefs.learnResetAt;
+          this.pruneReadingLog();
+        }
+        this.readingLogVersion += 1;
       })
       .catch((err) => {
         console.warn('[uiPrefs]', err instanceof Error ? err.message : err);
@@ -891,8 +978,41 @@ class AppStore {
     this.undoToast = null;
   }
 
+  private pruneReadingLog(): void {
+    const cut = Math.max(Date.now() - READING_WINDOW_MS, this.learnResetAt || 0);
+    for (const [k, entry] of this.readingLog) {
+      if (entry[1] < cut) this.readingLog.delete(k);
+    }
+  }
+
+  private logReading(story: Story, opened: boolean): void {
+    if (!story.link) return;
+    const k = hashLink(story.link);
+    const prev = this.readingLog.get(k);
+    if (opened) {
+      if (prev && prev[2]) return;
+      this.readingLog.set(k, [story.source || '', Date.now(), 1]);
+    } else {
+      if (prev) return;
+      this.readingLog.set(k, [story.source || '', Date.now(), 0]);
+    }
+    this.readingLogVersion += 1;
+    if (this.readingSaveTimer) clearTimeout(this.readingSaveTimer);
+    this.readingSaveTimer = setTimeout(() => {
+      this.readingSaveTimer = null;
+      this.pruneReadingLog();
+      void db.setMeta(META_READING_LOG, Array.from(this.readingLog));
+      if (this.adapter && this.user) {
+        void this.adapter
+          .saveReadingTally(this.user.uid, this.deviceId, tallyFromReadingLog(this.readingLog))
+          .catch((err) => console.warn('[readingTally]', err instanceof Error ? err.message : err));
+      }
+    }, 5000);
+  }
+
   async markRead(story: Story, silent = false): Promise<void> {
     if (!this.adapter || !this.user || !story.link) return;
+    if (!silent) this.logReading(story, false);
     const h = hashLink(story.link);
     if (this.readHashes.has(h) && silent) return;
     const next = new Set(this.readHashes);
@@ -944,6 +1064,7 @@ class AppStore {
     if (!this.adapter || !this.user || stories.length === 0) return;
     const targets = stories.filter((s) => s.link && !isStoryRead(s.link, this.readHashes));
     if (targets.length === 0) return;
+    for (const s of targets) this.logReading(s, false);
 
     const uid = this.user.uid;
     const hashes = targets.map((s) => hashLink(s.link));
@@ -1614,6 +1735,7 @@ class AppStore {
     }
     this.activeStory = story;
     this.readerChromeTucked = false;
+    if (story.link) this.logReading(story, true);
     if (!this.isDurableView && story.link && !isStoryRead(story.link, this.readHashes)) {
       void this.markRead(story, true);
     }
@@ -1886,6 +2008,11 @@ class AppStore {
     this.persistBoot();
   }
 
+  setShowTopStories(enabled: boolean): void {
+    this.showTopStories = enabled;
+    this.persistBoot();
+  }
+
   setAutoRefresh(minutes: number): void {
     const clean = [0, 15, 30, 60].includes(minutes) ? minutes : 30;
     this.autoRefresh = clean;
@@ -1982,6 +2109,7 @@ class AppStore {
     this.mergeTitlePreview = d.mergeTitlePreview;
     this.sortOrder = d.sortOrder;
     this.dedupTitles = d.dedupTitles;
+    this.showTopStories = d.showTopStories;
     applyBootPrefs(this.currentBootConfig());
     this.persistBoot();
     this.notify('Display defaults restored');

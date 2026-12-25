@@ -37,6 +37,7 @@ export interface BootConfig {
   mergeTitlePreview: boolean;
   sortOrder: 'desc' | 'asc';
   dedupTitles: boolean;
+  showTopStories: boolean;
   podcastSort: PodcastSortMode;
 }
 
@@ -90,11 +91,18 @@ export interface ReadStateSnapshot {
   readLaterLinks: string[];
 }
 
+export interface ReadingTallyDeviceEntry {
+  at: number;
+  t: Record<string, [number, number]>;
+}
+
 export interface UiPrefsSnapshot {
   categoryOrder: string[];
   todayExcluded: string[];
   muteWords: string[];
   autoRefresh?: number;
+  readingTally?: Record<string, ReadingTallyDeviceEntry>;
+  learnResetAt?: number;
 }
 
 export interface VoicePrefsSnapshot {

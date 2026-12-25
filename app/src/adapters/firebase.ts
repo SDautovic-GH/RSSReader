@@ -340,6 +340,11 @@ export class FirebaseAdapter implements DataAdapter {
     if (!snap.exists()) return null;
     const data = snap.data() as Record<string, unknown>;
     const rawRefresh = Number(data.autoRefresh);
+    const rawLearnReset = Number(data.learnResetAt);
+    const rawTally =
+      data.readingTally && typeof data.readingTally === 'object'
+        ? (data.readingTally as Record<string, { at: number; t: Record<string, [number, number]> }>)
+        : undefined;
     return {
       categoryOrder: Array.isArray(data.categoryOrder) ? (data.categoryOrder as string[]) : [],
       todayExcluded: Array.isArray(data.todayExcluded) ? (data.todayExcluded as string[]) : [],
@@ -348,6 +353,8 @@ export class FirebaseAdapter implements DataAdapter {
         Number.isFinite(rawRefresh) && rawRefresh >= 0 && rawRefresh <= 10080
           ? Math.round(rawRefresh)
           : undefined,
+      readingTally: rawTally,
+      learnResetAt: Number.isFinite(rawLearnReset) ? rawLearnReset : undefined,
     };
   }
 
@@ -368,6 +375,23 @@ export class FirebaseAdapter implements DataAdapter {
         .map((c) => String(c).slice(0, 200));
     }
     await setDoc(this.userDoc(uid, 'state', 'uiPrefs'), payload, { merge: true });
+  }
+
+  async saveReadingTally(
+    uid: string,
+    deviceId: string,
+    tally: Record<string, [number, number]>,
+  ): Promise<void> {
+    await setDoc(
+      this.userDoc(uid, 'state', 'uiPrefs'),
+      {
+        readingTally: {
+          [deviceId]: { at: Date.now(), t: tally },
+        },
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true },
+    );
   }
 
   async loadVoicePrefs(uid: string): Promise<VoicePrefsSnapshot | null> {

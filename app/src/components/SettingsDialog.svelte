@@ -346,6 +346,22 @@
           <h2 class="settings-section-label">Cards &amp; Stories</h2>
           <div class="settings-list">
             <div class="settings-row">
+              <div class="settings-row-copy">
+                <span class="settings-item-label">Top Stories</span>
+                <p class="settings-hint">Highlight top 5 stories based on authority and what you read</p>
+              </div>
+              <button
+                type="button"
+                class="toggle-switch"
+                data-on={appStore.showTopStories ? 'true' : 'false'}
+                role="switch"
+                aria-checked={appStore.showTopStories}
+                aria-label="Top Stories"
+                onclick={() => appStore.setShowTopStories(!appStore.showTopStories)}
+              ></button>
+            </div>
+
+            <div class="settings-row">
               <span class="settings-item-label">Pictures</span>
               <div class="segmented" role="group" aria-label="Pictures">
                 <button

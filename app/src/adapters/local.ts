@@ -326,6 +326,7 @@ export class LocalAdapter implements DataAdapter {
       autoRefresh?: number;
       muteWords?: string[];
       categoryOrder?: string[];
+      readingTally?: Record<string, { at: number; t: Record<string, [number, number]> }>;
     }>('local_ui_prefs');
     return {
       categoryOrder: Array.isArray(saved?.categoryOrder)
@@ -334,6 +335,7 @@ export class LocalAdapter implements DataAdapter {
       todayExcluded: [],
       muteWords: Array.isArray(saved?.muteWords) ? saved.muteWords : [],
       autoRefresh: typeof saved?.autoRefresh === 'number' ? saved.autoRefresh : 30,
+      readingTally: saved?.readingTally,
     };
   }
 
@@ -343,6 +345,21 @@ export class LocalAdapter implements DataAdapter {
   ): Promise<void> {
     const prev = (await db.getMeta<Record<string, unknown>>('local_ui_prefs')) ?? {};
     await db.setMeta('local_ui_prefs', { ...prev, ...patch });
+  }
+
+  async saveReadingTally(
+    _uid: string,
+    deviceId: string,
+    tally: Record<string, [number, number]>,
+  ): Promise<void> {
+    const prev = (await db.getMeta<Record<string, unknown>>('local_ui_prefs')) ?? {};
+    const prevTally =
+      (prev.readingTally as Record<string, { at: number; t: Record<string, [number, number]> }>) ??
+      {};
+    await db.setMeta('local_ui_prefs', {
+      ...prev,
+      readingTally: { ...prevTally, [deviceId]: { at: Date.now(), t: tally } },
+    });
   }
 
   async loadVoicePrefs(): Promise<VoicePrefsSnapshot | null> {

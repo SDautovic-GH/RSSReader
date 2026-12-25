@@ -96,6 +96,7 @@ export function defaultBootConfig(): BootConfig {
     mergeTitlePreview: false,
     sortOrder: 'asc',
     dedupTitles: true,
+    showTopStories: true,
     podcastSort: 'newest',
   };
 }
@@ -136,6 +137,7 @@ export function readBootConfig(): BootConfig {
       mergeTitlePreview: Boolean(parsed.mergeTitlePreview),
       sortOrder: needsV3 ? 'asc' : normalizeSortOrder(parsed.sortOrder),
       dedupTitles: parsed.dedupTitles !== false,
+      showTopStories: parsed.showTopStories !== false,
       podcastSort: normalizePodcastSort(parsed.podcastSort),
     };
     if (prevVer !== PREFS_VERSION) {
