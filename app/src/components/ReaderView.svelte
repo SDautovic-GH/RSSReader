@@ -437,7 +437,7 @@
     min-height: 36px;
     padding: 4px 10px 4px 4px;
     border-radius: var(--radius-pill);
-    font-size: 14.5px;
+    font-size: 15px;
     font-weight: 600;
     color: var(--accent);
   }
@@ -476,7 +476,7 @@
 
   .unread-pill-btn {
     padding-inline: 10px;
-    font-size: 12.5px;
+    font-size: 13.5px;
     font-weight: 550;
   }
 
@@ -600,14 +600,14 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 6px;
-    font-size: calc(13px * var(--app-zoom, 1));
+    font-size: calc(13.5px * var(--app-zoom, 1));
     color: var(--text-3);
     margin-block-end: 10px;
   }
 
   @media (max-resolution: 1.25dppx) {
     .reader-meta {
-      font-size: round(nearest, calc(13px * var(--app-zoom, 1)), 1px);
+      font-size: round(nearest, calc(13.5px * var(--app-zoom, 1)), 1px);
     }
   }
 
@@ -670,7 +670,7 @@
   }
 
   .extract-note {
-    font-size: 13px;
+    font-size: 14px;
     color: var(--text-3);
     margin-block-end: 14px;
   }
@@ -842,7 +842,7 @@
     border: 1px solid var(--ghost-border);
     background-color: var(--ghost-bg);
     color: var(--text-2);
-    font-size: 13.5px;
+    font-size: 15px;
     font-weight: 550;
     transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
   }
@@ -863,7 +863,7 @@
     border: 1px solid var(--ghost-border);
     background-color: var(--ghost-bg);
     color: var(--text-2);
-    font-size: 13.5px;
+    font-size: 15px;
     font-weight: 500;
     transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
   }

@@ -246,7 +246,7 @@
   }
 
   .sheet-title {
-    font-size: 18px;
+    font-size: 20px;
     font-weight: 700;
     letter-spacing: -0.02em;
   }
@@ -273,7 +273,7 @@
   }
 
   .field-label {
-    font-size: 12.5px;
+    font-size: 13px;
     font-weight: 550;
     color: var(--text-2);
   }
@@ -287,7 +287,7 @@
     border: 1px solid var(--border);
     background-color: var(--bg-elevated);
     color: var(--text-1);
-    font-size: 14.5px;
+    font-size: 16px;
   }
 
   .field-group select {
@@ -305,7 +305,7 @@
     align-items: center;
     gap: 6px;
     align-self: flex-start;
-    font-size: 13px;
+    font-size: 14px;
     color: var(--link);
     padding-block: 2px;
   }
@@ -319,7 +319,7 @@
     border-radius: var(--radius-sm);
     background-color: var(--danger-bg);
     color: var(--danger);
-    font-size: 13px;
+    font-size: 13.5px;
   }
 
   .sheet-actions {
@@ -334,7 +334,7 @@
     min-height: 38px;
     padding-inline: 16px;
     border-radius: var(--radius-pill);
-    font-size: 14px;
+    font-size: 15px;
     font-weight: 600;
   }
 

@@ -329,7 +329,7 @@
     border-radius: var(--radius-pill);
     color: var(--text-1);
     font-weight: 650;
-    font-size: 16px;
+    font-size: 17px;
     letter-spacing: -0.015em;
   }
 
@@ -429,7 +429,7 @@
     padding: 6px 12px;
     border-radius: var(--radius-pill);
     color: var(--text-2);
-    font-size: calc(14.5px * var(--app-zoom, 1));
+    font-size: calc(16px * var(--app-zoom, 1));
     font-weight: 500;
     text-align: start;
   }
@@ -516,7 +516,7 @@
   }
 
   .row-count {
-    font-size: 12px;
+    font-size: 13px;
     font-variant-numeric: tabular-nums;
     color: var(--text-3);
     margin-inline-start: auto;
@@ -568,7 +568,7 @@
   }
 
   .section-heading-text {
-    font-size: 11.5px;
+    font-size: 12.5px;
     font-weight: 600;
     letter-spacing: 0.05em;
     text-transform: uppercase;
@@ -576,7 +576,7 @@
 
   .empty-hint {
     margin: 8px 12px;
-    font-size: 13px;
+    font-size: 14px;
     color: var(--text-3);
   }
 
@@ -627,7 +627,7 @@
     min-width: 0;
     min-height: 34px;
     padding-inline: 4px 2px;
-    font-size: calc(14px * var(--app-zoom, 1));
+    font-size: calc(15px * var(--app-zoom, 1));
     font-weight: 500;
     text-align: start;
   }
@@ -648,7 +648,7 @@
     min-height: 32px;
     padding: 4px 10px 4px 6px;
     border-radius: var(--radius-pill);
-    font-size: calc(13.5px * var(--app-zoom, 1));
+    font-size: calc(15px * var(--app-zoom, 1));
     color: var(--text-2);
     text-align: start;
   }
@@ -707,7 +707,7 @@
     padding: 6px 12px;
     border-radius: var(--radius-pill);
     color: var(--text-2);
-    font-size: 13.5px;
+    font-size: 15px;
     font-weight: 500;
   }
 

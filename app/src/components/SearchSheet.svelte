@@ -323,7 +323,7 @@
     border: 1px solid var(--border);
     background-color: var(--bg-elevated);
     color: var(--text-1);
-    font-size: 15px;
+    font-size: 16px;
   }
 
   .search-input-row input:focus {
@@ -334,7 +334,7 @@
   .done-btn {
     min-height: 36px;
     padding-inline: 10px;
-    font-size: 14.5px;
+    font-size: 15px;
     font-weight: 600;
     color: var(--accent);
     flex-shrink: 0;
@@ -363,7 +363,7 @@
     background-color: var(--bg-elevated);
     border: 1px solid var(--hairline);
     color: var(--text-2);
-    font-size: 12.5px;
+    font-size: 13.5px;
     font-weight: 550;
     white-space: nowrap;
     flex-shrink: 0;
@@ -409,7 +409,7 @@
   }
 
   .res-title {
-    font-size: calc(14.5px * var(--app-zoom, 1));
+    font-size: calc(16px * var(--app-zoom, 1));
     font-weight: 600;
     color: var(--text-1);
     display: -webkit-box;
@@ -420,7 +420,7 @@
   }
 
   .res-meta {
-    font-size: calc(12px * var(--app-zoom, 1));
+    font-size: calc(13px * var(--app-zoom, 1));
     color: var(--text-3);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -440,7 +440,7 @@
   .empty-msg {
     padding: 28px 12px;
     text-align: center;
-    font-size: 14px;
+    font-size: 15px;
     color: var(--text-3);
   }
 </style>

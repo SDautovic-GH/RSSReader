@@ -477,7 +477,7 @@
     background-color: var(--bg-elevated);
     border: 1px solid var(--border);
     color: var(--text-1);
-    font-size: 13px;
+    font-size: 15px;
     font-weight: 500;
     cursor: pointer;
     overflow: hidden;
@@ -550,7 +550,7 @@
     flex: 0 0 auto;
     min-height: 30px;
     height: 30px;
-    font-size: 12px;
+    font-size: 13.5px;
   }
 
   .toolbar {
@@ -558,7 +558,7 @@
     align-items: center;
     justify-content: space-between;
     padding: 4px 0 10px;
-    font-size: 13px;
+    font-size: 13.5px;
     color: var(--text-3);
   }
 
@@ -584,7 +584,7 @@
     background-color: var(--bg-elevated);
     border: 1px solid var(--hairline);
     color: var(--text-2);
-    font-size: 12.5px;
+    font-size: 15px;
     font-weight: 500;
     flex-shrink: 0;
   }
@@ -595,7 +595,7 @@
 
   .show-group-heading {
     margin: 14px 0 6px;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -692,7 +692,7 @@
     align-items: flex-start;
     gap: 2px;
     min-width: 0;
-    font-size: calc(12.5px * var(--text-scale, 1) * var(--app-zoom, 1));
+    font-size: calc(13px * var(--text-scale, 1) * var(--app-zoom, 1));
     color: var(--text-3);
   }
 
@@ -849,7 +849,7 @@
   }
 
   .error-note {
-    font-size: 12.5px;
+    font-size: 13.5px;
     color: var(--danger);
   }
 
@@ -865,13 +865,13 @@
   }
 
   .empty-title {
-    font-size: 17px;
+    font-size: 20px;
     font-weight: 650;
     color: var(--text-1);
   }
 
   .empty-copy {
-    font-size: 14px;
+    font-size: 16px;
     color: var(--text-3);
     max-width: 360px;
     line-height: 1.45;

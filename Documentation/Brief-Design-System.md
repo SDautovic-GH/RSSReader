@@ -1,0 +1,87 @@
+# Brief Design System
+
+| Field | Value |
+| :--- | :--- |
+| **Document Type** | Design System & Typography Standard |
+| **App Name** | Brief (`brief.dautovic.com`, `app/`) |
+| **Standard Baseline** | Apple Human Interface Guidelines (Dynamic Type) |
+| **Version** | `v2026.12.24.46` |
+| **Last Updated** | 2026-12-24 |
+
+---
+
+## 1. Typography — Apple HIG Dynamic Type Scale
+
+All Brief base font sizes follow Apple HIG Dynamic Type roles. Structural chrome scales with `--app-zoom` only, while reading content (headlines, body copy, merged copy, social leads, podcast cards, and card metadata) also scales with `--title-scale` or `--text-scale`.
+
+| HIG Role | Base Size | CSS Formula | Where Used |
+| :--- | :---: | :--- | :--- |
+| **Title 1 (Masthead)** | `27px` desktop / `clamp(20px, 5.9vw, 24px)` mobile | `calc(27px * var(--app-zoom, 1))` | Screen header titles (`.header-title`, date masthead) |
+| **Title 2 / Reader Title** | `24px` | `calc(24px * var(--title-scale, 1) * var(--app-zoom, 1))` | Reader article title (`.reader-title`) |
+| **Title 3** | `20px` | `calc(20px * var(--app-zoom, 1))` (chrome) / `* var(--title-scale, 1)` (cards) | Section titles (`.cat-title`, bold Title Case, `--text-1`), card headlines (`.card-title`), Settings / Add Feed / Add Podcast dialog titles, empty-state titles |
+| **Podcast Headline** | `19px` | `calc(19px * var(--title-scale, 1) * var(--app-zoom, 1))` | Podcast episode card titles (`AudioHubView`) |
+| **Body** | `17px` | `calc(17px * var(--text-scale, 1) * var(--app-zoom, 1))` | `body` base, story previews, Reader prose, merged title/excerpt inline leads (`--title-scale` on bold lead), social lead, Mobile Library folder rows, Sidebar brand |
+| **Callout** | `16px` | `calc(16px * var(--app-zoom, 1))` | Settings row labels/values/actions, feed names, Sidebar primary nav, Mobile Library feed rows, Search result titles, all text `<input>` fields (also prevents iOS Safari auto-zoom on focus) |
+| **Subheadline** | `15px` | `calc(15px * var(--app-zoom, 1))` | Jump bar pills, `Mark read` / `Mark All Read` / `Sort` / Settings pills, segmented controls, native `<select>` dropdowns & `<option>` items, Sidebar folders/feeds/dock buttons, quoted post body, Audio mini-player track title, Reader back & footer pills, Podcast filter/sort controls, Undo toast |
+| **Footnote** | `13px`–`13.5px` | `calc(13px * var(--app-zoom, 1))` (or `* var(--text-scale, 1)` in cards) | Top header subtitle, section counts (`13.5px`), Settings section labels/hints/folder headers, card source/time footer & repost pill, quoted post header (`14px`), Audio mini-player subtitle/controls, Search metadata & scope chips (`13.5px`), Reader metadata (`13.5px`) |
+| **Micro Chrome** | `9px`–`11px` | Fixed `px` | Collapsed sidebar rail labels (`10px`–`10.5px`), unread badges (`9px`–`10px`), build stamp (`11px`) |
+
+### User Text & Title Scale Multipliers (`TEXT_SCALE_VALUES`)
+
+Defined in `app/src/storage/boot.ts` and mirrored in `app/index.html` pre-paint script. Both **Title Size** (`--title-scale`) and **Text Size** (`--text-scale`) share the same Apple HIG-aligned step ratios anchored at `17px`:
+
+| Setting Label | Key | Multiplier | On `17px` Body | On `20px` Card Title | On `24px` Reader Title |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| **Compact** | `compact` | `0.8824` | `15px` | `17.6px` | `21.2px` |
+| **Default** | `default` | `1` | `17px` | `20px` | `24px` |
+| **Large** | `comfortable` | `1.1176` | `19px` | `22.4px` | `26.8px` |
+| **XL** | `large` | `1.2353` | `21px` | `24.7px` | `29.6px` |
+
+**App Zoom default:** `110%` (`--app-zoom: 1.1`), range `100%–150%`. Every text element multiplies by `var(--app-zoom, 1)` so 1% increments scale cleanly across the entire app.
+
+---
+
+## 2. Display-Density & Rendering Rules
+
+| Rule | Implementation | Rationale |
+| :--- | :--- | :--- |
+| **1x Monitor Font Rounding** | Wrap `font-size: round(nearest, calc(...), 1px);` inside `@media (max-resolution: 1.25dppx)` only | Gives crisp integer-pixel ClearType rendering on 1x external monitors (e.g. Windows Edge) without breaking smooth 1% App Zoom steps on Retina/iPhone displays. |
+| **HiDPI Smoothing** | Apply `-webkit-font-smoothing: antialiased` only inside `@media (min-resolution: 1.5dppx)` | Prevents thin washed-out stems on 1x non-Retina monitors. |
+| **Font Stack (`system`)** | `-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif` | Native San Francisco on Apple devices, Segoe UI Variable on Windows. `Inter` lazy-loaded only when selected. |
+| **Optical Sizing** | `font-optical-sizing: auto` on `body` (no `text-rendering: optimizeLegibility`) | Keeps glyph kerning and weight smooth across both desktop and mobile browsers. |
+
+---
+
+## 3. Color Palette & Surfaces
+
+| Token / Role | Desktop Dark | Mobile Dark (OLED) | Light |
+| :--- | :---: | :---: | :---: |
+| **App Canvas** | `#0a0a0a` (pure neutral, zero blue tint) | `#000000` (pure OLED) | White / neutral canvas |
+| **Header Divider** | `#191919` (opaque) | Hairline | Hairline |
+| **Story Divider** | `#161616` | `rgba(..., 0.09)` | Hairline |
+| **Hover Lift** | `#131313` | — | Subtle neutral tint |
+| **Quoted / Repost Card** | `#0d0d0d` + `rgba(255,255,255,0.045)` border | Subtle elevated card | Subtle elevated card |
+| **Pane Border** | `#1f1f1f` | — | Hairline |
+| **Article Byline Rule** | `#2a2a2a` | `#2a2a2a` | Hairline |
+| **Accent (`--accent`)** | `#4d7cc7` | `#4d7cc7` | `#3d6bb0` |
+| **Story Link (`--link`)** | `#5d8cd7` | `#5d8cd7` | `#3d6bb0` |
+
+---
+
+## 4. Layout & Component Invariants
+
+| Component / Pattern | Standard |
+| :--- | :--- |
+| **Buttons** | **All buttons pill-shaped (`border-radius: 9999px` / `var(--radius-pill)`), no exceptions.** |
+| **CSS Discipline** | **Zero `!important`** and **zero `text-decoration: underline`** anywhere in `app/src/`. |
+| **Desktop `14px` Left Axis** | `.cat-header` (`padding: 4px 14px 8px`), `.jump-pill` (`padding: 9px 13px` + `1px` border = `14px`), and story card content (`.card-body-row`, `.social-repost-pill`, `.card-meta`) all share the exact `14px` left vertical text axis. `.cat-end` uses `padding: 4px 14px 0`. |
+| **Story Card Footer** | Single balanced bottom line: `[Icon 17px · Source · Time]` left-aligned + right-side triage actions (`✓ 🔖 🎧 ★` on desktop; `✓` + `•••` native `popover="auto"` menu on mobile). |
+| **Dropdown Controls** | Native `<select>` elements styled with custom pill appearance and `base-select` enhancements on supporting desktop browsers. |
+| **Media & Wrapping** | Quoted/reposted `.social-parent-card` and small right-floating thumbnails use `display: flow-root` so copy wraps cleanly full-width underneath. |
+| **Section Headings** | Title Case (`20px` Bold, `--text-1`, `letter-spacing: -0.02em`), never muted uppercase. |
+| **Device Media Queries** | Phone: `@media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse)`<br>Desktop: `@media (min-width: 901px), (hover: hover) and (pointer: fine)` |
+| **Versioning** | Date-based `YYYY.MM.DD.N` kept in sync between `app/src/lib/version.ts` and `app/public/sw.js` `CACHE_NAME`. |
+
+---
+
+*Brief • Design System • 2026-12-24*

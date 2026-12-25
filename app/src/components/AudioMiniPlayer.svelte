@@ -207,7 +207,7 @@
   }
 
   .track-title {
-    font-size: calc(13.5px * var(--app-zoom, 1));
+    font-size: calc(15px * var(--app-zoom, 1));
     font-weight: 600;
     color: var(--text-1);
     overflow: hidden;
@@ -216,7 +216,7 @@
   }
 
   .track-sub {
-    font-size: calc(12px * var(--app-zoom, 1));
+    font-size: calc(13px * var(--app-zoom, 1));
     color: var(--text-3);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -261,7 +261,7 @@
     height: 28px;
     padding-inline: 6px;
     border-radius: var(--radius-pill);
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     color: var(--text-2);
@@ -279,7 +279,7 @@
   }
 
   .time-label {
-    font-size: 11px;
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
     color: var(--text-3);
     min-width: 36px;
@@ -294,7 +294,7 @@
   }
 
   .player-error {
-    font-size: 12px;
+    font-size: 13px;
     color: var(--danger);
   }
 

@@ -35,7 +35,7 @@
     background-color: var(--bg-elevated);
     border: 1px solid var(--border);
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
-    font-size: 13.5px;
+    font-size: 15px;
     color: var(--text-1);
     z-index: 50;
   }

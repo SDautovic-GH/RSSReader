@@ -418,7 +418,7 @@
     align-items: center;
     gap: 6px;
     padding: 12px 14px 0;
-    font-size: calc(12px * var(--app-zoom, 1));
+    font-size: calc(13px * var(--app-zoom, 1));
     font-weight: 550;
     color: var(--text-3);
   }
@@ -440,7 +440,7 @@
     align-items: center;
     gap: 6px;
     margin-block-end: 4px;
-    font-size: calc(13px * var(--text-scale, 1) * var(--app-zoom, 1));
+    font-size: calc(14px * var(--text-scale, 1) * var(--app-zoom, 1));
     min-width: 0;
     overflow: hidden;
   }
@@ -469,7 +469,7 @@
   }
 
   .social-parent-text {
-    font-size: calc(14px * var(--text-scale, 1) * var(--app-zoom, 1));
+    font-size: calc(15px * var(--text-scale, 1) * var(--app-zoom, 1));
     line-height: 1.45;
     color: var(--text-2);
     display: -webkit-box;
@@ -663,7 +663,7 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    font-size: calc(12px * var(--text-scale, 1) * var(--app-zoom, 1));
+    font-size: calc(13px * var(--text-scale, 1) * var(--app-zoom, 1));
     color: var(--text-3);
     min-width: 0;
   }
@@ -671,15 +671,15 @@
   /* Snap font sizes to integer pixels only on 1x monitors for crisp ClearType rendering. */
   @media (max-resolution: 1.25dppx) {
     .social-repost-pill {
-      font-size: round(nearest, calc(12px * var(--app-zoom, 1)), 1px);
+      font-size: round(nearest, calc(13px * var(--app-zoom, 1)), 1px);
     }
 
     .social-parent-header {
-      font-size: round(nearest, calc(13px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
+      font-size: round(nearest, calc(14px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
     }
 
     .social-parent-text {
-      font-size: round(nearest, calc(14px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
+      font-size: round(nearest, calc(15px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
     }
 
     .card-title {
@@ -697,7 +697,7 @@
     }
 
     .source-meta {
-      font-size: round(nearest, calc(12px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
+      font-size: round(nearest, calc(13px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
     }
   }
 

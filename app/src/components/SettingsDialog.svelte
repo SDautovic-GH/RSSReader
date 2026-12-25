@@ -881,7 +881,7 @@
   }
 
   .settings-title {
-    font-size: calc(18px * var(--app-zoom, 1));
+    font-size: calc(20px * var(--app-zoom, 1));
     font-weight: 700;
     letter-spacing: -0.02em;
     color: var(--text-1);
@@ -926,7 +926,7 @@
   }
 
   .settings-section-label {
-    font-size: calc(12px * var(--app-zoom, 1));
+    font-size: calc(13px * var(--app-zoom, 1));
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.06em;
@@ -982,7 +982,7 @@
 
   .settings-action-row {
     color: var(--link);
-    font-size: calc(14px * var(--app-zoom, 1));
+    font-size: calc(16px * var(--app-zoom, 1));
     font-weight: 500;
     justify-content: center;
   }
@@ -1035,7 +1035,7 @@
   }
 
   .settings-value {
-    font-size: calc(14px * var(--app-zoom, 1));
+    font-size: calc(16px * var(--app-zoom, 1));
     font-weight: 600;
     color: var(--accent);
     font-variant-numeric: tabular-nums;
@@ -1070,7 +1070,7 @@
   }
 
   .settings-item-label {
-    font-size: calc(14px * var(--app-zoom, 1));
+    font-size: calc(16px * var(--app-zoom, 1));
     font-weight: 500;
     line-height: 1.3;
     color: var(--text-1);
@@ -1078,7 +1078,7 @@
   }
 
   .settings-hint {
-    font-size: calc(12px * var(--app-zoom, 1));
+    font-size: calc(13px * var(--app-zoom, 1));
     line-height: 1.35;
     color: var(--text-3);
   }
@@ -1104,7 +1104,7 @@
     border: 1px solid var(--border);
     background-color: var(--bg-canvas);
     color: var(--text-1);
-    font-size: calc(13.5px * var(--app-zoom, 1));
+    font-size: calc(16px * var(--app-zoom, 1));
   }
 
   .mute-chips {
@@ -1127,7 +1127,7 @@
     background-color: var(--ghost-active-bg);
     border: 1px solid var(--ghost-active-border);
     color: var(--text-1);
-    font-size: calc(12.5px * var(--app-zoom, 1));
+    font-size: calc(13.5px * var(--app-zoom, 1));
   }
 
   .mute-chip span {
@@ -1174,7 +1174,7 @@
     padding: 2px;
     background-color: rgba(120, 120, 128, 0.18);
     border-radius: 999px;
-    font-size: calc(13px * var(--app-zoom, 1));
+    font-size: calc(15px * var(--app-zoom, 1));
     font-weight: 600;
     flex-shrink: 0;
     min-width: 0;
@@ -1274,7 +1274,7 @@
     border: 1px solid var(--border);
     background-color: rgba(120, 120, 128, 0.14);
     color: var(--text-1);
-    font-size: calc(13px * var(--app-zoom, 1));
+    font-size: calc(15px * var(--app-zoom, 1));
     font-weight: 500;
     cursor: pointer;
     flex-shrink: 0;
@@ -1306,7 +1306,7 @@
 
   .feed-intro-select {
     max-width: 124px;
-    font-size: calc(12px * var(--app-zoom, 1));
+    font-size: calc(13.5px * var(--app-zoom, 1));
   }
 
   .account-btn-group {
@@ -1327,7 +1327,7 @@
     border: 1px solid var(--border);
     background-color: var(--bg-elevated);
     color: var(--text-1);
-    font-size: calc(13px * var(--app-zoom, 1));
+    font-size: calc(15px * var(--app-zoom, 1));
     font-weight: 600;
     white-space: nowrap;
     flex-shrink: 0;
@@ -1393,7 +1393,7 @@
   }
 
   .fm-folder-name {
-    font-size: calc(12px * var(--app-zoom, 1));
+    font-size: calc(13px * var(--app-zoom, 1));
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -1401,7 +1401,7 @@
   }
 
   .fm-folder-count {
-    font-size: calc(12px * var(--app-zoom, 1));
+    font-size: calc(13px * var(--app-zoom, 1));
     font-variant-numeric: tabular-nums;
     color: var(--text-3);
   }
@@ -1409,7 +1409,7 @@
   .fm-empty {
     padding: 28px 12px;
     text-align: center;
-    font-size: calc(14px * var(--app-zoom, 1));
+    font-size: calc(16px * var(--app-zoom, 1));
     color: var(--text-3);
   }
 
@@ -1440,7 +1440,7 @@
   }
 
   .feed-row-name {
-    font-size: calc(15px * var(--app-zoom, 1));
+    font-size: calc(16px * var(--app-zoom, 1));
     font-weight: 600;
     color: var(--text-1);
     overflow: hidden;
@@ -1449,7 +1449,7 @@
   }
 
   .feed-row-cat {
-    font-size: calc(12.5px * var(--app-zoom, 1));
+    font-size: calc(13px * var(--app-zoom, 1));
     color: var(--text-3);
     overflow: hidden;
     text-overflow: ellipsis;

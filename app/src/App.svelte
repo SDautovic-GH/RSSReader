@@ -943,7 +943,7 @@
 
   .header-meta {
     margin-block-start: 2px;
-    font-size: calc(12px * var(--app-zoom, 1));
+    font-size: calc(13px * var(--app-zoom, 1));
     color: var(--text-3);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1006,7 +1006,7 @@
     height: 0;
     opacity: 0;
     color: var(--text-3);
-    font-size: 13px;
+    font-size: 13.5px;
     font-weight: 550;
     pointer-events: none;
     transition: height 160ms ease, opacity 160ms ease, color 140ms ease;
@@ -1114,7 +1114,7 @@
     border: 1px solid var(--ghost-border);
     background-color: var(--ghost-bg);
     color: var(--text-3);
-    font-size: calc(13px * var(--app-zoom, 1));
+    font-size: calc(15px * var(--app-zoom, 1));
     font-weight: 400;
     line-height: 1;
     white-space: nowrap;
@@ -1233,7 +1233,7 @@
     border: 1px solid var(--ghost-border);
     background-color: var(--ghost-bg);
     color: var(--text-3);
-    font-size: calc(13.5px * var(--app-zoom, 1));
+    font-size: calc(15px * var(--app-zoom, 1));
     font-weight: 400;
     line-height: 1;
     transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
@@ -1260,7 +1260,7 @@
     border: 1px solid var(--ghost-border);
     background-color: var(--ghost-bg);
     color: var(--text-2);
-    font-size: calc(13.5px * var(--app-zoom, 1));
+    font-size: calc(15px * var(--app-zoom, 1));
     font-weight: 500;
     line-height: 1;
     transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
@@ -1288,7 +1288,7 @@
     min-height: 32px;
     padding: 6px 14px;
     border-radius: 9999px;
-    font-size: calc(13.5px * var(--app-zoom, 1));
+    font-size: calc(15px * var(--app-zoom, 1));
     font-weight: 500;
     color: var(--text-3);
     background: transparent;
@@ -1338,7 +1338,7 @@
     }
 
     .header-meta {
-      font-size: clamp(11.5px, 3.3vw, 13px);
+      font-size: clamp(12px, 3.4vw, 13.5px);
     }
 
     .mobile-brand-logo {
@@ -1399,7 +1399,7 @@
     border-radius: var(--radius-sm);
     background-color: var(--danger-bg);
     color: var(--danger);
-    font-size: 13.5px;
+    font-size: 14.5px;
   }
 
   .story-stream {
@@ -1419,13 +1419,13 @@
   }
 
   .empty-title {
-    font-size: 18px;
+    font-size: 20px;
     font-weight: 650;
     color: var(--text-1);
   }
 
   .empty-copy {
-    font-size: 14.5px;
+    font-size: 16px;
     color: var(--text-3);
     max-width: 380px;
     line-height: 1.45;
@@ -1452,7 +1452,7 @@
     background-color: var(--bg-elevated);
     border: 1px solid var(--border);
     color: var(--text-1);
-    font-size: 14px;
+    font-size: 15px;
     font-weight: 600;
   }
 
@@ -1463,7 +1463,7 @@
   }
 
   .lib-heading {
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 650;
     letter-spacing: 0.05em;
     text-transform: uppercase;
@@ -1507,7 +1507,7 @@
     justify-content: space-between;
     min-height: 36px;
     padding-inline: 2px 6px;
-    font-size: calc(15.5px * var(--app-zoom, 1));
+    font-size: calc(17px * var(--app-zoom, 1));
     font-weight: 550;
     color: var(--text-1);
     text-align: start;
@@ -1534,7 +1534,7 @@
     gap: 8px;
     min-width: 0;
     min-height: 32px;
-    font-size: calc(14.5px * var(--app-zoom, 1));
+    font-size: calc(16px * var(--app-zoom, 1));
     color: var(--text-2);
     text-align: start;
   }
@@ -1594,12 +1594,12 @@
     border: 1px solid var(--border);
     background-color: var(--bg-elevated);
     color: var(--text-2);
-    font-size: 12px;
+    font-size: 13px;
     flex-shrink: 0;
   }
 
   .lib-count {
-    font-size: 13px;
+    font-size: 14px;
     font-variant-numeric: tabular-nums;
     color: var(--text-3);
   }

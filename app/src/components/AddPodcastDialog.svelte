@@ -248,7 +248,7 @@
   }
 
   .sheet-title {
-    font-size: 18px;
+    font-size: 20px;
     font-weight: 700;
     letter-spacing: -0.02em;
   }
@@ -282,7 +282,7 @@
     border: 1px solid var(--border);
     background-color: var(--bg-elevated);
     color: var(--text-1);
-    font-size: 14.5px;
+    font-size: 16px;
   }
 
   .inline-row input:focus {
@@ -330,7 +330,7 @@
   }
 
   .result-title {
-    font-size: 14px;
+    font-size: 15px;
     font-weight: 600;
     color: var(--text-1);
     overflow: hidden;
@@ -339,7 +339,7 @@
   }
 
   .result-sub {
-    font-size: 12px;
+    font-size: 13px;
     color: var(--text-3);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -351,7 +351,7 @@
     padding-inline: 12px;
     border-radius: var(--radius-pill);
     border: 1px solid var(--border);
-    font-size: 12.5px;
+    font-size: 13.5px;
     font-weight: 600;
     color: var(--text-2);
     flex-shrink: 0;
@@ -377,12 +377,12 @@
   }
 
   .field-label {
-    font-size: 12.5px;
+    font-size: 13px;
     color: var(--text-3);
   }
 
   .hint {
-    font-size: 13px;
+    font-size: 13.5px;
     color: var(--text-3);
     padding: 6px 2px;
   }
@@ -392,7 +392,7 @@
     border-radius: var(--radius-sm);
     background-color: var(--danger-bg);
     color: var(--danger);
-    font-size: 13px;
+    font-size: 13.5px;
   }
 
   .sheet-actions {
@@ -405,7 +405,7 @@
     min-height: 38px;
     padding-inline: 16px;
     border-radius: var(--radius-pill);
-    font-size: 14px;
+    font-size: 15px;
     font-weight: 600;
     flex-shrink: 0;
   }
