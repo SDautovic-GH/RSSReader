@@ -548,11 +548,11 @@
     color: var(--text-2);
   }
 
-  /* Footer row 1: right-aligned single-line source with larger icon and name */
+  /* Footer row 1: left-aligned single-line source with larger icon and name */
   .card-source-row {
     display: flex;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: flex-start;
     gap: 8px;
     padding: 8px 14px 2px;
     min-width: 0;
