@@ -1,3 +1,4 @@
+import { tick } from 'svelte';
 import { FirebaseAdapter } from '../adapters/firebase';
 import { LocalAdapter } from '../adapters/local';
 import type { DataAdapter, Unsubscribe } from '../adapters/types';
@@ -1963,14 +1964,17 @@ class AppStore {
 
   closeStory(): void {
     if (!this.activeStory) return;
+    const y = this.savedScrollTop;
     this.activeStory = null;
     this.readerQueue = [];
     this.readerIndex = -1;
     this.extractingStory = false;
     this.readerChromeTucked = false;
-    const y = this.savedScrollTop;
-    requestAnimationFrame(() => {
+    void tick().then(() => {
       this.setScrollTop(y);
+      requestAnimationFrame(() => {
+        this.setScrollTop(y);
+      });
     });
   }
 
@@ -2016,6 +2020,18 @@ class AppStore {
   }
 
   setView(view: ActiveView, target?: string): void {
+    const nextFolder = view === 'folder' ? (target ?? null) : null;
+    const nextFeed = view === 'feed' ? (target ?? null) : null;
+    if (
+      this.activeStory &&
+      view === this.activeView &&
+      (view !== 'folder' || nextFolder === this.activeFolder) &&
+      (view !== 'feed' || nextFeed === this.activeFeedUrl)
+    ) {
+      this.closeStory();
+      return;
+    }
+
     this.activeStory = null;
     this.readerQueue = [];
     this.readerIndex = -1;
@@ -2059,16 +2075,16 @@ class AppStore {
       this.searchOpen = false;
     }
 
-    const wasReading = Boolean(this.activeStory);
+    if (this.activeStory && tab === this.mobileTab) {
+      this.closeStory();
+      return;
+    }
+
     this.activeStory = null;
     this.readerQueue = [];
     this.readerIndex = -1;
     this.extractingStory = false;
     this.readerChromeTucked = false;
-
-    if (wasReading && tab === this.mobileTab) {
-      return;
-    }
 
     if (tab === this.mobileTab) {
       if (tab === 'audio') {
