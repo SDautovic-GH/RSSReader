@@ -602,7 +602,7 @@
 
   .card-excerpt {
     font-family: var(--font-reading);
-    font-size: calc(16px * var(--text-scale, 1) * var(--app-zoom, 1));
+    font-size: calc(17px * var(--text-scale, 1) * var(--app-zoom, 1));
     line-height: 1.5;
     color: var(--text-2);
     hanging-punctuation: first last;
@@ -619,14 +619,14 @@
   }
 
   .social-lead {
-    font-size: calc(16px * var(--title-scale, 1) * var(--app-zoom, 1));
+    font-size: calc(17px * var(--title-scale, 1) * var(--app-zoom, 1));
     font-weight: 550;
     color: var(--text-1);
   }
 
   .card-merged-copy {
     font-family: var(--font-reading);
-    font-size: calc(16px * var(--text-scale, 1) * var(--app-zoom, 1));
+    font-size: calc(17px * var(--text-scale, 1) * var(--app-zoom, 1));
     line-height: 1.5;
     color: var(--text-2);
     hanging-punctuation: first last;
@@ -638,7 +638,7 @@
   }
 
   .merged-title {
-    font-size: calc(16px * var(--title-scale, 1) * var(--app-zoom, 1));
+    font-size: calc(17px * var(--title-scale, 1) * var(--app-zoom, 1));
     font-weight: 550;
     color: var(--text-1);
   }
@@ -688,12 +688,12 @@
 
     .card-excerpt,
     .card-merged-copy {
-      font-size: round(nearest, calc(16px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
+      font-size: round(nearest, calc(17px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
     }
 
     .social-lead,
     .merged-title {
-      font-size: round(nearest, calc(16px * var(--title-scale, 1) * var(--app-zoom, 1)), 1px);
+      font-size: round(nearest, calc(17px * var(--title-scale, 1) * var(--app-zoom, 1)), 1px);
     }
 
     .source-meta {

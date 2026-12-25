@@ -689,7 +689,7 @@
 
   .reader-prose {
     font-family: var(--font-reading);
-    font-size: calc(16px * var(--text-scale, 1) * var(--app-zoom, 1));
+    font-size: calc(17px * var(--text-scale, 1) * var(--app-zoom, 1));
     line-height: 1.62;
     color: var(--text-reader-body);
     hanging-punctuation: first last;
@@ -700,7 +700,7 @@
 
   @media (max-resolution: 1.25dppx) {
     .reader-prose {
-      font-size: round(nearest, calc(16px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
+      font-size: round(nearest, calc(17px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
     }
   }
 
