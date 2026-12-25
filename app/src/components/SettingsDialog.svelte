@@ -348,7 +348,7 @@
             <div class="settings-row">
               <div class="settings-row-copy">
                 <span class="settings-item-label">Top Stories</span>
-                <p class="settings-hint">Highlight top 5 stories based on authority and what you read</p>
+                <p class="settings-hint">Highlight top 5 stories based on what you read</p>
               </div>
               <button
                 type="button"
