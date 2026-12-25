@@ -63,8 +63,38 @@
   let imageFailed = $state(false);
   let faviconFailed = $state(false);
   let triedFallbackFavicon = $state(false);
+  let moreMenuEl: HTMLDivElement | undefined = $state();
   const showLargePhoto = $derived(hasPhoto && appStore.pictureMode === 'large' && !imageFailed);
   const showSmallThumb = $derived(hasPhoto && appStore.pictureMode === 'small' && !imageFailed);
+  const hasSecondaryActive = $derived(inLater || inVoice || isSaved);
+
+  function toggleMoreMenu(event: MouseEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const menu = moreMenuEl;
+    const btn = event.currentTarget as HTMLElement;
+    if (!menu) return;
+    if (menu.matches(':popover-open')) {
+      menu.hidePopover();
+      return;
+    }
+    const r = btn.getBoundingClientRect();
+    const menuW = 196;
+    const menuH = 148;
+    const left = Math.max(8, Math.min(window.innerWidth - menuW - 8, r.right - menuW));
+    const openAbove = r.top > menuH + 16;
+    const top = openAbove
+      ? Math.max(8, r.top - menuH - 6)
+      : Math.min(window.innerHeight - menuH - 8, r.bottom + 6);
+    menu.style.left = `${Math.round(left)}px`;
+    menu.style.top = `${Math.round(top)}px`;
+    menu.showPopover();
+  }
+
+  function runMenuAction(fn: () => void): void {
+    moreMenuEl?.hidePopover();
+    fn();
+  }
 
   function handleFaviconError(event: Event): void {
     const img = event.currentTarget as HTMLImageElement;
@@ -178,26 +208,30 @@
     </div>
   {/if}
 
-  <div class="card-source-row">
-    {#if appStore.showSourceIcons}
-      {#if favicon && !faviconFailed}
-        <img
-          src={favicon}
-          alt=""
-          class="source-icon"
-          loading="lazy"
-          referrerpolicy="no-referrer"
-          onerror={handleFaviconError}
-        />
-      {:else}
-        <span class="source-dot" aria-hidden="true"></span>
-      {/if}
-    {/if}
-    <span class="source-name">{story.source || fallbackHost}</span>
-  </div>
-
   <div class="card-meta">
-    <span class="source-time">{timeLabel || ''}</span>
+    <div class="source-meta">
+      {#if appStore.showSourceIcons}
+        {#if favicon && !faviconFailed}
+          <img
+            src={favicon}
+            alt=""
+            class="source-icon"
+            loading="lazy"
+            referrerpolicy="no-referrer"
+            onerror={handleFaviconError}
+          />
+        {:else}
+          <span class="source-dot" aria-hidden="true"></span>
+        {/if}
+      {/if}
+      <div class="meta-text">
+        <span class="source-name">{story.source || fallbackHost}</span>
+        {#if timeLabel}
+          <span class="source-sep" aria-hidden="true">·</span>
+          <span class="source-time">{timeLabel}</span>
+        {/if}
+      </div>
+    </div>
 
     <div class="triage-actions">
       {#if !durable}
@@ -213,7 +247,7 @@
       {/if}
       <button
         type="button"
-        class={['act-btn', inLater && 'active']}
+        class={['act-btn', 'act-desktop-only', inLater && 'active']}
         aria-label={inLater ? 'Remove from Read Later' : 'Add to Read Later'}
         aria-pressed={inLater}
         title={inLater ? 'Remove from Read Later' : 'Read Later'}
@@ -223,7 +257,7 @@
       </button>
       <button
         type="button"
-        class={['act-btn', inVoice && 'active']}
+        class={['act-btn', 'act-desktop-only', inVoice && 'active']}
         aria-label={inVoice ? 'Remove from Listen Later' : 'Add to Listen Later'}
         aria-pressed={inVoice}
         title={inVoice ? 'Remove from Listen Later' : 'Listen Later'}
@@ -233,7 +267,7 @@
       </button>
       <button
         type="button"
-        class={['act-btn', isSaved && 'active']}
+        class={['act-btn', 'act-desktop-only', isSaved && 'active']}
         aria-label={isSaved ? 'Unsave' : 'Save'}
         aria-pressed={isSaved}
         title={isSaved ? 'Unsave' : 'Save'}
@@ -241,7 +275,49 @@
       >
         <Icon name="star" size={17} filled={isSaved} />
       </button>
+      <button
+        type="button"
+        class={['act-btn', 'act-more-btn', hasSecondaryActive && 'active']}
+        aria-label="More actions"
+        aria-haspopup="menu"
+        onclick={toggleMoreMenu}
+      >
+        <Icon name="more" size={19} />
+      </button>
     </div>
+  </div>
+
+  <div bind:this={moreMenuEl} popover="auto" class="card-more-menu" role="menu">
+    <button
+      type="button"
+      class={['more-menu-item', inLater && 'is-active']}
+      role="menuitem"
+      onclick={() => runMenuAction(() => void appStore.toggleReadLater(story))}
+    >
+      <Icon name="bookmark" size={17} filled={inLater} />
+      <span>{inLater ? 'Remove Read Later' : 'Read Later'}</span>
+      {#if inLater}<span class="more-menu-check"><Icon name="check" size={15} /></span>{/if}
+    </button>
+    <button
+      type="button"
+      class={['more-menu-item', inVoice && 'is-active']}
+      role="menuitem"
+      onclick={() => runMenuAction(() => void appStore.toggleListenLater(story))}
+    >
+      <Icon name="headphones" size={17} filled={inVoice} />
+      <span>{inVoice ? 'Remove Listen Later' : 'Listen Later'}</span>
+      {#if inVoice}<span class="more-menu-check"><Icon name="check" size={15} /></span>{/if}
+    </button>
+    <button
+      type="button"
+      class={['more-menu-item', isSaved && 'is-active']}
+      role="menuitem"
+      onclick={() => runMenuAction(() => void appStore.toggleSaved(story))}
+    >
+      <Icon name="star" size={17} filled={isSaved} />
+      <span>{isSaved ? 'Unsave' : 'Save'}</span>
+      {#if isSaved}<span class="more-menu-check"><Icon name="check" size={15} /></span>{/if}
+    </button>
   </div>
 </article>
 
@@ -295,12 +371,20 @@
     .media-card:focus-within .triage-actions .act-btn.active {
       opacity: 1;
     }
+
+    .triage-actions .act-more-btn {
+      display: none;
+    }
   }
 
   @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
     .triage-actions .act-btn:not(.active) {
       color: var(--text-3);
       opacity: 0.82;
+    }
+
+    .triage-actions .act-desktop-only {
+      display: none;
     }
   }
 
@@ -548,58 +632,70 @@
     color: var(--text-2);
   }
 
-  /* Footer row 1: left-aligned single-line source */
-  .card-source-row {
+  /* Single compact bottom footer: source · time left; desktop shows 4 icons, mobile shows ✓ + ••• */
+  .card-meta {
     display: flex;
     align-items: center;
-    justify-content: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px 11px 14px;
+    min-width: 0;
+  }
+
+  .source-meta {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
     gap: 7px;
-    padding: 8px 14px 0;
+    font-size: calc(13px * var(--text-scale, 1) * var(--app-zoom, 1));
+    font-size: round(nearest, calc(13px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
+    color: var(--text-3);
     min-width: 0;
   }
 
   .source-icon {
-    width: 18px;
-    height: 18px;
+    width: 17px;
+    height: 17px;
     border-radius: 4px;
     object-fit: cover;
     flex-shrink: 0;
   }
 
   .source-dot {
-    width: 14px;
-    height: 14px;
+    width: 13px;
+    height: 13px;
     border-radius: 4px;
     background-color: var(--accent);
     flex-shrink: 0;
   }
 
+  .meta-text {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 5px;
+    min-width: 0;
+  }
+
   .source-name {
-    font-size: calc(13.5px * var(--text-scale, 1) * var(--app-zoom, 1));
-    font-size: round(nearest, calc(13.5px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
     font-weight: 550;
     line-height: 1.25;
     color: var(--text-2);
+    max-width: 100%;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    min-width: 0;
   }
 
-  /* Footer row 2: time metadata left, triage buttons right */
-  .card-meta {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 0 10px 8px 14px;
-    margin-block-start: -2px;
-    min-width: 0;
+  .source-sep {
+    color: var(--text-3);
+    opacity: 0.65;
+    flex-shrink: 0;
   }
 
   .source-time {
-    font-size: calc(12.5px * var(--text-scale, 1) * var(--app-zoom, 1));
-    font-size: round(nearest, calc(12.5px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
+    font-size: 0.92em;
     line-height: 1.25;
     color: var(--text-3);
     white-space: nowrap;
@@ -610,7 +706,7 @@
   .triage-actions {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: 4px;
     flex-shrink: 0;
   }
 
@@ -619,7 +715,7 @@
     align-items: center;
     justify-content: center;
     width: 34px;
-    height: 30px;
+    height: 32px;
     border-radius: var(--radius-pill);
     color: var(--text-3);
   }
@@ -630,6 +726,92 @@
   }
 
   .act-btn.active {
+    color: var(--accent);
+  }
+
+  /* Native top-layer popover menu for mobile ••• actions */
+  .card-more-menu {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: 6px;
+    width: 196px;
+    border-radius: 14px;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    background-color: rgba(255, 255, 255, 0.94);
+    color: #111827;
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.16), inset 0 0.5px 0 rgba(255, 255, 255, 0.95);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+    transition:
+      display,
+      overlay,
+      opacity cubic-bezier(0.2, 0.8, 0.2, 1),
+      transform cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition-duration: 150ms;
+    transition-behavior: allow-discrete;
+  }
+
+  :global(:root.dark) .card-more-menu {
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background-color: rgba(28, 28, 32, 0.94);
+    color: #f5f5f7;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.62), inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not(.light)) .card-more-menu {
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background-color: rgba(28, 28, 32, 0.94);
+      color: #f5f5f7;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.62), inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+    }
+  }
+
+  .card-more-menu:popover-open {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  @starting-style {
+    .card-more-menu:popover-open {
+      opacity: 0;
+      transform: translateY(4px) scale(0.97);
+    }
+  }
+
+  .more-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 42px;
+    padding: 0 12px;
+    border-radius: 10px;
+    font-size: 15px;
+    font-weight: 500;
+    color: inherit;
+    text-align: start;
+  }
+
+  .more-menu-item:hover,
+  .more-menu-item:active {
+    background-color: rgba(120, 120, 128, 0.16);
+  }
+
+  .more-menu-item.is-active {
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .more-menu-check {
+    margin-inline-start: auto;
+    display: inline-flex;
     color: var(--accent);
   }
 </style>
