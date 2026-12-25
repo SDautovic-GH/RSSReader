@@ -22,8 +22,6 @@
 - [ ] **Windows Companion target (later):** Point Windows Companion to Brief once that environment is ready (weeks out).
 - [ ] **Firebase Blaze billing sanity check:** Confirm spend at https://console.firebase.google.com/project/rss-reader-fyi/usage/details stays at ~\$0.00/mo under 15-minute `pollFeeds` + `304` `ETag`/`If-Modified-Since` caching.
 - [ ] **Optional Firestore backups / PITR:** Decide whether to enable scheduled Firestore backups or Point-in-Time Recovery (~\$0.05–\$0.15/mo for `feeds`, `saved`, and `readLater`).
-- [ ] **Retire `allorigins.win` fallback:** Remove `allorigins.win` once `extractArticle` and `pollFeeds` prove stable over 2+ weeks.
-- [ ] **Update `Documentation/Today-PRD-v3.0.md`:** Record the Blaze backend topology, current unified neutral `#0a0a0a` dark desktop theme, and Media Cards updates.
 
 ---
 

@@ -17,8 +17,6 @@ Always consult the project documentation before modifying any code:
 | **[Documentation/Blaze-Backend-Architecture-Plan.md](Documentation/Blaze-Backend-Architecture-Plan.md)** | Firebase Blaze backend architecture (`extractArticle`, `pollFeeds`, `synthesizeVoice`, `voiceFeed`, `podcastApi`, `discoverFeed`, 7d/90d Firestore TTL) and cost guardrails. |
 | **[Documentation/Dark-Theme-Colors-Proposal.md](Documentation/Dark-Theme-Colors-Proposal.md)** | Preferred unified neutral `#0a0a0a` desktop dark canvas (`#191919` opaque header divider, `#000000` mobile OLED) and `#5d8cd7` story link contrast decision. |
 | **[Documentation/Newsletter-Bridge-and-Multiuser.md](Documentation/Newsletter-Bridge-and-Multiuser.md)** | Cloudflare Email Routing + `today-newsletter-bridge` Worker + KV newsletter-to-RSS bridge and multi-tenant isolation. |
-| **[Documentation/Today-PRD-v3.0.md](Documentation/Today-PRD-v3.0.md)** | Historical PRD reference from legacy Today. |
-| **[Documentation/Today-UserGuide.md](Documentation/Today-UserGuide.md)** | Historical user manual from legacy Today. |
 
 ---
 
