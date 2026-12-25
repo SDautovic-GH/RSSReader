@@ -4,9 +4,9 @@
 | :--- | :--- |
 | **Document Type** | Design System & Typography Standard |
 | **App Name** | Brief (`brief.dautovic.com`, `app/`) |
-| **Standard Baseline** | Apple Human Interface Guidelines (Dynamic Type) |
-| **Version** | `v2026.12.24.46` |
-| **Last Updated** | 2026-12-24 |
+| **Standard Baseline** | Apple Human Interface Guidelines (Dynamic Type) + global `personal-design-system` skill |
+| **Version** | `v2026.12.25.13` |
+| **Last Updated** | 2026-12-25 |
 
 ---
 
@@ -84,4 +84,16 @@ Defined in `app/src/storage/boot.ts` and mirrored in `app/index.html` pre-paint 
 
 ---
 
-*Brief • Design System • 2026-12-24*
+## 5. Settings Architecture
+
+Follows the responsive master-detail Settings pattern from the global `personal-design-system` skill (`app/src/components/SettingsDialog.svelte`):
+
+| Aspect | Brief Implementation |
+| :--- | :--- |
+| **Desktop / Mobile Shell** | Desktop `840px` × `min(84vh, 660px)` 2-pane native `<dialog>` (`228px` nav sidebar + scrollable detail pane); narrow desktop (`@container settings-shell (max-width: 679px)`) and mobile full-screen (`100dvh`) switch to a 2-level `< Settings` drill-down with section heading + subtitle inside the detail pane. |
+| **Navigation Groups** | 3 groups / 6 categories — **Preferences:** `Appearance`, `Reading & Cards`, `Voice & Audio` (includes Listen Later voice, playback, and private podcast RSS); **Library:** `Feeds`, `Podcasts` (subscription managers only; transient Listen Later queue stays in Audio Hub); **System:** `General & Account`. |
+| **Card & Row Rules** | Every section (including `Feeds` folders and `Podcasts`) uses grouped `.settings-list` cards (`border-radius: 12px`, `12px 14px` row padding), right-aligned `.pill-btn` row actions (e.g., `Reset`), dark mobile-root nav fills scoped inside `@container`/phone `@media`, and zero-clipping ellipsis strictly on inner `<span>` elements rather than zero-padded pill `<button>` containers. |
+
+---
+
+*Brief • Design System • 2026-12-25*
