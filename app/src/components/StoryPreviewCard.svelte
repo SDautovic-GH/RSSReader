@@ -266,7 +266,7 @@
           title="Mark read"
           onclick={(e) => stopAndRun(e, () => void appStore.markRead(story))}
         >
-          <Icon name="check" size={18} />
+          <Icon name="check" size={20} />
         </button>
       {/if}
       <button
@@ -277,7 +277,7 @@
         title={inLater ? 'Remove from Read Later' : 'Read Later'}
         onclick={(e) => stopAndRun(e, () => void appStore.toggleReadLater(story))}
       >
-        <Icon name="bookmark" size={17} filled={inLater} />
+        <Icon name="bookmark" size={19} filled={inLater} />
       </button>
       <button
         type="button"
@@ -287,7 +287,7 @@
         title={inVoice ? 'Remove from Listen Later' : 'Listen Later'}
         onclick={(e) => stopAndRun(e, () => void appStore.toggleListenLater(story))}
       >
-        <Icon name="headphones" size={17} filled={inVoice} />
+        <Icon name="headphones" size={19} filled={inVoice} />
       </button>
       <button
         type="button"
@@ -297,7 +297,7 @@
         title={isSaved ? 'Unsave' : 'Save'}
         onclick={(e) => stopAndRun(e, () => void appStore.toggleSaved(story))}
       >
-        <Icon name="star" size={17} filled={isSaved} />
+        <Icon name="star" size={19} filled={isSaved} />
       </button>
       <button
         type="button"
@@ -306,7 +306,7 @@
         aria-haspopup="menu"
         onclick={toggleMoreMenu}
       >
-        <Icon name="more" size={19} />
+        <Icon name="more" size={21} />
       </button>
     </div>
   </div>
@@ -663,7 +663,7 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    font-size: calc(13px * var(--text-scale, 1) * var(--app-zoom, 1));
+    font-size: calc(15px * var(--text-scale, 1) * var(--app-zoom, 1));
     color: var(--text-3);
     min-width: 0;
   }
@@ -697,21 +697,21 @@
     }
 
     .source-meta {
-      font-size: round(nearest, calc(13px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
+      font-size: round(nearest, calc(15px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
     }
   }
 
   .source-icon {
-    width: 17px;
-    height: 17px;
+    width: 19px;
+    height: 19px;
     border-radius: 4px;
     object-fit: cover;
     flex-shrink: 0;
   }
 
   .source-dot {
-    width: 13px;
-    height: 13px;
+    width: 15px;
+    height: 15px;
     border-radius: 4px;
     background-color: var(--accent);
     flex-shrink: 0;
@@ -762,8 +762,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 34px;
-    height: 32px;
+    width: 36px;
+    height: 34px;
     border-radius: var(--radius-pill);
     color: var(--text-3);
   }
