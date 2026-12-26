@@ -5,8 +5,8 @@
 | **Document Type** | Design System & Typography Standard |
 | **App Name** | Brief (`brief.dautovic.com`, `app/`) |
 | **Standard Baseline** | Apple Human Interface Guidelines (Dynamic Type) + global `personal-design-system` skill |
-| **Version** | `v2026.12.25.17` |
-| **Last Updated** | 2026-12-25 |
+| **Version** | `v2026.12.26.5` |
+| **Last Updated** | 2026-12-26 |
 
 ---
 
@@ -17,7 +17,7 @@ All Brief base font sizes follow Apple HIG Dynamic Type roles. Structural chrome
 | HIG Role | Base Size | CSS Formula | Where Used |
 | :--- | :---: | :--- | :--- |
 | **Title 1 (Masthead)** | `27px` desktop / `clamp(20px, 5.9vw, 24px)` mobile | `calc(27px * var(--app-zoom, 1))` | Screen header titles (`.header-title`, date masthead) |
-| **Title 2 / Reader Title** | `24px` | `calc(24px * var(--title-scale, 1) * var(--app-zoom, 1))` | Reader article title (`.reader-title`) |
+| **Title 2 / Reader Title** | `20px` | `calc(20px * var(--title-scale, 1) * var(--app-zoom, 1))` | Reader article title (`.reader-title`, lowered from `24px` in `v2026.12.25.9` to stay calm and proportional with cards) |
 | **Title 3** | `20px` | `calc(20px * var(--app-zoom, 1))` (chrome) / `* var(--title-scale, 1)` (cards) | Section titles (`.cat-title`, bold Title Case, `--text-1`), card headlines (`.card-title`), Settings / Add Feed / Add Podcast dialog titles, empty-state titles |
 | **Podcast Headline** | `19px` | `calc(19px * var(--title-scale, 1) * var(--app-zoom, 1))` | Podcast episode card titles (`AudioHubView`) |
 | **Body** | `17px` | `calc(17px * var(--text-scale, 1) * var(--app-zoom, 1))` | `body` base, story previews, Reader prose, merged title/excerpt inline leads (`--title-scale` on bold lead), social lead, Mobile Library folder rows, Sidebar brand |
@@ -30,12 +30,12 @@ All Brief base font sizes follow Apple HIG Dynamic Type roles. Structural chrome
 
 Defined in `app/src/storage/boot.ts` and mirrored in `app/index.html` pre-paint script. Both **Title Size** (`--title-scale`) and **Text Size** (`--text-scale`) share the same Apple HIG-aligned step ratios anchored at `17px`:
 
-| Setting Label | Key | Multiplier | On `17px` Body | On `20px` Card Title | On `24px` Reader Title |
+| Setting Label | Key | Multiplier | On `17px` Body | On `20px` Card Title | On `20px` Reader Title |
 | :--- | :--- | :---: | :---: | :---: | :---: |
-| **Compact** | `compact` | `0.8824` | `15px` | `17.6px` | `21.2px` |
-| **Default** | `default` | `1` | `17px` | `20px` | `24px` |
-| **Large** | `comfortable` | `1.1176` | `19px` | `22.4px` | `26.8px` |
-| **XL** | `large` | `1.2353` | `21px` | `24.7px` | `29.6px` |
+| **Compact** | `compact` | `0.8824` | `15px` | `17.6px` | `17.6px` |
+| **Default** | `default` | `1` | `17px` | `20px` | `20px` |
+| **Large** | `comfortable` | `1.1176` | `19px` | `22.4px` | `22.4px` |
+| **XL** | `large` | `1.2353` | `21px` | `24.7px` | `24.7px` |
 
 **App Zoom default:** `110%` (`--app-zoom: 1.1`), range `100%–150%`. Every text element multiplies by `var(--app-zoom, 1)` so 1% increments scale cleanly across the entire app.
 
@@ -72,7 +72,11 @@ Defined in `app/src/storage/boot.ts` and mirrored in `app/index.html` pre-paint 
 
 | Component / Pattern | Standard |
 | :--- | :--- |
-| **Buttons** | **All buttons pill-shaped (`border-radius: 9999px` / `var(--radius-pill)`), no exceptions.** |
+| **Buttons & Pills (Borderless Apple Style)** | **All buttons pill-shaped (`border-radius: 9999px` / `var(--radius-pill)`), no exceptions.** Jump pills, sub-tab switchers, Library action pills, Audio Hub selects/icon controls/pills (`.jump-pill`, `.switch-btn`, `.lib-action-pill`, `.select-pill`, `.ctrl-icon-btn`, `.pill-btn`) use unified borderless Apple Gray (`--ghost-bg`) / Tinted (`--accent-soft`) capsules scaling with `var(--app-zoom, 1)` and 1x `round()`. |
+| **Header Meta & Audio Controls** | Top-level `.header-meta` count sits inline inside `.title-row` on the heading baseline. Podcasts controls (`All Podcasts`, sort dropdown, `Show played`, add/refresh) share one wrapping flex row so `Show played` sits inline next to sort on desktop and wraps cleanly on mobile. Listen Later `.toolbar-meta` (`"x unplayed"`) and `.pill-btn` use `white-space: nowrap` so counts never break across two lines. |
+| **Section Actions & Jump Bars** | `.cat-end` uses `padding: 12px 14px 0;` for breathing room above `Mark N read`. Saved, Read Later, and History intentionally **omit** jump bars to stay uncluttered. |
+| **Reader Chrome & Newsletter Styling** | Reader `Mark unread` is icon-only on **both** desktop and mobile for parity. No `"Read at {host}"` footer button — the linked Reader headline opens the original article. `.reader-prose.is-newsletter` adds universal table/cell/list/img/tweet-embed styling (zero `!important`). |
+| **View Persistence & Scroll Restore** | Active `{ view, folder, feedUrl, mobileTab }` persists in `localStorage` (`brief_last_view_v1`) across reloads so Read Later and other views don't bounce back to Unread. `closeStory()` restores exact `savedScrollTop` after `tick()` + `requestAnimationFrame()` on every return path (top Back, footer Back, active bottom tab, or same sidebar view). |
 | **CSS Discipline** | **Zero `!important`** and **zero `text-decoration: underline`** anywhere in `app/src/`. |
 | **Desktop Editorial Grid (`28px..732px`, `704px`)** | Unified `--header-h: 72px` desktop header (`padding-inline: 28px 20px`), `content-inner` (`padding: 16px 14px 56px`), `.jump-bar` (`padding: 4px 0 18px`), `.cat-header` (`4px 14px 8px`), story cards, Audio Hub toolbars/cards, and Reader (`max-width: 704px`) share exact left (`28px`) and right (`732px`) visual axes. Collapsed `Unread` circle, expanded `Unread` pill (`padding: 19px 12px 16px`), and the jump bar share one `38px` horizontal centerline below the header divider. Story/audio card dividers use `14px`-inset `::after` hairlines (hidden on hover and adjacent hover). Mobile uses symmetrical `14px` left/right visual axes (`header-inner: 10px 7px 10px 14px`, `card-meta: 8px 6.5px 11px 14px`). |
 | **Story Card Footer** | Single balanced bottom line: `[Icon 17px · Source · Time]` left-aligned + right-side triage actions (`✓ 🔖 🎧 ★` on desktop; `✓` + `•••` native `popover="auto"` menu on mobile). |
@@ -96,4 +100,4 @@ Follows the responsive master-detail Settings pattern from the global `personal-
 
 ---
 
-*Brief • Design System • 2026-12-25*
+*Brief • Design System • 2026-12-26*
