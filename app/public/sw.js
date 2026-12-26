@@ -1,4 +1,4 @@
-const CACHE_NAME = 'brief-2026.12.26.3';
+const CACHE_NAME = 'brief-2026.12.26.4';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -109,8 +109,10 @@ self.addEventListener('fetch', (event) => {
           if (isValidAssetResponse(url.pathname, res)) {
             const clone = res.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+            return res;
           }
-          return res;
+          // Reject SPA fallback HTML returned for a superseded hashed bundle.
+          return new Response('', { status: 404, statusText: 'Asset Superseded' });
         });
       }),
     );

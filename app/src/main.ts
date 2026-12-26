@@ -45,6 +45,46 @@ window.addEventListener('vite:preloadError', (event) => {
   }
 });
 
+// Recover once if a hashed stylesheet is superseded mid-deploy and fails to load.
+function recoverMissingStylesheet(): void {
+  try {
+    if (!sessionStorage.getItem('brief_css_reloaded')) {
+      sessionStorage.setItem('brief_css_reloaded', '1');
+      location.reload();
+    }
+  } catch {
+    location.reload();
+  }
+}
+
+document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"][href*="/assets/"]').forEach((link) => {
+  link.addEventListener('error', recoverMissingStylesheet, { once: true });
+});
+
+window.addEventListener('load', () => {
+  const links = Array.from(
+    document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"][href*="/assets/"]'),
+  );
+  if (links.length === 0) return;
+  const missing = links.some((link) => {
+    try {
+      return !link.sheet || link.sheet.cssRules.length === 0;
+    } catch {
+      return false;
+    }
+  });
+  if (missing) {
+    recoverMissingStylesheet();
+    return;
+  }
+  try {
+    sessionStorage.removeItem('brief_css_reloaded');
+    sessionStorage.removeItem('brief_preload_reloaded');
+  } catch {
+    // Ignore storage errors in restricted browsing modes.
+  }
+});
+
 if (target) {
   try {
     mount(App, { target });
