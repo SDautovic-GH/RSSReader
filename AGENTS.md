@@ -79,3 +79,4 @@ Before declaring any task, bugfix, or deploy complete:
 3. **Commit & Push to `origin/main` (Always):**
    - Never leave completed changes local-only. After `check-brief.mjs` passes, automatically stage, commit (with the `Brief vYYYY.MM.DD.N: ...` summary), and `git push origin main` so Cloudflare Pages deploys `https://brief.dautovic.com` immediately.
    - If the push is rejected because `origin/main` moved ahead, fetch/rebase cleanly, bump `APP_VERSION` + `CACHE_NAME` if another commit already took that number, re-run `check-brief.mjs --smoke`, and push.
+   - In the final reply, always include the pushed commit SHA and `APP_VERSION` (and note if changes were intentionally kept local).
