@@ -354,9 +354,7 @@
         <option value="oldest">Oldest first</option>
         <option value="by-show">By podcast</option>
       </select>
-    </div>
 
-    <div class="podcast-subbar">
       {#if appStore.selectedPodcastId}
         <select
           class="select-pill intro-skip-pill"
@@ -545,9 +543,9 @@
   .podcast-controls {
     display: flex;
     align-items: center;
-    flex-wrap: nowrap;
-    gap: 6px;
-    padding: 4px 14px 8px;
+    flex-wrap: wrap;
+    gap: 8px 6px;
+    padding: 4px 14px 10px;
     min-width: 0;
   }
 
@@ -593,7 +591,8 @@
 
   @media (min-width: 901px), (hover: hover) and (pointer: fine) {
     .podcast-show-select {
-      max-width: 320px;
+      flex: 0 1 auto;
+      max-width: 240px;
     }
   }
 
@@ -642,18 +641,10 @@
     opacity: 0.85;
   }
 
-  .podcast-subbar {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 0 14px 8px;
-    flex-wrap: wrap;
-  }
-
   .intro-skip-pill {
     flex: 0 0 auto;
-    min-height: 30px;
-    height: 30px;
+    min-height: 34px;
+    height: 34px;
     font-size: calc(13.5px * var(--app-zoom, 1));
   }
 

@@ -396,8 +396,10 @@
             >
               {heading}
             </h1>
+            {#if statusText}
+              <span class="header-meta">{statusText}</span>
+            {/if}
           </div>
-          <p class="header-meta">{statusText}</p>
         </div>
 
         <div class="header-actions">
@@ -913,19 +915,22 @@
 
   .title-row {
     display: flex;
-    align-items: center;
-    gap: 8px;
+    align-items: baseline;
+    gap: 10px;
     min-width: 0;
   }
 
   .mobile-brand-logo {
     display: none;
+    align-self: center;
     width: 24px;
     height: 24px;
     flex-shrink: 0;
   }
 
   .header-title {
+    min-width: 0;
+    flex: 0 1 auto;
     font-size: calc(27px * var(--app-zoom, 1));
     font-weight: 700;
     line-height: 1.12;
@@ -940,15 +945,18 @@
     .header-title {
       font-size: round(nearest, calc(27px * var(--app-zoom, 1)), 1px);
     }
+
+    .header-meta {
+      font-size: round(nearest, calc(13px * var(--app-zoom, 1)), 1px);
+    }
   }
 
   .header-meta {
-    margin-block-start: 3px;
+    margin-block-start: 0;
+    flex-shrink: 0;
     font-size: calc(13px * var(--app-zoom, 1));
     line-height: 1.2;
     color: var(--text-3);
-    overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
