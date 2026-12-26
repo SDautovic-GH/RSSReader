@@ -1478,7 +1478,12 @@
   .zoom-stepper {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--ghost-border);
+    border-radius: var(--radius-pill);
+    background-color: var(--ghost-recessed-bg);
+    box-shadow: var(--ghost-shadow);
   }
 
   .zoom-step-btn {
@@ -1487,18 +1492,19 @@
     justify-content: center;
     width: 28px;
     height: 28px;
-    border: 1px solid var(--border);
+    border: none;
     border-radius: var(--radius-pill);
-    background-color: var(--bg-elevated);
-    color: var(--text-1);
+    background-color: transparent;
+    color: var(--text-2);
     font-size: 16px;
     line-height: 1;
     cursor: pointer;
-    transition: background-color 140ms ease, opacity 140ms ease;
+    transition: background-color 140ms ease, color 140ms ease, opacity 140ms ease;
   }
 
   .zoom-step-btn:hover:not(:disabled) {
-    background-color: var(--card-surface-hover);
+    background-color: var(--ghost-hover-bg);
+    color: var(--text-1);
   }
 
   .zoom-step-btn:disabled {
@@ -1509,6 +1515,9 @@
   .zoom-val {
     min-width: 3.4em;
     text-align: center;
+    color: var(--text-1);
+    font-size: calc(14px * var(--app-zoom, 1));
+    font-weight: 500;
   }
 
   .settings-value {
@@ -1627,15 +1636,18 @@
     width: 28px;
     height: 28px;
     border-radius: var(--radius-pill);
-    border: 1px solid var(--border);
-    background-color: var(--bg-elevated);
+    border: 1px solid var(--ghost-border);
+    background-color: var(--ghost-bg);
+    box-shadow: var(--ghost-shadow);
     color: var(--text-2);
     cursor: pointer;
-    transition: background-color 140ms ease, color 140ms ease, opacity 140ms ease;
+    transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, color 140ms ease, opacity 140ms ease;
   }
 
   .order-move-btn:hover:not(:disabled) {
-    background-color: var(--card-surface-hover);
+    background-color: var(--ghost-hover-bg);
+    border-color: var(--ghost-hover-border);
+    box-shadow: var(--ghost-hover-shadow);
     color: var(--text-1);
   }
 
@@ -1728,21 +1740,25 @@
   .pill-btn {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 6px;
     min-height: 32px;
     padding: 0 13px;
     border-radius: 999px;
-    border: 1px solid var(--border);
-    background-color: var(--bg-elevated);
+    border: 1px solid var(--ghost-border);
+    background-color: var(--ghost-bg);
+    box-shadow: var(--ghost-shadow);
     color: var(--text-1);
     font-size: calc(15px * var(--app-zoom, 1));
-    font-weight: 600;
+    font-weight: 500;
     white-space: nowrap;
     flex-shrink: 0;
+    transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, filter 140ms ease;
   }
 
   .pill-btn:hover:not(:disabled) {
-    background-color: var(--bg-subtle);
+    background-color: var(--ghost-hover-bg);
+    border-color: var(--ghost-hover-border);
+    box-shadow: var(--ghost-hover-shadow);
   }
 
   .pill-btn:disabled {
@@ -1753,11 +1769,14 @@
   .pill-primary {
     background-color: var(--accent);
     border-color: var(--accent);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 2px rgba(0, 0, 0, 0.18);
     color: #ffffff;
+    font-weight: 600;
   }
 
   .pill-primary:hover:not(:disabled) {
     background-color: var(--accent);
+    border-color: var(--accent);
     filter: brightness(1.06);
   }
 
@@ -1765,6 +1784,7 @@
     color: var(--danger);
     border-color: transparent;
     background-color: var(--danger-bg);
+    box-shadow: none;
   }
 
   .fm-actions {

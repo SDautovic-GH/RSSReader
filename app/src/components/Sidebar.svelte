@@ -493,18 +493,10 @@
   }
 
   .sidebar.collapsed .smart-btn.active {
-    background-color: rgba(17, 24, 39, 0.09);
+    background-color: var(--ghost-active-bg);
+    border: 1px solid var(--ghost-border);
+    box-shadow: var(--ghost-shadow);
     color: var(--accent);
-  }
-
-  :global(:root.dark) .sidebar.collapsed .smart-btn.active {
-    background-color: rgba(255, 255, 255, 0.13);
-  }
-
-  @media (prefers-color-scheme: dark) {
-    :global(:root:not(.light)) .sidebar.collapsed .smart-btn.active {
-      background-color: rgba(255, 255, 255, 0.13);
-    }
   }
 
   .smart-icon-wrap {

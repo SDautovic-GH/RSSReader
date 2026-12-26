@@ -601,7 +601,8 @@
     padding: 0 10px 0 12px;
     border-radius: var(--radius-pill);
     background-color: var(--ghost-bg);
-    border: none;
+    border: 1px solid var(--ghost-border);
+    box-shadow: var(--ghost-shadow);
     color: var(--text-1);
     font-size: calc(15px * var(--app-zoom, 1));
     font-weight: 500;
@@ -609,11 +610,13 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    transition: background-color 0.15s ease;
+    transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
   }
 
   .select-pill:hover {
     background-color: var(--ghost-hover-bg);
+    border-color: var(--ghost-hover-border);
+    box-shadow: var(--ghost-hover-shadow);
   }
 
   /* Custom single chevron on older browsers and on mobile touch browsers (where selects.css skips base-select) so Chrome never falls back to stacked native arrows. */
@@ -755,28 +758,33 @@
     height: 34px;
     border-radius: var(--radius-pill);
     background-color: var(--ghost-bg);
-    border: none;
+    border: 1px solid var(--ghost-border);
+    box-shadow: var(--ghost-shadow);
     color: var(--text-2);
     flex-shrink: 0;
-    transition: color 0.15s ease, background-color 0.15s ease, opacity 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
   }
 
   .ctrl-icon-btn:hover,
   .ctrl-icon-btn:active {
     background-color: var(--ghost-hover-bg);
+    border-color: var(--ghost-hover-border);
+    box-shadow: var(--ghost-hover-shadow);
     color: var(--text-1);
   }
 
   .ctrl-icon-btn.is-accent {
-    background-color: var(--accent-soft);
+    background-color: var(--ghost-bg);
+    border-color: var(--ghost-border);
     color: var(--accent);
   }
 
   .ctrl-icon-btn.is-accent:hover,
   .ctrl-icon-btn.is-accent:active {
-    background-color: var(--accent-soft);
+    background-color: var(--ghost-hover-bg);
+    border-color: var(--ghost-hover-border);
+    box-shadow: var(--ghost-hover-shadow);
     color: var(--accent);
-    opacity: 0.85;
   }
 
   .intro-skip-pill {
@@ -841,24 +849,27 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 4px;
+    gap: 5px;
     min-height: 34px;
-    padding: 7px 14px;
+    padding: 6px 14px;
     border-radius: var(--radius-pill);
     background-color: var(--ghost-bg);
-    border: none;
+    border: 1px solid var(--ghost-border);
+    box-shadow: var(--ghost-shadow);
     color: var(--text-2);
     font-size: calc(15px * var(--app-zoom, 1));
     font-weight: 500;
     line-height: 1;
     white-space: nowrap;
     flex-shrink: 0;
-    transition: color 0.15s ease, background-color 0.15s ease, opacity 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
   }
 
   .pill-btn:hover:not(:disabled),
   .pill-btn:active:not(:disabled) {
     background-color: var(--ghost-hover-bg);
+    border-color: var(--ghost-hover-border);
+    box-shadow: var(--ghost-hover-shadow);
     color: var(--text-1);
   }
 
@@ -868,20 +879,28 @@
   }
 
   .pill-btn.is-accent {
-    background-color: var(--accent-soft);
-    color: var(--accent);
+    background-color: var(--ghost-bg);
+    border-color: var(--ghost-border);
+    color: var(--text-1);
     font-weight: 600;
+  }
+
+  .pill-btn.is-accent :global(svg) {
+    color: var(--accent);
   }
 
   .pill-btn.is-accent:hover:not(:disabled),
   .pill-btn.is-accent:active:not(:disabled) {
-    background-color: var(--accent-soft);
-    color: var(--accent);
-    opacity: 0.85;
+    background-color: var(--ghost-hover-bg);
+    border-color: var(--ghost-hover-border);
+    box-shadow: var(--ghost-hover-shadow);
+    color: var(--text-1);
   }
 
   .pill-btn.is-primary {
     background-color: var(--accent);
+    border-color: var(--accent);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 2px rgba(0, 0, 0, 0.18);
     color: #ffffff;
     font-weight: 600;
     min-height: 36px;
@@ -891,8 +910,9 @@
   .pill-btn.is-primary:hover:not(:disabled),
   .pill-btn.is-primary:active:not(:disabled) {
     background-color: var(--accent);
+    border-color: var(--accent);
     color: #ffffff;
-    opacity: 0.9;
+    filter: brightness(1.06);
   }
 
   .show-group-heading {

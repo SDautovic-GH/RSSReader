@@ -860,16 +860,18 @@
     border-radius: var(--radius-pill);
     border: 1px solid var(--ghost-border);
     background-color: var(--ghost-bg);
+    box-shadow: var(--ghost-shadow);
     color: var(--text-2);
     font-size: 15px;
     font-weight: 550;
-    transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
+    transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
   }
 
   .footer-back-btn:hover {
     color: var(--text-1);
     background-color: var(--ghost-hover-bg);
     border-color: var(--ghost-hover-border);
+    box-shadow: var(--ghost-hover-shadow);
   }
 
   @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
