@@ -6,8 +6,8 @@
 | **App Name** | Brief (`brief.dautovic.com`) |
 | **Current Version** | `v2026.12.24.53` |
 | **Stack** | Svelte 5 + TypeScript + Vite (`app/`), Firebase Blaze (`firebase-functions/`), Cloudflare Pages & Email Worker |
-| **Design Standard** | Apple HIG Dynamic Type — see [Brief-Design-System.md](Brief-Design-System.md) |
-| **Last Updated** | 2026-12-24 |
+| **Design Standard** | Apple HIG Dynamic Type — global `personal-design-system` skill (+ Brief-specific rules in Section 9) |
+| **Last Updated** | 2026-12-26 |
 
 ---
 
@@ -21,7 +21,7 @@
 | **Desktop + Mobile Parity** | Every visual, color, typography, and behavioral change lands on both desktop and mobile in the same commit, respecting only intentional platform differences (`#0a0a0a` desktop dark vs. `#000000` mobile OLED; mobile `•••` popover vs. desktop inline triage icons). |
 | **Zero CORS Proxies** | All RSS polling, article extraction, feed discovery, podcast APIs, and neural TTS run server-side through Firebase Cloud Functions. Only Bluesky and the Newsletter Bridge Worker are fetched directly (both send CORS headers). |
 | **Universal-First Reader Cleanup** | Reader cleanup and media handling apply universally across all feeds (zero domain-gated hacks) and stay aligned across `firebase-functions/index.js` (`preCleanDocument`) and `app/src/lib/tidyArticle.ts`. |
-| **Apple HIG Typography & Clean CSS** | Follow [Brief-Design-System.md](Brief-Design-System.md): `0 !important`, `0 text-decoration: underline`, pill-shaped buttons (`9999px`), 1x monitor font rounding gated to `max-resolution: 1.25dppx`, and exact device media queries. |
+| **Apple HIG Typography & Clean CSS** | Follow the global `personal-design-system` skill: `0 !important`, `0 text-decoration: underline`, pill-shaped buttons (`9999px`), 1x monitor font rounding gated to `max-resolution: 1.25dppx`, and exact device media queries. |
 
 ---
 
@@ -62,7 +62,7 @@
 | **Triage Controls** | **Desktop:** inline `✓`, `Bookmark`, `Headphones`, `Star` (`34×32px` buttons; `18px` source icon, `14px` meta). **Mobile:** `✓` + `•••` (`36×34px` buttons; `19px` source icon, `15px` meta) opening a native top-layer `popover="auto"` frosted menu (opens downward by default, flips near bottom bar, synchronous `onbeforetoggle` prevents click-through). |
 | **Picture Modes** | `Off`, `Small` (right-floating thumbnail inside `display: flow-root`), and `Large` (default, full-width 16:9 card image). |
 | **Social Formatting** | Bolds the opening sentence/lead (first ~8 words) when no separate title exists, respects separate **Social Preview Lines** (default `10`) vs. **Preview Lines** (default `4`), and preserves quoted/reposted cards. |
-| **In-App `ReaderView`** | Focused distraction-free reader (`24px` title, `17px` prose), floating Liquid Glass mobile toolbar, **Mark unread** button (plus `r` shortcut), `extractArticle` on-demand Tier B fetch, `tidyArticle` cleanup, image lightbox, and scroll position restore on Back. |
+| **In-App `ReaderView`** | Focused distraction-free reader (`20px` title, `17px` prose), floating Liquid Glass mobile toolbar, **Mark unread** button (icon-only on desktop and mobile; `r` shortcut), no `"Read at {host}"` footer button (linked headline opens the original article), `extractArticle` on-demand Tier B fetch, `tidyArticle` cleanup, image lightbox, and scroll position restore on Back. |
 
 ---
 
@@ -120,4 +120,20 @@ Responsive master-detail native `<dialog>` — **2-pane sidebar + detail** on de
 
 ---
 
-*Brief • PRD v1.0 • 2026-12-24*
+## 9. Brief-Specific Design & Layout Rules
+
+Global typography, colors, pill buttons, media queries, and Settings patterns live in the **`personal-design-system`** skill. This section records only Brief-specific overrides and layout contracts:
+
+| Area | Brief-Specific Rule |
+| :--- | :--- |
+| **Podcast Headline** | `19px` (`calc(19px * var(--title-scale, 1) * var(--app-zoom, 1))`) for podcast episode card titles (`AudioHubView`). |
+| **Neutral Button Tokens & Focus Ring** | Dark: `#151515` rest / `#1c1c1c` hover / `#1f1f1f` active / `#101010` recessed. Light: `#f6f7f9` rest / `#eff1f5` hover / `#e8ecf2` active / `rgba(0,0,0,0.035)` recessed. Hairline `1px solid var(--accent)` `:focus-visible` ring (`outline-offset: 1px`). Plain same-size (`inherit`) tabular counts on `.jump-pill` (no nested count pill) and unified recessed `.zoom-stepper` (`- 100% +`). |
+| **Desktop & Mobile Axes** | Unified `--header-h: 72px` desktop header (`padding-inline: 28px 20px`), `content-inner` (`16px 14px 56px`), `.jump-bar` (`4px 0 18px`), `.cat-header` (`4px 14px 8px`), story cards, Audio Hub toolbars/cards, and Reader (`max-width: 704px`) share exact left (`28px`) and right (`732px`) visual axes. Collapsed `Unread` circle, expanded `Unread` pill (`padding: 19px 12px 16px`), and the jump bar share one `38px` horizontal centerline below the header divider. Mobile uses symmetrical `14px` axes (`header-inner: 10px 7px 10px 14px`, `card-meta: 8px 6.5px 11px 14px`) with `14px`-inset card hairlines. |
+| **Section Actions & Jump Bars** | `.cat-end` uses `padding: 12px 14px 0;` for breathing room above `Mark N read`. **Saved**, **Read Later**, and **History** intentionally omit jump bars. |
+| **Audio Hub Controls** | Podcasts controls (`All Podcasts`, sort dropdown, `Show played`, add/refresh) share one wrapping flex row so `Show played` sits inline next to sort on desktop and wraps cleanly on mobile. Listen Later `.toolbar-meta` (`"x unplayed"`) and `.pill-btn` use `white-space: nowrap`. |
+| **Reader Newsletter Styling** | `.reader-prose.is-newsletter` applies universal table/cell/list/image/tweet-embed styling (zero `!important`). |
+| **View Persistence & Scroll Restore** | Active `{ view, folder, feedUrl, mobileTab }` persists in `localStorage` (`brief_last_view_v1`) across reloads. `closeStory()` restores exact `savedScrollTop` after `tick()` + `requestAnimationFrame()` on every return path (top Back, footer Back, active bottom tab, or same sidebar view). |
+
+---
+
+*Brief • PRD v1.0 • 2026-12-26*
