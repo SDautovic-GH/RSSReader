@@ -1377,7 +1377,7 @@
     display: none;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 12px;
     padding: 4px 14px 10px;
     margin-block-end: 8px;
     border-block-end: 1px solid var(--hairline);
@@ -1405,7 +1405,14 @@
   }
 
   .mobile-switcher.is-inline .switch-btn {
-    padding: 7px 12px;
+    padding: 6px 11px;
+    font-size: calc(14px * var(--app-zoom, 1));
+  }
+
+  @media (max-resolution: 1.25dppx) {
+    .mobile-switcher.is-inline .switch-btn {
+      font-size: round(nearest, calc(14px * var(--app-zoom, 1)), 1px);
+    }
   }
 
   .switcher-actions {
