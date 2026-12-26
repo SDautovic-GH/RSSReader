@@ -529,20 +529,6 @@
                     size={16}
                   />
                 </button>
-                <button
-                  type="button"
-                  class="ctrl-icon-btn"
-                  aria-label={appStore.activeView === 'podcasts'
-                    ? 'Refresh podcasts'
-                    : 'Refresh Listen Later'}
-                  title={appStore.activeView === 'podcasts' ? 'Refresh podcasts' : 'Refresh'}
-                  disabled={appStore.syncStatus === 'syncing' || !appStore.user}
-                  onclick={() => handleHeaderRefresh()}
-                >
-                  <span class={[appStore.syncStatus === 'syncing' && 'spinning']}>
-                    <Icon name="refresh" size={15} />
-                  </span>
-                </button>
               </div>
             </div>
           {/if}

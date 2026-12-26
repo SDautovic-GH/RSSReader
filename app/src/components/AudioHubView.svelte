@@ -577,7 +577,7 @@
   .audio-hub {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 2px;
   }
 
   .podcast-controls {
@@ -585,7 +585,7 @@
     align-items: center;
     flex-wrap: nowrap;
     gap: 8px;
-    padding: 4px 14px 8px;
+    padding: 2px 14px 6px;
     min-width: 0;
   }
 
@@ -646,16 +646,6 @@
     .podcast-show-select {
       flex: 0 1 auto;
       max-width: 240px;
-    }
-
-    .mob-only {
-      display: none;
-    }
-  }
-
-  @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
-    .desk-only {
-      display: none;
     }
   }
 
@@ -1147,5 +1137,18 @@
     color: var(--text-3);
     max-width: 360px;
     line-height: 1.45;
+  }
+
+  /* Keep visibility toggles after .subbar-actions, .toolbar, and .pill-btn so they win the cascade. */
+  @media (min-width: 901px), (hover: hover) and (pointer: fine) {
+    .mob-only {
+      display: none;
+    }
+  }
+
+  @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
+    .desk-only {
+      display: none;
+    }
   }
 </style>
