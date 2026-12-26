@@ -1382,6 +1382,8 @@
 
     .header-meta {
       font-size: clamp(12px, 3.4vw, 13.5px);
+      /* Align with the heading text past the 22px logo and 8px gap. */
+      padding-inline-start: 30px;
     }
 
     .mobile-brand-logo {
