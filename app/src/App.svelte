@@ -1117,7 +1117,7 @@
     -webkit-overflow-scrolling: touch;
     touch-action: pan-x pan-y;
     scroll-behavior: smooth;
-    padding: 12px 0 16px;
+    padding: 12px 14px 16px;
     background: transparent;
     width: 100%;
   }
@@ -1247,7 +1247,7 @@
     }
 
     .jump-bar {
-      padding: 4px 0 18px;
+      padding: 4px 14px 18px;
     }
 
     .jump-nav-btn {
