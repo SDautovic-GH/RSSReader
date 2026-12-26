@@ -76,3 +76,6 @@ Before declaring any task, bugfix, or deploy complete:
    - Verifies `APP_VERSION` ↔ `app/public/sw.js` `CACHE_NAME` sync, `0 !important` / `0 text-decoration: underline` / `0` CORS proxies in `app/src/`, `node --check firebase-functions/index.js`, `npm run check && npm run build` in `app/`, and 4 headless Chrome viewports (`desktop-dark`, `desktop-light`, `mobile-dark`, `mobile-light`) for zero uncaught errors and zero horizontal overflow.
 2. **Clean Git State:**
    Ensure `git status` reports only intended files modified, with zero stray temp files or unvetted diffs.
+3. **Commit & Push to `origin/main` (Always):**
+   - Never leave completed changes local-only. After `check-brief.mjs` passes, automatically stage, commit (with the `Brief vYYYY.MM.DD.N: ...` summary), and `git push origin main` so Cloudflare Pages deploys `https://brief.dautovic.com` immediately.
+   - If the push is rejected because `origin/main` moved ahead, fetch/rebase cleanly, bump `APP_VERSION` + `CACHE_NAME` if another commit already took that number, re-run `check-brief.mjs --smoke`, and push.
