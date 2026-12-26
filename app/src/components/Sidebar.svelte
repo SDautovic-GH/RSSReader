@@ -366,8 +366,8 @@
 
   .sidebar.collapsed .brand-mark,
   .sidebar.collapsed .brand-logo {
-    width: 24px;
-    height: 24px;
+    width: 36px;
+    height: 36px;
   }
 
   /* Optical centering: the RSS dot and thick arc bases sit on the left, so nudge +2px in rail mode. */
