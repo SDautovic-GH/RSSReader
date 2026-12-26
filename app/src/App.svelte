@@ -483,22 +483,68 @@
               </button>
             </nav>
           {:else if appStore.mobileTab === 'audio'}
-            <nav class="mobile-switcher" aria-label="Audio views">
-              <button
-                type="button"
-                class={['switch-btn', appStore.activeView === 'listen-later' && 'active']}
-                onclick={() => appStore.setView('listen-later')}
-              >
-                Listen Later
-              </button>
-              <button
-                type="button"
-                class={['switch-btn', appStore.activeView === 'podcasts' && 'active']}
-                onclick={() => appStore.setView('podcasts')}
-              >
-                Podcasts
-              </button>
-            </nav>
+            <div class="mobile-switcher-row">
+              <nav class="mobile-switcher is-inline" aria-label="Audio views">
+                <button
+                  type="button"
+                  class={['switch-btn', appStore.activeView === 'listen-later' && 'active']}
+                  onclick={() => appStore.setView('listen-later')}
+                >
+                  Listen Later
+                </button>
+                <button
+                  type="button"
+                  class={['switch-btn', appStore.activeView === 'podcasts' && 'active']}
+                  onclick={() => appStore.setView('podcasts')}
+                >
+                  Podcasts
+                </button>
+              </nav>
+              <div class="switcher-actions">
+                <button
+                  type="button"
+                  class="ctrl-icon-btn is-accent"
+                  aria-label={appStore.activeView === 'podcasts'
+                    ? 'Add podcast'
+                    : appStore.voicePasteOpen
+                      ? 'Cancel adding URL'
+                      : 'Add URL'}
+                  title={appStore.activeView === 'podcasts'
+                    ? 'Add podcast'
+                    : appStore.voicePasteOpen
+                      ? 'Cancel'
+                      : 'Add URL'}
+                  onclick={() => {
+                    if (appStore.activeView === 'podcasts') {
+                      appStore.openAddPodcast();
+                    } else {
+                      appStore.voicePasteOpen = !appStore.voicePasteOpen;
+                    }
+                  }}
+                >
+                  <Icon
+                    name={appStore.activeView === 'listen-later' && appStore.voicePasteOpen
+                      ? 'x'
+                      : 'plus'}
+                    size={16}
+                  />
+                </button>
+                <button
+                  type="button"
+                  class="ctrl-icon-btn"
+                  aria-label={appStore.activeView === 'podcasts'
+                    ? 'Refresh podcasts'
+                    : 'Refresh Listen Later'}
+                  title={appStore.activeView === 'podcasts' ? 'Refresh podcasts' : 'Refresh'}
+                  disabled={appStore.syncStatus === 'syncing' || !appStore.user}
+                  onclick={() => handleHeaderRefresh()}
+                >
+                  <span class={[appStore.syncStatus === 'syncing' && 'spinning']}>
+                    <Icon name="refresh" size={15} />
+                  </span>
+                </button>
+              </div>
+            </div>
           {/if}
 
           {#if appStore.mobileTab === 'library'}
@@ -1298,6 +1344,17 @@
   }
 
   /* Borderless mobile sub-tab switcher mirroring Today */
+  .mobile-switcher-row {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 14px 10px;
+    margin-block-end: 8px;
+    border-block-end: 1px solid var(--hairline);
+    background: transparent;
+  }
+
   .mobile-switcher {
     display: none;
     align-items: center;
@@ -1307,6 +1364,64 @@
     margin-block-end: 8px;
     border-block-end: 1px solid var(--hairline);
     background: transparent;
+  }
+
+  .mobile-switcher.is-inline {
+    justify-content: flex-start;
+    gap: 4px;
+    padding: 0;
+    margin: 0;
+    border-block-end: none;
+    min-width: 0;
+  }
+
+  .mobile-switcher.is-inline .switch-btn {
+    padding: 7px 12px;
+  }
+
+  .switcher-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    margin-inline-start: auto;
+  }
+
+  .ctrl-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: var(--radius-pill);
+    background-color: var(--ghost-bg);
+    border: none;
+    color: var(--text-2);
+    flex-shrink: 0;
+    transition: color 0.15s ease, background-color 0.15s ease, opacity 0.15s ease;
+  }
+
+  .ctrl-icon-btn:hover:not(:disabled),
+  .ctrl-icon-btn:active:not(:disabled) {
+    background-color: var(--ghost-hover-bg);
+    color: var(--text-1);
+  }
+
+  .ctrl-icon-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .ctrl-icon-btn.is-accent {
+    background-color: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .ctrl-icon-btn.is-accent:hover:not(:disabled),
+  .ctrl-icon-btn.is-accent:active:not(:disabled) {
+    background-color: var(--accent-soft);
+    color: var(--accent);
+    opacity: 0.85;
   }
 
   .switch-btn {
@@ -1390,6 +1505,10 @@
       display: block;
       width: 36px;
       height: 36px;
+    }
+
+    .mobile-switcher-row {
+      display: flex;
     }
 
     .mobile-switcher {

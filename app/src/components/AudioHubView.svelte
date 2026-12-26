@@ -22,7 +22,6 @@
 
   let failedArt = $state<Record<string, boolean>>({});
   let retriedArt = new Set<string>();
-  let pasteOpen = $state(false);
   let pasteUrl = $state('');
   let pasteBusy = $state(false);
   let pasteError = $state('');
@@ -39,7 +38,7 @@
         return;
       }
       pasteUrl = '';
-      pasteOpen = false;
+      appStore.voicePasteOpen = false;
     } finally {
       pasteBusy = false;
     }
@@ -155,17 +154,6 @@
         {appStore.unplayedVoiceCount} unplayed
       </span>
       <div class="toolbar-actions">
-        <button
-          type="button"
-          class={['pill-btn', pasteOpen && 'is-accent']}
-          onclick={() => {
-            pasteOpen = !pasteOpen;
-            pasteError = '';
-          }}
-        >
-          <Icon name={pasteOpen ? 'x' : 'plus'} size={14} />
-          <span>{pasteOpen ? 'Cancel' : 'Add URL'}</span>
-        </button>
         {#if hasPlayedVoice}
           <button
             type="button"
@@ -175,10 +163,21 @@
             {appStore.showPlayedAudio ? 'Hide played' : 'Show played'}
           </button>
         {/if}
+        <button
+          type="button"
+          class={['pill-btn', 'desk-only', appStore.voicePasteOpen && 'is-accent']}
+          onclick={() => {
+            appStore.voicePasteOpen = !appStore.voicePasteOpen;
+            pasteError = '';
+          }}
+        >
+          <Icon name={appStore.voicePasteOpen ? 'x' : 'plus'} size={14} />
+          <span>{appStore.voicePasteOpen ? 'Cancel' : 'Add URL'}</span>
+        </button>
       </div>
     </div>
 
-    {#if pasteOpen}
+    {#if appStore.voicePasteOpen}
       <form class="paste-url-form" onsubmit={submitPasteUrl}>
         <div class="paste-url-row">
           <input
@@ -357,7 +356,7 @@
 
       {#if appStore.selectedPodcastId}
         <select
-          class="select-pill intro-skip-pill"
+          class="select-pill intro-skip-pill desk-only"
           aria-label="Intro skip"
           title="Auto-skip intro on new episodes"
           value={String(appStore.getPodcastIntroSkip(appStore.selectedPodcastId))}
@@ -377,17 +376,17 @@
         </select>
       {/if}
 
-      {#if hasPlayedPodcasts}
-        <button
-          type="button"
-          class="pill-btn"
-          onclick={() => (appStore.showPlayedAudio = !appStore.showPlayedAudio)}
-        >
-          {appStore.showPlayedAudio ? 'Hide played' : 'Show played'}
-        </button>
-      {/if}
+      <div class="subbar-actions desk-only">
+        {#if hasPlayedPodcasts}
+          <button
+            type="button"
+            class="pill-btn"
+            onclick={() => (appStore.showPlayedAudio = !appStore.showPlayedAudio)}
+          >
+            {appStore.showPlayedAudio ? 'Hide played' : 'Show played'}
+          </button>
+        {/if}
 
-      <div class="subbar-actions">
         <button
           type="button"
           class="ctrl-icon-btn is-accent"
@@ -409,6 +408,47 @@
         </button>
       </div>
     </div>
+
+    {#if hasPlayedPodcasts || appStore.selectedPodcastId}
+      <div class="toolbar mob-only">
+        {#if appStore.selectedPodcastId}
+          <select
+            class="select-pill intro-skip-pill"
+            aria-label="Intro skip"
+            title="Auto-skip intro on new episodes"
+            value={String(appStore.getPodcastIntroSkip(appStore.selectedPodcastId))}
+            onchange={(e) => {
+              if (appStore.selectedPodcastId) {
+                appStore.setPodcastIntroSkip(
+                  appStore.selectedPodcastId,
+                  Number((e.currentTarget as HTMLSelectElement).value),
+                );
+              }
+            }}
+          >
+            <option value="0">Intro 0s</option>
+            <option value="15">Skip 15s</option>
+            <option value="30">Skip 30s</option>
+            <option value="60">Skip 60s</option>
+          </select>
+        {:else}
+          <span class="toolbar-meta">
+            {appStore.unplayedPodcastCount} unplayed
+          </span>
+        {/if}
+        {#if hasPlayedPodcasts}
+          <div class="toolbar-actions">
+            <button
+              type="button"
+              class="pill-btn"
+              onclick={() => (appStore.showPlayedAudio = !appStore.showPlayedAudio)}
+            >
+              {appStore.showPlayedAudio ? 'Hide played' : 'Show played'}
+            </button>
+          </div>
+        {/if}
+      </div>
+    {/if}
 
     {#if filteredEpisodes.length === 0}
       <section class="empty-state">
@@ -543,9 +583,9 @@
   .podcast-controls {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 8px 6px;
-    padding: 4px 14px 10px;
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 4px 14px 8px;
     min-width: 0;
   }
 
@@ -571,7 +611,20 @@
     background-color: var(--ghost-hover-bg);
   }
 
+  /* Custom single chevron on older browsers and on mobile touch browsers (where selects.css skips base-select) so Chrome never falls back to stacked native arrows. */
   @supports not (appearance: base-select) {
+    .select-pill {
+      padding-inline-end: 26px;
+      -webkit-appearance: none;
+      appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%2712%27%20height%3D%2712%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27%238b949e%27%20stroke-width%3D%272.4%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpolyline%20points%3D%276%209%2012%2015%2018%209%27%2F%3E%3C%2Fsvg%3E");
+      background-repeat: no-repeat;
+      background-position: right 9px center;
+      background-size: 11px 11px;
+    }
+  }
+
+  @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
     .select-pill {
       padding-inline-end: 26px;
       -webkit-appearance: none;
@@ -594,11 +647,22 @@
       flex: 0 1 auto;
       max-width: 240px;
     }
+
+    .mob-only {
+      display: none;
+    }
+  }
+
+  @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
+    .desk-only {
+      display: none;
+    }
   }
 
   .podcast-sort-select {
-    flex: 0 1 auto;
+    flex: 0 0 auto;
     max-width: none;
+    white-space: nowrap;
   }
 
   .subbar-actions {
@@ -652,14 +716,17 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 6px 8px;
+    flex-wrap: nowrap;
+    gap: 8px;
     padding: 4px 14px 10px;
-    font-size: 13.5px;
-    color: var(--text-3);
+    color: var(--text-2);
   }
 
   .toolbar-meta {
+    font-size: calc(14px * var(--app-zoom, 1));
+    font-weight: 500;
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
     flex-shrink: 0;
   }
@@ -669,6 +736,7 @@
     align-items: center;
     gap: 6px;
     flex-shrink: 0;
+    margin-inline-start: auto;
   }
 
   .paste-url-form {
@@ -1009,6 +1077,10 @@
 
     .intro-skip-pill {
       font-size: round(nearest, calc(13.5px * var(--app-zoom, 1)), 1px);
+    }
+
+    .toolbar-meta {
+      font-size: round(nearest, calc(14px * var(--app-zoom, 1)), 1px);
     }
 
     .card-title {

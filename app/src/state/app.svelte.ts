@@ -269,6 +269,7 @@ class AppStore {
   selectedPodcastId = $state<string | null>(null);
   podcastSort = $state<PodcastSortMode>('newest');
   showPlayedAudio = $state(false);
+  voicePasteOpen = $state(false);
   voiceFeedUrl = $state('');
   voiceFeedLoading = $state(false);
   voiceFeedError = $state('');
@@ -2060,6 +2061,9 @@ class AppStore {
     this.readerQueue = [];
     this.readerIndex = -1;
     this.extractingStory = false;
+    if (view !== 'listen-later') {
+      this.voicePasteOpen = false;
+    }
     this.activeView = view;
     if (view === 'folder') {
       this.activeFolder = target ?? null;
