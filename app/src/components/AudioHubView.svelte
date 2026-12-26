@@ -25,6 +25,37 @@
   let pasteUrl = $state('');
   let pasteBusy = $state(false);
   let pasteError = $state('');
+  let sortMenuEl = $state<HTMLElement | null>(null);
+
+  const sortOptions: { value: PodcastSortMode; label: string }[] = [
+    { value: 'newest', label: 'Most recent' },
+    { value: 'oldest', label: 'Oldest first' },
+    { value: 'by-show', label: 'By podcast' },
+  ];
+
+  function toggleSortMenu(event: MouseEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const menu = sortMenuEl;
+    const btn = event.currentTarget as HTMLElement;
+    if (!menu) return;
+    if (menu.matches(':popover-open')) {
+      menu.hidePopover();
+      return;
+    }
+    const r = btn.getBoundingClientRect();
+    const menuW = 176;
+    const left = Math.max(12, Math.min(window.innerWidth - menuW - 12, r.right - menuW));
+    const top = Math.min(window.innerHeight - 160, r.bottom + 6);
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+    menu.showPopover();
+  }
+
+  function pickSort(mode: PodcastSortMode): void {
+    appStore.setPodcastSort(mode);
+    sortMenuEl?.hidePopover();
+  }
 
   async function submitPasteUrl(event: SubmitEvent): Promise<void> {
     event.preventDefault();
@@ -116,11 +147,6 @@
     appStore.selectedPodcastId = val || null;
   }
 
-  function handleSortChange(event: Event): void {
-    const val = (event.currentTarget as HTMLSelectElement).value as PodcastSortMode;
-    appStore.setPodcastSort(val);
-  }
-
   function mergedHeading(title: string): string {
     const t = (title || '').trim();
     if (!t) return '';
@@ -149,23 +175,23 @@
 
 <div class="audio-hub">
   {#if appStore.activeView === 'listen-later'}
-    <div class="toolbar">
-      <span class="toolbar-meta">
-        {appStore.unplayedVoiceCount} unplayed
-      </span>
+    <div class="toolbar desk-only">
       <div class="toolbar-actions">
         {#if hasPlayedVoice}
           <button
             type="button"
-            class="pill-btn"
+            class={['ctrl-icon-btn', appStore.showPlayedAudio && 'is-accent']}
+            aria-pressed={appStore.showPlayedAudio}
+            aria-label={appStore.showPlayedAudio ? 'Hide played' : 'Show played'}
+            title={appStore.showPlayedAudio ? 'Hide played' : 'Show played'}
             onclick={() => (appStore.showPlayedAudio = !appStore.showPlayedAudio)}
           >
-            {appStore.showPlayedAudio ? 'Hide played' : 'Show played'}
+            <Icon name={appStore.showPlayedAudio ? 'eye' : 'eye-off'} size={16} />
           </button>
         {/if}
         <button
           type="button"
-          class={['pill-btn', 'desk-only', appStore.voicePasteOpen && 'is-accent']}
+          class={['pill-btn', appStore.voicePasteOpen && 'is-accent']}
           onclick={() => {
             appStore.voicePasteOpen = !appStore.voicePasteOpen;
             pasteError = '';
@@ -333,7 +359,7 @@
         value={appStore.selectedPodcastId ?? ''}
         onchange={handleShowFilterChange}
       >
-        <option value="">All Podcasts ({appStore.unplayedPodcastCount})</option>
+        <option value="">All Podcasts</option>
         {#each appStore.podcastShows as show (show.id)}
           <option value={show.id}>
             {show.title}{appStore.unplayedCountForShow(show.id) > 0
@@ -343,74 +369,7 @@
         {/each}
       </select>
 
-      <select
-        class="select-pill podcast-sort-select"
-        aria-label="Sort episodes"
-        value={appStore.podcastSort}
-        onchange={handleSortChange}
-      >
-        <option value="newest">Most recent</option>
-        <option value="oldest">Oldest first</option>
-        <option value="by-show">By podcast</option>
-      </select>
-
-      {#if appStore.selectedPodcastId}
-        <select
-          class="select-pill intro-skip-pill desk-only"
-          aria-label="Intro skip"
-          title="Auto-skip intro on new episodes"
-          value={String(appStore.getPodcastIntroSkip(appStore.selectedPodcastId))}
-          onchange={(e) => {
-            if (appStore.selectedPodcastId) {
-              appStore.setPodcastIntroSkip(
-                appStore.selectedPodcastId,
-                Number((e.currentTarget as HTMLSelectElement).value),
-              );
-            }
-          }}
-        >
-          <option value="0">Intro 0s</option>
-          <option value="15">Skip 15s</option>
-          <option value="30">Skip 30s</option>
-          <option value="60">Skip 60s</option>
-        </select>
-      {/if}
-
-      <div class="subbar-actions desk-only">
-        {#if hasPlayedPodcasts}
-          <button
-            type="button"
-            class="pill-btn"
-            onclick={() => (appStore.showPlayedAudio = !appStore.showPlayedAudio)}
-          >
-            {appStore.showPlayedAudio ? 'Hide played' : 'Show played'}
-          </button>
-        {/if}
-
-        <button
-          type="button"
-          class="ctrl-icon-btn is-accent"
-          aria-label="Add podcast"
-          title="Add podcast"
-          onclick={() => appStore.openAddPodcast()}
-        >
-          <Icon name="plus" size={16} />
-        </button>
-
-        <button
-          type="button"
-          class="ctrl-icon-btn"
-          aria-label="Refresh podcasts"
-          title="Refresh podcasts"
-          onclick={() => void appStore.refreshPodcasts(true)}
-        >
-          <Icon name="refresh" size={15} />
-        </button>
-      </div>
-    </div>
-
-    {#if hasPlayedPodcasts || appStore.selectedPodcastId}
-      <div class="toolbar mob-only">
+      <div class="subbar-actions">
         {#if appStore.selectedPodcastId}
           <select
             class="select-pill intro-skip-pill"
@@ -426,29 +385,75 @@
               }
             }}
           >
-            <option value="0">Intro 0s</option>
-            <option value="15">Skip 15s</option>
-            <option value="30">Skip 30s</option>
-            <option value="60">Skip 60s</option>
+            <option value="0">0s</option>
+            <option value="15">15s</option>
+            <option value="30">30s</option>
+            <option value="60">60s</option>
           </select>
-        {:else}
-          <span class="toolbar-meta">
-            {appStore.unplayedPodcastCount} unplayed
-          </span>
         {/if}
+
+        <button
+          type="button"
+          class={['ctrl-icon-btn', appStore.podcastSort !== 'newest' && 'is-accent']}
+          aria-label="Sort episodes"
+          aria-haspopup="menu"
+          title={`Sort: ${sortOptions.find((o) => o.value === appStore.podcastSort)?.label ?? 'Most recent'}`}
+          onclick={toggleSortMenu}
+        >
+          <Icon name="arrow-up-down" size={15} />
+        </button>
+
         {#if hasPlayedPodcasts}
-          <div class="toolbar-actions">
-            <button
-              type="button"
-              class="pill-btn"
-              onclick={() => (appStore.showPlayedAudio = !appStore.showPlayedAudio)}
-            >
-              {appStore.showPlayedAudio ? 'Hide played' : 'Show played'}
-            </button>
-          </div>
+          <button
+            type="button"
+            class={['ctrl-icon-btn', 'desk-only', appStore.showPlayedAudio && 'is-accent']}
+            aria-pressed={appStore.showPlayedAudio}
+            aria-label={appStore.showPlayedAudio ? 'Hide played' : 'Show played'}
+            title={appStore.showPlayedAudio ? 'Hide played' : 'Show played'}
+            onclick={() => (appStore.showPlayedAudio = !appStore.showPlayedAudio)}
+          >
+            <Icon name={appStore.showPlayedAudio ? 'eye' : 'eye-off'} size={16} />
+          </button>
         {/if}
+
+        <button
+          type="button"
+          class="ctrl-icon-btn is-accent desk-only"
+          aria-label="Add podcast"
+          title="Add podcast"
+          onclick={() => appStore.openAddPodcast()}
+        >
+          <Icon name="plus" size={16} />
+        </button>
+
+        <button
+          type="button"
+          class="ctrl-icon-btn desk-only"
+          aria-label="Refresh podcasts"
+          title="Refresh podcasts"
+          onclick={() => void appStore.refreshPodcasts(true)}
+        >
+          <Icon name="refresh" size={15} />
+        </button>
       </div>
-    {/if}
+    </div>
+
+    <div bind:this={sortMenuEl} popover="auto" class="sort-menu" role="menu">
+      {#each sortOptions as opt (opt.value)}
+        <button
+          type="button"
+          class={['sort-menu-item', appStore.podcastSort === opt.value && 'is-active']}
+          role="menuitemradio"
+          aria-checked={appStore.podcastSort === opt.value}
+          onclick={() => pickSort(opt.value)}
+        >
+          <span>{opt.label}</span>
+          {#if appStore.podcastSort === opt.value}
+            <Icon name="check" size={15} />
+          {/if}
+        </button>
+      {/each}
+    </div>
 
     {#if filteredEpisodes.length === 0}
       <section class="empty-state">
@@ -649,18 +654,97 @@
     }
   }
 
-  .podcast-sort-select {
-    flex: 0 0 auto;
-    max-width: none;
-    white-space: nowrap;
-  }
-
   .subbar-actions {
     margin-inline-start: auto;
     display: inline-flex;
     align-items: center;
     gap: 6px;
     flex-shrink: 0;
+  }
+
+  .sort-menu {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: 6px;
+    width: 176px;
+    border-radius: 14px;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    background-color: rgba(255, 255, 255, 0.92);
+    color: #111827;
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.14), inset 0 0.5px 0 rgba(255, 255, 255, 0.95);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+    transform-origin: top right;
+    transition:
+      display,
+      overlay,
+      opacity cubic-bezier(0.2, 0.8, 0.2, 1),
+      transform cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition-duration: 160ms;
+    transition-behavior: allow-discrete;
+  }
+
+  :global(:root.dark) .sort-menu {
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background-color: rgba(28, 28, 32, 0.92);
+    color: #f5f5f7;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.62), inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not(.light)) .sort-menu {
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background-color: rgba(28, 28, 32, 0.92);
+      color: #f5f5f7;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.62), inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+    }
+  }
+
+  .sort-menu:popover-open {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  @starting-style {
+    .sort-menu:popover-open {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.97);
+    }
+  }
+
+  .sort-menu-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    padding: 9px 12px;
+    border-radius: 9px;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font-size: calc(15px * var(--app-zoom, 1));
+    font-weight: 450;
+    text-align: start;
+    cursor: pointer;
+    transition: background-color 120ms ease;
+  }
+
+  .sort-menu-item:hover,
+  .sort-menu-item:focus-visible {
+    background-color: var(--ghost-bg);
+    outline: none;
+  }
+
+  .sort-menu-item.is-active {
+    font-weight: 600;
+    color: var(--accent);
   }
 
   .ctrl-icon-btn {
@@ -705,20 +789,11 @@
   .toolbar {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     flex-wrap: nowrap;
     gap: 8px;
-    padding: 4px 14px 10px;
+    padding: 2px 14px 8px;
     color: var(--text-2);
-  }
-
-  .toolbar-meta {
-    font-size: calc(14px * var(--app-zoom, 1));
-    font-weight: 500;
-    color: var(--text-2);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    flex-shrink: 0;
   }
 
   .toolbar-actions {
@@ -1069,8 +1144,8 @@
       font-size: round(nearest, calc(13.5px * var(--app-zoom, 1)), 1px);
     }
 
-    .toolbar-meta {
-      font-size: round(nearest, calc(14px * var(--app-zoom, 1)), 1px);
+    .sort-menu-item {
+      font-size: round(nearest, calc(15px * var(--app-zoom, 1)), 1px);
     }
 
     .card-title {
@@ -1139,13 +1214,7 @@
     line-height: 1.45;
   }
 
-  /* Keep visibility toggles after .subbar-actions, .toolbar, and .pill-btn so they win the cascade. */
-  @media (min-width: 901px), (hover: hover) and (pointer: fine) {
-    .mob-only {
-      display: none;
-    }
-  }
-
+  /* Keep visibility toggle after .subbar-actions, .toolbar, and .pill-btn so it wins the cascade. */
   @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
     .desk-only {
       display: none;

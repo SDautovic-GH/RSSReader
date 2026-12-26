@@ -501,6 +501,20 @@
                 </button>
               </nav>
               <div class="switcher-actions">
+                {#if (appStore.activeView === 'podcasts'
+                  ? appStore.podcastEpisodes.some((e) => e.played)
+                  : appStore.voiceQueueItems.some((v) => v.played))}
+                  <button
+                    type="button"
+                    class={['ctrl-icon-btn', appStore.showPlayedAudio && 'is-accent']}
+                    aria-pressed={appStore.showPlayedAudio}
+                    aria-label={appStore.showPlayedAudio ? 'Hide played' : 'Show played'}
+                    title={appStore.showPlayedAudio ? 'Hide played' : 'Show played'}
+                    onclick={() => (appStore.showPlayedAudio = !appStore.showPlayedAudio)}
+                  >
+                    <Icon name={appStore.showPlayedAudio ? 'eye' : 'eye-off'} size={16} />
+                  </button>
+                {/if}
                 <button
                   type="button"
                   class="ctrl-icon-btn is-accent"
