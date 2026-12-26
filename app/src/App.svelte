@@ -1164,9 +1164,9 @@
     align-items: center;
     align-self: center;
     justify-content: center;
-    gap: 7px;
-    min-height: 34px;
-    padding: 6px 14px;
+    gap: 5px;
+    min-height: 32px;
+    padding: 6px 12px;
     border-radius: 9999px;
     border: 1px solid var(--ghost-border);
     background-color: var(--ghost-bg);
@@ -1178,10 +1178,6 @@
     white-space: nowrap;
     flex-shrink: 0;
     transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
-  }
-
-  .jump-pill:has(.jump-count) {
-    padding-inline-end: 7px;
   }
 
   .jump-pill:not(.is-active):hover,
@@ -1201,25 +1197,17 @@
   }
 
   .jump-count {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 20px;
-    height: 20px;
-    padding: 0 6px;
-    border-radius: 9999px;
-    background-color: var(--badge-neutral-bg);
-    color: var(--text-2);
-    font-size: 0.78em;
-    font-weight: 600;
+    font-size: 0.85em;
+    font-weight: 500;
     line-height: 1;
+    color: var(--text-3);
     font-variant-numeric: tabular-nums;
-    transition: background-color 0.15s ease, color 0.15s ease;
+    transition: color 0.15s ease;
   }
 
   .jump-pill.is-active .jump-count {
-    background-color: var(--accent);
-    color: #ffffff;
+    color: var(--accent);
+    font-weight: 600;
   }
 
   .today-sections {
