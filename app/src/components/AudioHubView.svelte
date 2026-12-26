@@ -557,15 +557,20 @@
     height: 34px;
     padding: 0 10px 0 12px;
     border-radius: var(--radius-pill);
-    background-color: var(--bg-elevated);
-    border: 1px solid var(--border);
+    background-color: var(--ghost-bg);
+    border: none;
     color: var(--text-1);
-    font-size: 15px;
+    font-size: calc(15px * var(--app-zoom, 1));
     font-weight: 500;
     cursor: pointer;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    transition: background-color 0.15s ease;
+  }
+
+  .select-pill:hover {
+    background-color: var(--ghost-hover-bg);
   }
 
   @supports not (appearance: base-select) {
@@ -612,20 +617,29 @@
     width: 34px;
     height: 34px;
     border-radius: var(--radius-pill);
-    background-color: var(--bg-elevated);
-    border: 1px solid var(--border);
+    background-color: var(--ghost-bg);
+    border: none;
     color: var(--text-2);
     flex-shrink: 0;
+    transition: color 0.15s ease, background-color 0.15s ease, opacity 0.15s ease;
   }
 
-  .ctrl-icon-btn:hover {
+  .ctrl-icon-btn:hover,
+  .ctrl-icon-btn:active {
+    background-color: var(--ghost-hover-bg);
     color: var(--text-1);
   }
 
   .ctrl-icon-btn.is-accent {
     background-color: var(--accent-soft);
-    border-color: var(--accent);
     color: var(--accent);
+  }
+
+  .ctrl-icon-btn.is-accent:hover,
+  .ctrl-icon-btn.is-accent:active {
+    background-color: var(--accent-soft);
+    color: var(--accent);
+    opacity: 0.85;
   }
 
   .podcast-subbar {
@@ -640,7 +654,7 @@
     flex: 0 0 auto;
     min-height: 30px;
     height: 30px;
-    font-size: 13.5px;
+    font-size: calc(13.5px * var(--app-zoom, 1));
   }
 
   .toolbar {
@@ -696,19 +710,24 @@
   .pill-btn {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 4px;
-    min-height: 30px;
-    padding-inline: 12px;
+    min-height: 34px;
+    padding: 7px 14px;
     border-radius: var(--radius-pill);
-    background-color: var(--bg-elevated);
-    border: 1px solid var(--hairline);
+    background-color: var(--ghost-bg);
+    border: none;
     color: var(--text-2);
-    font-size: 15px;
+    font-size: calc(15px * var(--app-zoom, 1));
     font-weight: 500;
+    line-height: 1;
     flex-shrink: 0;
+    transition: color 0.15s ease, background-color 0.15s ease, opacity 0.15s ease;
   }
 
-  .pill-btn:hover:not(:disabled) {
+  .pill-btn:hover:not(:disabled),
+  .pill-btn:active:not(:disabled) {
+    background-color: var(--ghost-hover-bg);
     color: var(--text-1);
   }
 
@@ -719,16 +738,30 @@
 
   .pill-btn.is-accent {
     background-color: var(--accent-soft);
-    border-color: var(--accent);
     color: var(--accent);
+    font-weight: 600;
+  }
+
+  .pill-btn.is-accent:hover:not(:disabled),
+  .pill-btn.is-accent:active:not(:disabled) {
+    background-color: var(--accent-soft);
+    color: var(--accent);
+    opacity: 0.85;
   }
 
   .pill-btn.is-primary {
     background-color: var(--accent);
-    border-color: var(--accent);
     color: #ffffff;
+    font-weight: 600;
     min-height: 36px;
     padding-inline: 16px;
+  }
+
+  .pill-btn.is-primary:hover:not(:disabled),
+  .pill-btn.is-primary:active:not(:disabled) {
+    background-color: var(--accent);
+    color: #ffffff;
+    opacity: 0.9;
   }
 
   .show-group-heading {
@@ -971,6 +1004,15 @@
   }
 
   @media (max-resolution: 1.25dppx) {
+    .select-pill,
+    .pill-btn {
+      font-size: round(nearest, calc(15px * var(--app-zoom, 1)), 1px);
+    }
+
+    .intro-skip-pill {
+      font-size: round(nearest, calc(13.5px * var(--app-zoom, 1)), 1px);
+    }
+
     .card-title {
       font-size: round(nearest, calc(19px * var(--title-scale, 1) * var(--app-zoom, 1)), 1px);
     }
