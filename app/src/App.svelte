@@ -1197,7 +1197,7 @@
   }
 
   .jump-count {
-    font-size: 0.85em;
+    font-size: inherit;
     font-weight: 500;
     line-height: 1;
     color: var(--text-3);
