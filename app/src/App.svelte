@@ -386,8 +386,8 @@
     <header class="top-header">
       <div class="header-inner">
         <div class="header-titles">
-          <div class="title-row">
-            <img src="/favicon.svg" alt="" class="mobile-brand-logo" width="24" height="24" />
+          <img src="/favicon.svg" alt="" class="mobile-brand-logo" width="36" height="36" />
+          <div class="title-stack">
             <h1
               class={[
                 'header-title',
@@ -396,10 +396,10 @@
             >
               {heading}
             </h1>
+            {#if statusText}
+              <p class="header-meta">{statusText}</p>
+            {/if}
           </div>
-          {#if statusText}
-            <p class="header-meta">{statusText}</p>
-          {/if}
         </div>
 
         <div class="header-actions">
@@ -910,20 +910,22 @@
   }
 
   .header-titles {
+    display: flex;
+    align-items: center;
+    gap: 10px;
     min-width: 0;
   }
 
-  .title-row {
+  .title-stack {
     display: flex;
-    align-items: center;
-    gap: 8px;
+    flex-direction: column;
     min-width: 0;
   }
 
   .mobile-brand-logo {
     display: none;
-    width: 24px;
-    height: 24px;
+    width: 36px;
+    height: 36px;
     flex-shrink: 0;
   }
 
@@ -1382,14 +1384,12 @@
 
     .header-meta {
       font-size: clamp(12px, 3.4vw, 13.5px);
-      /* Align with the heading text past the 22px logo and 8px gap. */
-      padding-inline-start: 30px;
     }
 
     .mobile-brand-logo {
       display: block;
-      width: 22px;
-      height: 22px;
+      width: 36px;
+      height: 36px;
     }
 
     .mobile-switcher {

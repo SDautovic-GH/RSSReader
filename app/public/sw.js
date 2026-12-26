@@ -1,4 +1,4 @@
-const CACHE_NAME = 'brief-2026.12.26.7';
+const CACHE_NAME = 'brief-2026.12.26.8';
 const APP_SHELL = [
   '/',
   '/index.html',
