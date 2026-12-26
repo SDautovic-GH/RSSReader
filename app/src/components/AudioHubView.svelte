@@ -652,10 +652,16 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    flex-wrap: wrap;
+    gap: 6px 8px;
     padding: 4px 14px 10px;
     font-size: 13.5px;
     color: var(--text-3);
+  }
+
+  .toolbar-meta {
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   .toolbar-actions {
@@ -712,6 +718,7 @@
     font-size: calc(15px * var(--app-zoom, 1));
     font-weight: 500;
     line-height: 1;
+    white-space: nowrap;
     flex-shrink: 0;
     transition: color 0.15s ease, background-color 0.15s ease, opacity 0.15s ease;
   }
