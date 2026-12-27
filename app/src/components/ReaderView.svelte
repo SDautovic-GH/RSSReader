@@ -45,6 +45,7 @@
   let swipeTimer: ReturnType<typeof setTimeout> | null = null;
 
   const LIGHTBOX_ZOOM = 2.5;
+  const LIGHTBOX_MAX_ZOOM = 5;
   const DOUBLE_TAP_MS = 350;
   const DOUBLE_TAP_DIST = 48;
 
@@ -68,19 +69,23 @@
     };
   }
 
+  // Wide screenshots fit-to-width render tiny on phones; zoom until the image fills the viewport height.
+  function targetLightboxScale(): number {
+    const h = lightboxImgEl?.offsetHeight || 0;
+    const fillHeight = h > 0 ? window.innerHeight / h : 1;
+    return Math.min(LIGHTBOX_MAX_ZOOM, Math.max(LIGHTBOX_ZOOM, fillHeight));
+  }
+
   function toggleLightboxZoomAt(clientX: number, clientY: number): void {
     if (lightboxScale > 1) {
       resetLightboxTransform();
       return;
     }
+    const target = targetLightboxScale();
     const dx = clientX - window.innerWidth / 2;
     const dy = clientY - window.innerHeight / 2;
-    const next = clampLightboxPan(
-      -dx * (LIGHTBOX_ZOOM - 1),
-      -dy * (LIGHTBOX_ZOOM - 1),
-      LIGHTBOX_ZOOM,
-    );
-    lightboxScale = LIGHTBOX_ZOOM;
+    const next = clampLightboxPan(-dx * (target - 1), -dy * (target - 1), target);
+    lightboxScale = target;
     lightboxTx = next.x;
     lightboxTy = next.y;
   }
@@ -318,13 +323,22 @@
     }).then(() => {
       if (cancelled || !target.isConnected) return;
       cleanStoryBody(target, story, isNewsletter);
-      bodyHasMedia = Boolean(target.querySelector('img, video, picture'));
+      const refreshBodyMedia = () => {
+        bodyHasMedia =
+          Boolean(target.querySelector('video, picture')) ||
+          Array.from(target.querySelectorAll('img')).some(
+            (i) => !i.hasAttribute('data-broken') && !(i.complete && i.naturalWidth === 0 && i.currentSrc),
+          );
+      };
+      refreshBodyMedia();
       target.querySelectorAll('img').forEach((img) => {
         img.addEventListener('error', () => {
           img.setAttribute('data-broken', '1');
           const fig = img.closest('figure');
           if (fig && !fig.querySelector('img:not([data-broken])')) fig.remove();
           else img.remove();
+          // Fall back to the feed's lead image when every body image fails to load.
+          refreshBodyMedia();
         });
         img.addEventListener('click', (e) => {
           const src = img.currentSrc || img.src;
