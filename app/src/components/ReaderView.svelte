@@ -22,12 +22,150 @@
   let readerEl: HTMLElement | undefined = $state();
   let bodyEl: HTMLDivElement | undefined = $state();
   let lightboxEl: HTMLDialogElement | undefined = $state();
+  let lightboxImgEl: HTMLImageElement | undefined = $state();
   let lightboxSrc = $state('');
   let lightboxAlt = $state('');
+  let lightboxScale = $state(1);
+  let lightboxTx = $state(0);
+  let lightboxTy = $state(0);
+  let lightboxDragging = $state(false);
+  let lightboxOpenedAt = 0;
+  let lastTapTime = 0;
+  let lastTapX = 0;
+  let lastTapY = 0;
+  let dragPointerId: number | null = null;
+  let dragStartX = 0;
+  let dragStartY = 0;
+  let dragOriginTx = 0;
+  let dragOriginTy = 0;
+  let didDrag = false;
   let leadFailed = $state(false);
   let bodyHasMedia = $state(false);
   let swipeAnim = $state<'next' | 'prev' | null>(null);
   let swipeTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const LIGHTBOX_ZOOM = 2.5;
+  const DOUBLE_TAP_MS = 350;
+  const DOUBLE_TAP_DIST = 48;
+
+  function resetLightboxTransform(): void {
+    lightboxScale = 1;
+    lightboxTx = 0;
+    lightboxTy = 0;
+    lightboxDragging = false;
+    dragPointerId = null;
+    didDrag = false;
+  }
+
+  function clampLightboxPan(tx: number, ty: number, scale: number): { x: number; y: number } {
+    const imgW = lightboxImgEl?.offsetWidth || 0;
+    const imgH = lightboxImgEl?.offsetHeight || 0;
+    const maxX = Math.max(0, (imgW * scale - window.innerWidth) / 2);
+    const maxY = Math.max(0, (imgH * scale - window.innerHeight) / 2);
+    return {
+      x: Math.max(-maxX, Math.min(maxX, tx)),
+      y: Math.max(-maxY, Math.min(maxY, ty)),
+    };
+  }
+
+  function toggleLightboxZoomAt(clientX: number, clientY: number): void {
+    if (lightboxScale > 1) {
+      resetLightboxTransform();
+      return;
+    }
+    const dx = clientX - window.innerWidth / 2;
+    const dy = clientY - window.innerHeight / 2;
+    const next = clampLightboxPan(
+      -dx * (LIGHTBOX_ZOOM - 1),
+      -dy * (LIGHTBOX_ZOOM - 1),
+      LIGHTBOX_ZOOM,
+    );
+    lightboxScale = LIGHTBOX_ZOOM;
+    lightboxTx = next.x;
+    lightboxTy = next.y;
+  }
+
+  function openLightbox(src: string, alt: string, clientX = 0, clientY = 0): void {
+    if (!src) return;
+    resetLightboxTransform();
+    lightboxSrc = src;
+    lightboxAlt = alt;
+    const now = Date.now();
+    lightboxOpenedAt = now;
+    // Seed tap tracking from the opening click/tap so a quick double-tap/click on a Reader image zooms in immediately.
+    lastTapTime = now;
+    lastTapX = clientX || window.innerWidth / 2;
+    lastTapY = clientY || window.innerHeight / 2;
+    lightboxEl?.showModal();
+  }
+
+  function closeLightbox(): void {
+    lightboxEl?.close();
+  }
+
+  function handleLightboxPointerDown(e: PointerEvent): void {
+    if (e.button !== 0 || lightboxScale <= 1) return;
+    dragPointerId = e.pointerId;
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
+    dragOriginTx = lightboxTx;
+    dragOriginTy = lightboxTy;
+    didDrag = false;
+    lightboxDragging = true;
+    (e.currentTarget as HTMLElement | null)?.setPointerCapture?.(e.pointerId);
+  }
+
+  function handleLightboxPointerMove(e: PointerEvent): void {
+    if (dragPointerId !== e.pointerId || !lightboxDragging) return;
+    const dx = e.clientX - dragStartX;
+    const dy = e.clientY - dragStartY;
+    if (!didDrag && Math.hypot(dx, dy) > 6) {
+      didDrag = true;
+    }
+    const next = clampLightboxPan(dragOriginTx + dx, dragOriginTy + dy, lightboxScale);
+    lightboxTx = next.x;
+    lightboxTy = next.y;
+  }
+
+  function handleLightboxPointerUp(e: PointerEvent): void {
+    if (dragPointerId === e.pointerId) {
+      (e.currentTarget as HTMLElement | null)?.releasePointerCapture?.(e.pointerId);
+      dragPointerId = null;
+      lightboxDragging = false;
+    }
+    if (e.button !== 0 || didDrag) {
+      didDrag = false;
+      return;
+    }
+    const now = Date.now();
+    if (
+      now - lastTapTime < DOUBLE_TAP_MS &&
+      Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < DOUBLE_TAP_DIST
+    ) {
+      toggleLightboxZoomAt(e.clientX, e.clientY);
+      lastTapTime = 0;
+    } else {
+      lastTapTime = now;
+      lastTapX = e.clientX;
+      lastTapY = e.clientY;
+    }
+  }
+
+  function handleLightboxPointerCancel(e: PointerEvent): void {
+    if (dragPointerId === e.pointerId) {
+      (e.currentTarget as HTMLElement | null)?.releasePointerCapture?.(e.pointerId);
+      dragPointerId = null;
+      lightboxDragging = false;
+      didDrag = false;
+    }
+  }
+
+  function handleLightboxBackdropClick(e: MouseEvent): void {
+    if (Date.now() - lightboxOpenedAt < DOUBLE_TAP_MS) return;
+    if (e.target === e.currentTarget || e.target === lightboxEl) {
+      closeLightbox();
+    }
+  }
 
   function triggerSwipeAnim(dir: 'next' | 'prev'): void {
     if (swipeTimer) clearTimeout(swipeTimer);
@@ -188,12 +326,9 @@
           if (fig && !fig.querySelector('img:not([data-broken])')) fig.remove();
           else img.remove();
         });
-        img.addEventListener('click', () => {
+        img.addEventListener('click', (e) => {
           const src = img.currentSrc || img.src;
-          if (!src) return;
-          lightboxSrc = src;
-          lightboxAlt = img.alt || '';
-          lightboxEl?.showModal();
+          openLightbox(src, img.alt || '', e.clientX, e.clientY);
         });
       });
     });
@@ -318,13 +453,20 @@
     <div class="reader-body-surface">
       {#if showLeadImage}
         <figure class="lead-figure">
-          <img
-            src={story.image}
-            alt=""
-            class="lead-img"
-            referrerpolicy="no-referrer"
-            onerror={() => (leadFailed = true)}
-          />
+          <button
+            type="button"
+            class="lead-img-btn"
+            aria-label="View image"
+            onclick={(e) => openLightbox(story.image || '', story.title || '', e.clientX, e.clientY)}
+          >
+            <img
+              src={story.image}
+              alt={story.title || ''}
+              class="lead-img"
+              referrerpolicy="no-referrer"
+              onerror={() => (leadFailed = true)}
+            />
+          </button>
         </figure>
       {/if}
 
@@ -354,15 +496,40 @@
 <dialog
   bind:this={lightboxEl}
   class="lightbox"
-  onclick={(e) => {
-    if (e.target === lightboxEl) lightboxEl?.close();
-  }}
+  aria-label="Image viewer"
+  closedby="any"
+  onclose={resetLightboxTransform}
+  onclick={handleLightboxBackdropClick}
 >
-  <button type="button" class="lightbox-close" onclick={() => lightboxEl?.close()} aria-label="Close image">
-    <Icon name="x" size={20} />
+  <button
+    type="button"
+    class="lightbox-close"
+    onclick={closeLightbox}
+    aria-label="Close image"
+    title="Close"
+  >
+    <Icon name="x" size={22} />
   </button>
   {#if lightboxSrc}
-    <img src={lightboxSrc} alt={lightboxAlt} class="lightbox-img" referrerpolicy="no-referrer" />
+    <div
+      class={['lightbox-stage', lightboxScale > 1 && 'is-zoomed', lightboxDragging && 'is-dragging']}
+      role="presentation"
+      onclick={handleLightboxBackdropClick}
+    >
+      <img
+        bind:this={lightboxImgEl}
+        src={lightboxSrc}
+        alt={lightboxAlt}
+        class={['lightbox-img', lightboxScale > 1 && 'is-zoomed', lightboxDragging && 'is-dragging']}
+        style:transform={`translate3d(${lightboxTx}px, ${lightboxTy}px, 0) scale(${lightboxScale})`}
+        referrerpolicy="no-referrer"
+        draggable="false"
+        onpointerdown={handleLightboxPointerDown}
+        onpointermove={handleLightboxPointerMove}
+        onpointerup={handleLightboxPointerUp}
+        onpointercancel={handleLightboxPointerCancel}
+      />
+    </div>
   {/if}
 </dialog>
 
@@ -655,6 +822,16 @@
     max-width: 100%;
   }
 
+  .lead-img-btn {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    cursor: zoom-in;
+    touch-action: manipulation;
+  }
+
   .lead-img {
     width: 100%;
     max-height: 440px;
@@ -753,6 +930,7 @@
     border-radius: var(--radius-sm);
     margin-block: 14px;
     cursor: zoom-in;
+    touch-action: manipulation;
   }
 
   .reader-prose :global(figure) {
@@ -881,36 +1059,105 @@
   }
 
   .lightbox {
-    max-width: 96vw;
-    max-height: 92vh;
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
     padding: 0;
     border: none;
     background: transparent;
-    overflow: visible;
+    overflow: hidden;
+  }
+
+  .lightbox[open] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
 
   .lightbox::backdrop {
-    background-color: rgba(0, 0, 0, 0.88);
+    background-color: rgba(0, 0, 0, 0.92);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+
+  .lightbox-stage {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+      max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    overflow: hidden;
+    touch-action: manipulation;
+  }
+
+  .lightbox-stage.is-zoomed {
+    touch-action: none;
   }
 
   .lightbox-img {
-    max-width: 94vw;
-    max-height: 88vh;
+    max-width: 100%;
+    max-height: 100%;
     border-radius: 8px;
     object-fit: contain;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    transform-origin: center center;
+    cursor: zoom-in;
+    touch-action: manipulation;
+    will-change: transform;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .lightbox-img {
+      transition: transform 220ms cubic-bezier(0.2, 0, 0, 1);
+    }
+  }
+
+  .lightbox-img.is-zoomed {
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .lightbox-img.is-dragging {
+    cursor: grabbing;
+    transition: none;
   }
 
   .lightbox-close {
     position: fixed;
-    inset-block-start: 16px;
-    inset-inline-end: 16px;
-    width: 40px;
-    height: 40px;
+    inset-block-start: max(16px, env(safe-area-inset-top));
+    inset-inline-end: max(16px, env(safe-area-inset-right));
+    z-index: 2;
+    width: 44px;
+    height: 44px;
     border-radius: var(--radius-pill);
-    background-color: rgba(255, 255, 255, 0.16);
+    border: 1px solid transparent;
+    background-color: rgba(20, 20, 20, 0.78);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
     color: #ffffff;
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    transition: background-color 140ms ease, transform 120ms ease;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .lightbox-close:hover {
+      background-color: rgba(44, 44, 44, 0.9);
+    }
+  }
+
+  .lightbox-close:active {
+    transform: scale(0.95);
   }
 </style>
