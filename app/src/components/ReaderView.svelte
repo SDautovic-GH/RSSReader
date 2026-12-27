@@ -41,6 +41,7 @@
   let didDrag = false;
   let leadFailed = $state(false);
   let bodyHasMedia = $state(false);
+  let bodyMediaChecked = $state(true);
   let swipeAnim = $state<'next' | 'prev' | null>(null);
   let swipeTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -313,44 +314,64 @@
     const target = bodyEl;
     if (!target || !html) {
       bodyHasMedia = false;
+      bodyMediaChecked = true;
       return;
     }
 
     let cancelled = false;
+    bodyMediaChecked = false;
     void safeSetHTML(target, html, {
       elements: READER_ELEMENTS,
       attributes: READER_ATTRIBUTES,
-    }).then(() => {
+    }).then(async () => {
       if (cancelled || !target.isConnected) return;
       cleanStoryBody(target, story, isNewsletter);
-      const refreshBodyMedia = () => {
-        bodyHasMedia =
-          Boolean(target.querySelector('video, picture')) ||
-          Array.from(target.querySelectorAll('img')).some(
-            (i) => !i.hasAttribute('data-broken') && !(i.complete && i.naturalWidth === 0 && i.currentSrc),
-          );
-      };
-      refreshBodyMedia();
       target.querySelectorAll('img').forEach((img) => {
         img.addEventListener('error', () => {
           img.setAttribute('data-broken', '1');
           const fig = img.closest('figure');
           if (fig && !fig.querySelector('img:not([data-broken])')) fig.remove();
           else img.remove();
-          // Fall back to the feed's lead image when every body image fails to load.
-          refreshBodyMedia();
         });
         img.addEventListener('click', (e) => {
           const src = img.currentSrc || img.src;
           openLightbox(src, img.alt || '', e.clientX, e.clientY);
         });
       });
+      const hasMedia = await probeBodyMedia(target);
+      if (cancelled) return;
+      bodyHasMedia = hasMedia;
+      bodyMediaChecked = true;
     });
 
     return () => {
       cancelled = true;
     };
   });
+
+  // Related-story thumbnails and icons are not article imagery; only a substantial body image replaces the feed's lead image.
+  const MIN_BODY_IMAGE_WIDTH = 300;
+
+  async function probeBodyMedia(root: HTMLElement): Promise<boolean> {
+    if (root.querySelector('video, picture')) return true;
+    const srcs = Array.from(root.querySelectorAll('img'))
+      .map((i) => i.currentSrc || i.getAttribute('src') || '')
+      .filter((s) => s && !s.startsWith('data:'))
+      .slice(0, 12);
+    if (!srcs.length) return false;
+    const probes = srcs.map(
+      (src) =>
+        new Promise<boolean>((resolve) => {
+          const probe = new Image();
+          probe.referrerPolicy = 'no-referrer';
+          probe.onload = () => resolve(probe.naturalWidth >= MIN_BODY_IMAGE_WIDTH);
+          probe.onerror = () => resolve(false);
+          probe.src = src;
+        }),
+    );
+    const timeout = new Promise<boolean>((resolve) => setTimeout(() => resolve(true), 3000));
+    return Promise.race([Promise.all(probes).then((r) => r.some(Boolean)), timeout]);
+  }
 
   const dateText = $derived.by(() => {
     if (!story.publishedAt) return '';
@@ -364,7 +385,7 @@
   });
 
   const showLeadImage = $derived(
-    appStore.showImages && isSafeHttpUrl(story.image) && !leadFailed && !bodyHasMedia,
+    appStore.showImages && isSafeHttpUrl(story.image) && !leadFailed && bodyMediaChecked && !bodyHasMedia,
   );
 </script>
 
