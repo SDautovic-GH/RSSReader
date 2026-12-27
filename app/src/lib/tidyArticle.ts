@@ -302,6 +302,10 @@ function stripRepeatedHeader(root: HTMLElement, story: Story | null | undefined)
 
 function initBodyImages(root: HTMLElement, story: Story | null | undefined): void {
   const baseHref = story?.link && /^https?:\/\//i.test(story.link) ? story.link : '';
+  // `sizes="auto"` needs width/height attributes (stripped above); without them lazy images collapse to a 300x150 box and distort.
+  root.querySelectorAll('img[sizes], source[sizes]').forEach((el) => {
+    if (/\bauto\b/i.test(el.getAttribute('sizes') || '')) el.setAttribute('sizes', '100vw');
+  });
   root.querySelectorAll('img').forEach((img) => {
     img.setAttribute('loading', 'lazy');
     img.setAttribute('referrerpolicy', 'no-referrer');
