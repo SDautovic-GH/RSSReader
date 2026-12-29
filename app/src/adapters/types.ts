@@ -29,6 +29,7 @@ export interface DataAdapter {
   addFeed(uid: string, feed: Feed): Promise<Feed>;
   updateFeed(uid: string, feed: Feed, oldDocId?: string): Promise<Feed>;
   deleteFeed(uid: string, docId: string): Promise<void>;
+  fetchReadState(uid: string): Promise<ReadStateSnapshot>;
   subscribeReadState(
     uid: string,
     onUpdate: (state: ReadStateSnapshot) => void,

@@ -313,6 +313,10 @@ export class LocalAdapter implements DataAdapter {
     if (match) await db.delete('feeds', match.url);
   }
 
+  async fetchReadState(): Promise<ReadStateSnapshot> {
+    return { readHashes: [], readLinks: [], readLaterLinks: [] };
+  }
+
   subscribeReadState(_uid: string, onUpdate: (state: ReadStateSnapshot) => void): Unsubscribe {
     onUpdate({ readHashes: [], readLinks: [], readLaterLinks: [] });
     return () => {};

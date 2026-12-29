@@ -284,6 +284,22 @@ export class FirebaseAdapter implements DataAdapter {
     await deleteDoc(this.userDoc(uid, 'feeds', docId));
   }
 
+  private parseReadStateDoc(data?: Record<string, unknown>): ReadStateSnapshot {
+    if (!data) {
+      return { readHashes: [], readLinks: [], readLaterLinks: [] };
+    }
+    return {
+      readHashes: Array.isArray(data.readHashes) ? (data.readHashes as string[]) : [],
+      readLinks: Array.isArray(data.readLinks) ? (data.readLinks as string[]) : [],
+      readLaterLinks: Array.isArray(data.readLaterLinks) ? (data.readLaterLinks as string[]) : [],
+    };
+  }
+
+  async fetchReadState(uid: string): Promise<ReadStateSnapshot> {
+    const snap = await getDoc(this.userDoc(uid, 'state', 'readState'));
+    return this.parseReadStateDoc(snap.exists() ? (snap.data() as Record<string, unknown>) : undefined);
+  }
+
   subscribeReadState(
     uid: string,
     onUpdate: (state: ReadStateSnapshot) => void,
@@ -293,16 +309,9 @@ export class FirebaseAdapter implements DataAdapter {
     return onSnapshot(
       stateRef,
       (snap) => {
-        if (!snap.exists()) {
-          onUpdate({ readHashes: [], readLinks: [], readLaterLinks: [] });
-          return;
-        }
-        const data = snap.data() as Record<string, unknown>;
-        onUpdate({
-          readHashes: Array.isArray(data.readHashes) ? (data.readHashes as string[]) : [],
-          readLinks: Array.isArray(data.readLinks) ? (data.readLinks as string[]) : [],
-          readLaterLinks: Array.isArray(data.readLaterLinks) ? (data.readLaterLinks as string[]) : [],
-        });
+        onUpdate(
+          this.parseReadStateDoc(snap.exists() ? (snap.data() as Record<string, unknown>) : undefined),
+        );
       },
       (err) => onError?.(err),
     );

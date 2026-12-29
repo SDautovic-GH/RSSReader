@@ -62,6 +62,7 @@ import type {
   PodcastSortMode,
   ReadingTallyDeviceEntry,
   ReadingWidth,
+  ReadStateSnapshot,
   Story,
   SyncStatus,
   TextScale,
@@ -77,9 +78,19 @@ const THREE_DAYS_MS = 3 * ONE_DAY_MS;
 const META_CLOUD_TS = 'cloud_stories_ts';
 const META_CLOUD_V = 'cloud_stories_v2';
 const META_READ_HASHES = 'read_hashes';
+const META_PENDING_READ = 'pending_read_hashes';
+const META_PENDING_UNREAD = 'pending_unread_hashes';
 const META_AUDIO_PROGRESS = 'audio_progress';
 const META_INTRO_SKIP = 'podcast_intro_skip';
 const META_READING_LOG = 'brief_reading_log';
+
+function setsEqual(a: Set<string>, b: Set<string>): boolean {
+  if (a.size !== b.size) return false;
+  for (const v of a) {
+    if (!b.has(v)) return false;
+  }
+  return true;
+}
 
 function getOrCreateDeviceId(): string {
   try {
@@ -342,6 +353,10 @@ class AppStore {
   private initialized = false;
   private currentUid: string | null = null;
   private storyMap = new Map<string, Story>();
+  private pendingRead = new Set<string>();
+  private pendingUnread = new Set<string>();
+  private flushingReadOps: Promise<void> | null = null;
+  private lastReadSyncAt = 0;
 
   constructor() {
     const lastView = readLastView();
@@ -780,6 +795,8 @@ class AppStore {
       cachedFeeds,
       cachedStories,
       cachedHashes,
+      cachedPendingRead,
+      cachedPendingUnread,
       cachedReadLater,
       cachedSaved,
       cachedHistory,
@@ -793,6 +810,8 @@ class AppStore {
       db.getAll<Feed>('feeds'),
       db.getAll<Story>('stories'),
       db.getMeta<string[]>(META_READ_HASHES),
+      db.getMeta<string[]>(META_PENDING_READ),
+      db.getMeta<string[]>(META_PENDING_UNREAD),
       db.getAll<BucketItem>('readLater'),
       db.getAll<BucketItem>('saved'),
       db.getAll<HistoryItem>('history'),
@@ -811,8 +830,20 @@ class AppStore {
       this.stories = cachedStories;
       if (this.pinnedTopLinks.length === 0) this.recomputeTopStories();
     }
-    if (Array.isArray(cachedHashes) && cachedHashes.length > 0) {
-      this.readHashes = new Set(cachedHashes);
+    if (Array.isArray(cachedPendingRead)) {
+      this.pendingRead = new Set(cachedPendingRead.filter(Boolean));
+    }
+    if (Array.isArray(cachedPendingUnread)) {
+      this.pendingUnread = new Set(cachedPendingUnread.filter(Boolean));
+    }
+    if (
+      (Array.isArray(cachedHashes) && cachedHashes.length > 0) ||
+      this.pendingRead.size > 0
+    ) {
+      const merged = new Set(Array.isArray(cachedHashes) ? cachedHashes : []);
+      for (const h of this.pendingRead) merged.add(h);
+      for (const h of this.pendingUnread) merged.delete(h);
+      this.readHashes = merged;
     }
     if (cachedReadLater.length > 0) this.readLaterRaw = cachedReadLater;
     if (cachedSaved.length > 0) this.savedRaw = cachedSaved;
@@ -867,17 +898,12 @@ class AppStore {
       this.adapter.subscribeReadState(
         uid,
         (state) => {
-          const next = new Set(this.readHashes);
-          for (const h of state.readHashes) next.add(h);
-          for (const url of state.readLinks) next.add(hashLink(url));
-          if (next.size !== this.readHashes.size) {
-            this.readHashes = next;
-            void db.setMeta(META_READ_HASHES, Array.from(next));
-          }
+          this.applyRemoteReadState(state);
         },
         (err) => console.warn('[readState]', err.message),
       ),
     );
+    void this.flushPendingReadOps();
 
     void this.adapter
       .loadUiPrefs(uid)
@@ -1039,12 +1065,13 @@ class AppStore {
       const sinceMs = !isCold && storedTs && storedTs >= fallbackTs ? storedTs : fallbackTs;
 
       const feedsPromise = this.adapter.fetchFeeds(uid);
+      const readStatePromise = this.syncReadStateNow(true);
       const cloudPromise = this.adapter.pullCloudStories(uid, sinceMs, isCold);
       const knownFeeds = this.feeds.length > 0 ? this.feeds : await feedsPromise;
       const clientPromise = fetchAllClientFeeds(knownFeeds);
 
       const [remoteFeeds, { stories: cloudIncoming, maxFetchedAt }, clientIncoming] =
-        await Promise.all([feedsPromise, cloudPromise, clientPromise]);
+        await Promise.all([feedsPromise, cloudPromise, clientPromise, readStatePromise]);
 
       if (remoteFeeds.length > 0) {
         this.feeds = remoteFeeds;
@@ -1140,15 +1167,141 @@ class AppStore {
     }, 5000);
   }
 
+  private persistPendingReadOps(): void {
+    void Promise.all([
+      db.setMeta(META_PENDING_READ, Array.from(this.pendingRead)),
+      db.setMeta(META_PENDING_UNREAD, Array.from(this.pendingUnread)),
+    ]);
+  }
+
+  private enqueueReadOps(hashes: string[], isRead: boolean): void {
+    const clean = hashes.filter(Boolean);
+    if (clean.length === 0) return;
+    if (isRead) {
+      for (const h of clean) {
+        this.pendingRead.add(h);
+        this.pendingUnread.delete(h);
+      }
+    } else {
+      for (const h of clean) {
+        this.pendingUnread.add(h);
+        this.pendingRead.delete(h);
+      }
+    }
+    this.persistPendingReadOps();
+  }
+
+  private applyRemoteReadState(state: ReadStateSnapshot): void {
+    if (this.mode !== 'cloud') return;
+    const remote = new Set<string>(state.readHashes);
+    for (const url of state.readLinks) remote.add(hashLink(url));
+
+    let pendingChanged = false;
+    for (const h of this.pendingRead) {
+      if (remote.has(h)) {
+        this.pendingRead.delete(h);
+        pendingChanged = true;
+      }
+    }
+    for (const h of this.pendingUnread) {
+      if (!remote.has(h)) {
+        this.pendingUnread.delete(h);
+        pendingChanged = true;
+      }
+    }
+    if (pendingChanged) this.persistPendingReadOps();
+
+    const next = new Set<string>(remote);
+    for (const h of this.pendingRead) next.add(h);
+    for (const h of this.pendingUnread) next.delete(h);
+
+    if (!setsEqual(next, this.readHashes)) {
+      this.readHashes = next;
+      void db.setMeta(META_READ_HASHES, Array.from(next));
+    }
+  }
+
+  private async flushPendingReadOps(): Promise<void> {
+    if (this.mode !== 'cloud' || !this.adapter || !this.user) return;
+    if (this.pendingRead.size === 0 && this.pendingUnread.size === 0) return;
+    if (this.flushingReadOps) return this.flushingReadOps;
+
+    const uid = this.user.uid;
+    const adapter = this.adapter;
+    const run = (async () => {
+      const toRead = Array.from(this.pendingRead);
+      const toUnread = Array.from(this.pendingUnread);
+      let changed = false;
+
+      if (toRead.length > 0) {
+        try {
+          await adapter.markReadHashes(uid, toRead, true);
+          for (const h of toRead) {
+            if (this.pendingRead.delete(h)) changed = true;
+          }
+        } catch (err) {
+          console.warn('[flushReadOps:read]', err);
+        }
+      }
+
+      if (toUnread.length > 0) {
+        try {
+          await adapter.markReadHashes(uid, toUnread, false);
+          for (const h of toUnread) {
+            if (this.pendingUnread.delete(h)) changed = true;
+          }
+        } catch (err) {
+          console.warn('[flushReadOps:unread]', err);
+        }
+      }
+
+      if (changed) this.persistPendingReadOps();
+    })().finally(() => {
+      this.flushingReadOps = null;
+    });
+
+    this.flushingReadOps = run;
+    return run;
+  }
+
+  async syncReadStateNow(force = false): Promise<void> {
+    if (this.mode !== 'cloud' || !this.adapter || !this.user) return;
+    const now = Date.now();
+    const hasPending = this.pendingRead.size > 0 || this.pendingUnread.size > 0;
+    if (!force && !hasPending && now - this.lastReadSyncAt < 3000) return;
+    this.lastReadSyncAt = now;
+
+    await this.flushPendingReadOps();
+    try {
+      const state = await this.adapter.fetchReadState(this.user.uid);
+      this.applyRemoteReadState(state);
+    } catch (err) {
+      console.warn('[syncReadState]', err);
+    }
+  }
+
+  handleAppResume(reason: 'visible' | 'online' = 'visible'): void {
+    if (!this.adapter || !this.user || this.mode !== 'cloud') return;
+    void this.syncReadStateNow(reason === 'online');
+    if (
+      this.autoRefresh > 0 &&
+      this.syncStatus !== 'syncing' &&
+      (!this.lastSyncedAt || Date.now() - this.lastSyncedAt >= this.autoRefresh * 60_000)
+    ) {
+      void this.refresh();
+    }
+  }
+
   async markRead(story: Story, silent = false): Promise<void> {
     if (!this.adapter || !this.user || !story.link) return;
     if (!silent) this.logReading(story, false);
     const h = hashLink(story.link);
-    if (this.readHashes.has(h) && silent) return;
+    if (this.readHashes.has(h) && !this.pendingRead.has(h) && silent) return;
     const next = new Set(this.readHashes);
     next.add(h);
     this.readHashes = next;
     void db.setMeta(META_READ_HASHES, Array.from(next));
+    this.enqueueReadOps([h], true);
 
     const uid = this.user.uid;
     const histItem: HistoryItem = {
@@ -1167,7 +1320,7 @@ class AppStore {
 
     try {
       await Promise.all([
-        this.adapter.markReadHash(uid, h, true),
+        this.flushPendingReadOps(),
         this.adapter.saveHistoryItem(uid, histItem),
       ]);
     } catch (err) {
@@ -1205,9 +1358,10 @@ class AppStore {
     for (const h of hashes) next.add(h);
     this.readHashes = next;
     void db.setMeta(META_READ_HASHES, Array.from(next));
+    this.enqueueReadOps(hashes, true);
 
     try {
-      await this.adapter.markReadHashes(uid, hashes, true);
+      await this.flushPendingReadOps();
       const now = Date.now();
       // Save history for up to 50 items to stay snappy.
       const histItems: HistoryItem[] = targets.slice(0, 50).map((s) => ({
@@ -1241,7 +1395,8 @@ class AppStore {
     for (const h of hashes) next.delete(h);
     this.readHashes = next;
     void db.setMeta(META_READ_HASHES, Array.from(next));
-    await this.adapter.markReadHashes(this.user.uid, hashes, false).catch((e) => console.warn(e));
+    this.enqueueReadOps(hashes, false);
+    await this.flushPendingReadOps();
   }
 
   private async unmarkRead(link: string, hash: string): Promise<void> {
@@ -1250,12 +1405,13 @@ class AppStore {
     next.delete(hash);
     this.readHashes = next;
     void db.setMeta(META_READ_HASHES, Array.from(next));
+    this.enqueueReadOps([hash], false);
     this.historyRaw = this.historyRaw.filter((i) => i.link !== link);
     void db.delete('history', link);
     const uid = this.user.uid;
     try {
       await Promise.all([
-        this.adapter.markReadHash(uid, hash, false),
+        this.flushPendingReadOps(),
         this.adapter.deleteHistoryItem(uid, link),
       ]);
     } catch (err) {

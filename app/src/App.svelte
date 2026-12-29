@@ -366,9 +366,24 @@
     };
     window.addEventListener('keydown', onKeyDown);
 
+    const onVisibilityChange = () => {
+      if (!document.hidden) appStore.handleAppResume('visible');
+    };
+    const onPageShow = () => appStore.handleAppResume('visible');
+    const onWindowFocus = () => appStore.handleAppResume('visible');
+    const onOnline = () => appStore.handleAppResume('online');
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pageshow', onPageShow);
+    window.addEventListener('focus', onWindowFocus);
+    window.addEventListener('online', onOnline);
+
     return () => {
       mq.removeEventListener('change', onSchemeChange);
       window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pageshow', onPageShow);
+      window.removeEventListener('focus', onWindowFocus);
+      window.removeEventListener('online', onOnline);
       window.removeEventListener('scroll', updateJumpTop);
       scroller?.removeEventListener('scroll', updateJumpTop);
       scroller?.removeEventListener('touchstart', onPtrStart);
