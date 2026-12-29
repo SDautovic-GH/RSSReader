@@ -62,6 +62,11 @@ function normalizeReadingWidth(val: unknown): ReadingWidth {
   return val === 'narrow' || val === 'wide' ? val : 'standard';
 }
 
+function normalizeDefaultPlaybackRate(val: unknown): number {
+  const n = Number(val);
+  return n === 1.25 || n === 1.5 || n === 1.75 || n === 2 ? n : 1;
+}
+
 function normalizePictureMode(val: unknown, showImagesFallback?: boolean): PictureMode {
   if (val === 'off' || val === 'small' || val === 'large') return val;
   return showImagesFallback === false ? 'off' : 'large';
@@ -118,6 +123,9 @@ export function defaultBootConfig(): BootConfig {
     sortOrder: 'asc',
     dedupTitles: true,
     showTopStories: true,
+    hideSocialReposts: false,
+    showPlayedAudio: false,
+    defaultPlaybackRate: 1,
     podcastSort: 'newest',
   };
 }
@@ -164,6 +172,9 @@ export function readBootConfig(): BootConfig {
       sortOrder: needsV3 ? 'asc' : normalizeSortOrder(parsed.sortOrder),
       dedupTitles: parsed.dedupTitles !== false,
       showTopStories: parsed.showTopStories !== false,
+      hideSocialReposts: Boolean(parsed.hideSocialReposts),
+      showPlayedAudio: Boolean(parsed.showPlayedAudio),
+      defaultPlaybackRate: normalizeDefaultPlaybackRate(parsed.defaultPlaybackRate),
       podcastSort: normalizePodcastSort(parsed.podcastSort),
     };
     if (prevVer !== PREFS_VERSION) {

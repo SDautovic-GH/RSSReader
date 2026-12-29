@@ -615,6 +615,22 @@
                 ></button>
               </div>
 
+              <div class="settings-row">
+                <div class="settings-row-copy">
+                  <span class="settings-item-label">Hide social reposts</span>
+                  <p class="settings-hint">Keep Today focused on original posts</p>
+                </div>
+                <button
+                  type="button"
+                  class="toggle-switch"
+                  data-on={appStore.hideSocialReposts ? 'true' : 'false'}
+                  role="switch"
+                  aria-checked={appStore.hideSocialReposts}
+                  aria-label="Hide social reposts"
+                  onclick={() => appStore.setHideSocialReposts(!appStore.hideSocialReposts)}
+                ></button>
+              </div>
+
               <div class="settings-row settings-row-stacked">
                 <div class="settings-row-copy">
                   <label class="settings-item-label" for="mute-word-input">Muted words</label>
@@ -684,6 +700,25 @@
               </div>
 
               <div class="settings-row">
+                <label class="settings-item-label" for="pref-default-speed">Default playback speed</label>
+                <select
+                  id="pref-default-speed"
+                  class="settings-select"
+                  value={String(appStore.defaultPlaybackRate)}
+                  onchange={(e) =>
+                    appStore.setDefaultPlaybackRate(
+                      Number((e.currentTarget as HTMLSelectElement).value),
+                    )}
+                >
+                  <option value="1">1×</option>
+                  <option value="1.25">1.25×</option>
+                  <option value="1.5">1.5×</option>
+                  <option value="1.75">1.75×</option>
+                  <option value="2">2×</option>
+                </select>
+              </div>
+
+              <div class="settings-row">
                 <div class="settings-row-copy">
                   <span class="settings-item-label">Auto-mark read when finished</span>
                   <p class="settings-hint">Mark Listen Later articles read on completion</p>
@@ -711,7 +746,7 @@
                   role="switch"
                   aria-checked={appStore.showPlayedAudio}
                   aria-label="Show played episodes"
-                  onclick={() => (appStore.showPlayedAudio = !appStore.showPlayedAudio)}
+                  onclick={() => appStore.setShowPlayedAudio(!appStore.showPlayedAudio)}
                 ></button>
               </div>
 

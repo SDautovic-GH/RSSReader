@@ -101,8 +101,8 @@ Responsive master-detail native `<dialog>` — **2-pane sidebar + detail** on de
 | Group | Category | Settings |
 | :--- | :--- | :--- |
 | **Preferences** | **Appearance** | **Theme** (`Auto` / `Light` / `Dark` / `Sepia`), **App Zoom** (`100%–150%`, default `110%`), **Font** (`San Francisco`, `Inter`, `Georgia`, `Charter`, `Rounded`), **Title Size** & **Text Size** (`Default` / `Large`), **Line Spacing** (`Default` / `Relaxed`), **Reading Width** (desktop only: `Narrow` / `Standard` / `Wide`), **Show source icons**. |
-| **Preferences** | **Reading & Cards** | **Top Stories** toggle, **Pictures** (`Off` / `Small` / `Large`), **Merge heading with text**, **Feed preview lines** (default `4`), **Social preview lines** (default `10`), **Sort order** (default `Oldest first`), **Deduplicate by title**, **Muted words** chip manager. |
-| **Preferences** | **Voice & Audio** | **Voice** (Chirp 3 HD / WaveNet), **Auto-mark read when finished**, **Show played episodes**, **Private Podcast RSS** (Copy / Rotate token). |
+| **Preferences** | **Reading & Cards** | **Top Stories** toggle, **Pictures** (`Off` / `Small` / `Large`), **Merge heading with text**, **Feed preview lines** (default `4`), **Social preview lines** (default `10`), **Sort order** (default `Oldest first`), **Deduplicate by title**, **Hide social reposts** (default off), **Muted words** chip manager. |
+| **Preferences** | **Voice & Audio** | **Voice** (Chirp 3 HD / WaveNet), **Default playback speed** (`1×` / `1.25×` / `1.5×` / `1.75×` / `2×`), **Auto-mark read when finished**, **Show played episodes** (persisted), **Private Podcast RSS** (Copy / Rotate token). |
 | **Library** | **Feeds** | Add feed (`@handle`, `medium:`, `youtube:`, bare URL autodiscovery via `discoverFeed`), **OPML import & export**, section ordering (up/down), per-feed pre-fetch / edit / remove. |
 | **Library** | **Podcasts** | Add podcast, per-show intro skip (`0/15/30/60s`) & unsubscribe. |
 | **System** | **General & Account** | **Auto-Refresh** interval, full-width email & counts, Sync, Sign Out, Reset display defaults. |

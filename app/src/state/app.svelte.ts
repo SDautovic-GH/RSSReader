@@ -299,6 +299,8 @@ class AppStore {
   sortOrder = $state<'desc' | 'asc'>('asc');
   dedupTitles = $state(true);
   showTopStories = $state(true);
+  hideSocialReposts = $state(false);
+  defaultPlaybackRate = $state(1);
   readingLogVersion = $state(0);
   autoRefresh = $state(30);
   muteWords = $state<string[]>([]);
@@ -367,6 +369,9 @@ class AppStore {
     this.sortOrder = boot.sortOrder;
     this.dedupTitles = boot.dedupTitles;
     this.showTopStories = boot.showTopStories;
+    this.hideSocialReposts = boot.hideSocialReposts;
+    this.showPlayedAudio = boot.showPlayedAudio;
+    this.defaultPlaybackRate = boot.defaultPlaybackRate;
     this.podcastSort = boot.podcastSort;
   }
 
@@ -449,6 +454,7 @@ class AppStore {
   );
 
   private isMuted(story: Story): boolean {
+    if (this.hideSocialReposts && story.repostBy) return true;
     if (this.muteWords.length === 0) return false;
     const hay = `${story.title} ${story.excerpt} ${story.source}`.toLowerCase();
     return this.muteWords.some((w) => w && hay.includes(w.toLowerCase()));
@@ -736,6 +742,9 @@ class AppStore {
       sortOrder: this.sortOrder,
       dedupTitles: this.dedupTitles,
       showTopStories: this.showTopStories,
+      hideSocialReposts: this.hideSocialReposts,
+      showPlayedAudio: this.showPlayedAudio,
+      defaultPlaybackRate: this.defaultPlaybackRate,
       podcastSort: this.podcastSort,
     };
   }
@@ -1567,6 +1576,7 @@ class AppStore {
       artwork: item.image,
       duration: dur,
       link: item.link,
+      playbackRate: this.defaultPlaybackRate,
     });
   }
 
@@ -1604,7 +1614,7 @@ class AppStore {
       podcastId: ep.podcastId,
       episodeId: ep.id,
       introSkip: this.getPodcastIntroSkip(ep.podcastId),
-      playbackRate: show?.playbackRate,
+      playbackRate: show?.playbackRate ?? this.defaultPlaybackRate,
     });
   }
 
@@ -2427,8 +2437,25 @@ class AppStore {
     }
   }
 
+  setHideSocialReposts(hide: boolean): void {
+    this.hideSocialReposts = hide;
+    this.persistBoot();
+  }
+
+  setShowPlayedAudio(show: boolean): void {
+    this.showPlayedAudio = show;
+    this.persistBoot();
+  }
+
+  setDefaultPlaybackRate(rate: number): void {
+    const clean = rate === 1.25 || rate === 1.5 || rate === 1.75 || rate === 2 ? rate : 1;
+    this.defaultPlaybackRate = clean;
+    this.persistBoot();
+  }
+
   resetDisplayDefaults(): void {
     const d = defaultBootConfig();
+    this.theme = d.theme;
     this.titleScale = d.titleScale;
     this.textScale = d.textScale;
     this.lineSpacing = d.lineSpacing;
@@ -2444,6 +2471,7 @@ class AppStore {
     this.sortOrder = d.sortOrder;
     this.dedupTitles = d.dedupTitles;
     this.showTopStories = d.showTopStories;
+    this.hideSocialReposts = d.hideSocialReposts;
     applyBootPrefs(this.currentBootConfig());
     this.persistBoot();
     this.notify('Display defaults restored');

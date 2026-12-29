@@ -42,6 +42,9 @@ export interface BootConfig {
   sortOrder: 'desc' | 'asc';
   dedupTitles: boolean;
   showTopStories: boolean;
+  hideSocialReposts: boolean;
+  showPlayedAudio: boolean;
+  defaultPlaybackRate: number;
   podcastSort: PodcastSortMode;
 }
 
