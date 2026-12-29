@@ -3,7 +3,15 @@
   import { exportFeedsToOpml, parseOpmlFeeds } from '../lib/feedShortcuts';
   import { APP_VERSION } from '../lib/version';
   import { appStore } from '../state/app.svelte';
-  import type { Feed, PictureMode, PodcastShow, TextScale, ThemeMode } from '../types';
+  import type {
+    Feed,
+    LineSpacing,
+    PictureMode,
+    PodcastShow,
+    ReadingWidth,
+    TextScale,
+    ThemeMode,
+  } from '../types';
 
   type SettingsSection = 'appearance' | 'reading' | 'audio' | 'feeds' | 'podcasts' | 'account';
   type NavIcon = 'contrast' | 'bookshelf' | 'headphones' | 'rss' | 'podcast' | 'settings';
@@ -339,6 +347,7 @@
                   <option value="system">Auto</option>
                   <option value="light">Light</option>
                   <option value="dark">Dark</option>
+                  <option value="sepia">Sepia</option>
                 </select>
               </div>
 
@@ -422,6 +431,39 @@
                 >
                   <option value="default">Default</option>
                   <option value="comfortable">Large</option>
+                </select>
+              </div>
+
+              <div class="settings-row">
+                <label class="settings-item-label" for="pref-line-spacing">Line Spacing</label>
+                <select
+                  id="pref-line-spacing"
+                  class="settings-select"
+                  value={appStore.lineSpacing}
+                  onchange={(e) =>
+                    appStore.setLineSpacing(
+                      (e.currentTarget as HTMLSelectElement).value as LineSpacing,
+                    )}
+                >
+                  <option value="default">Default</option>
+                  <option value="relaxed">Relaxed</option>
+                </select>
+              </div>
+
+              <div class="settings-row desktop-only-row">
+                <label class="settings-item-label" for="pref-reading-width">Reading Width</label>
+                <select
+                  id="pref-reading-width"
+                  class="settings-select"
+                  value={appStore.readingWidth}
+                  onchange={(e) =>
+                    appStore.setReadingWidth(
+                      (e.currentTarget as HTMLSelectElement).value as ReadingWidth,
+                    )}
+                >
+                  <option value="narrow">Narrow</option>
+                  <option value="standard">Standard</option>
+                  <option value="wide">Wide</option>
                 </select>
               </div>
 
@@ -1280,8 +1322,12 @@
       background-color: rgba(255, 255, 255, 0.055);
     }
 
+    :global(:root.sepia) .settings-shell[data-mobile-level='root'] .nav-item {
+      background-color: rgba(44, 36, 27, 0.06);
+    }
+
     @media (prefers-color-scheme: dark) {
-      :global(:root:not(.light)) .settings-shell[data-mobile-level='root'] .nav-item {
+      :global(:root:not(.light):not(.sepia)) .settings-shell[data-mobile-level='root'] .nav-item {
         background-color: rgba(255, 255, 255, 0.055);
       }
     }
@@ -1368,8 +1414,12 @@
       background-color: rgba(255, 255, 255, 0.055);
     }
 
+    :global(:root.sepia) .settings-shell[data-mobile-level='root'] .nav-item {
+      background-color: rgba(44, 36, 27, 0.06);
+    }
+
     @media (prefers-color-scheme: dark) {
-      :global(:root:not(.light)) .settings-shell[data-mobile-level='root'] .nav-item {
+      :global(:root:not(.light):not(.sepia)) .settings-shell[data-mobile-level='root'] .nav-item {
         background-color: rgba(255, 255, 255, 0.055);
       }
     }
@@ -1432,8 +1482,12 @@
     background-color: rgba(255, 255, 255, 0.055);
   }
 
+  :global(:root.sepia) .settings-list {
+    background-color: rgba(44, 36, 27, 0.055);
+  }
+
   @media (prefers-color-scheme: dark) {
-    :global(:root:not(.light)) .settings-list {
+    :global(:root:not(.light):not(.sepia)) .settings-list {
       background-color: rgba(255, 255, 255, 0.055);
     }
   }
@@ -1857,9 +1911,15 @@
     }
 
     @media (prefers-color-scheme: dark) {
-      :global(:root:not(.light)) .feed-row:hover {
+      :global(:root:not(.light):not(.sepia)) .feed-row:hover {
         background-color: rgba(255, 255, 255, 0.03);
       }
+    }
+  }
+
+  @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
+    .desktop-only-row {
+      display: none;
     }
   }
 

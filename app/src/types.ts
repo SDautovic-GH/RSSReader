@@ -1,4 +1,4 @@
-export type ThemeMode = 'system' | 'dark' | 'light';
+export type ThemeMode = 'system' | 'dark' | 'light' | 'sepia';
 
 export type ActiveView =
   | 'today'
@@ -15,6 +15,8 @@ export type SyncStatus = 'idle' | 'hydrating' | 'syncing' | 'synced' | 'offline'
 export type AppMode = 'cloud' | 'local';
 
 export type TextScale = 'default' | 'comfortable';
+export type LineSpacing = 'default' | 'relaxed';
+export type ReadingWidth = 'narrow' | 'standard' | 'wide';
 export type PictureMode = 'off' | 'small' | 'large';
 export type ExcerptLines = number;
 export type PodcastSortMode = 'newest' | 'oldest' | 'by-show';
@@ -27,6 +29,8 @@ export interface BootConfig {
   followingCollapsed: boolean;
   titleScale: TextScale;
   textScale: TextScale;
+  lineSpacing: LineSpacing;
+  readingWidth: ReadingWidth;
   appZoom: number;
   fontFamily: string;
   showSourceIcons: boolean;

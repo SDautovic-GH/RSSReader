@@ -656,7 +656,7 @@
   .card-excerpt {
     font-family: var(--font-reading);
     font-size: calc(17px * var(--text-scale, 1) * var(--app-zoom, 1));
-    line-height: 1.5;
+    line-height: var(--preview-line-height, 1.5);
     color: var(--text-2);
     hanging-punctuation: first last;
     display: -webkit-box;
@@ -680,7 +680,7 @@
   .card-merged-copy {
     font-family: var(--font-reading);
     font-size: calc(17px * var(--text-scale, 1) * var(--app-zoom, 1));
-    line-height: 1.5;
+    line-height: var(--preview-line-height, 1.5);
     color: var(--text-2);
     hanging-punctuation: first last;
     display: -webkit-box;
@@ -899,8 +899,15 @@
     box-shadow: 0 18px 48px rgba(0, 0, 0, 0.62), inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
   }
 
+  :global(:root.sepia) .card-more-menu {
+    border: 1px solid rgba(44, 36, 27, 0.14);
+    background-color: rgba(244, 239, 230, 0.96);
+    color: #2c241b;
+    box-shadow: 0 18px 48px rgba(44, 36, 27, 0.18), inset 0 0.5px 0 rgba(255, 250, 240, 0.7);
+  }
+
   @media (prefers-color-scheme: dark) {
-    :global(:root:not(.light)) .card-more-menu {
+    :global(:root:not(.light):not(.sepia)) .card-more-menu {
       border: 1px solid rgba(255, 255, 255, 0.14);
       background-color: rgba(28, 28, 32, 0.94);
       color: #f5f5f7;

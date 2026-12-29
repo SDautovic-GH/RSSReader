@@ -1,8 +1,10 @@
 import type {
   BootConfig,
   ExcerptLines,
+  LineSpacing,
   PictureMode,
   PodcastSortMode,
+  ReadingWidth,
   TextScale,
   ThemeMode,
 } from '../types';
@@ -14,6 +16,17 @@ const DESKTOP_MQ = '(min-width: 901px), (hover: hover) and (pointer: fine)';
 const TEXT_SCALE_VALUES: Record<TextScale, number> = {
   default: 1,
   comfortable: 1.1176,
+};
+
+const LINE_SPACING_VALUES: Record<LineSpacing, { reader: string; paraGap: string; preview: string }> = {
+  default: { reader: '1.62', paraGap: '1.05em', preview: '1.5' },
+  relaxed: { reader: '1.8', paraGap: '1.3em', preview: '1.65' },
+};
+
+const READING_WIDTH_VALUES: Record<ReadingWidth, { content: string; reader: string }> = {
+  narrow: { content: '660px', reader: '604px' },
+  standard: { content: '760px', reader: '704px' },
+  wide: { content: '900px', reader: '844px' },
 };
 
 export const FONT_FAMILY_MAP: Record<string, string> = {
@@ -39,6 +52,14 @@ function ensureWebFontLoaded(key: string): void {
 
 function normalizeTextScale(val: unknown): TextScale {
   return val === 'comfortable' ? 'comfortable' : 'default';
+}
+
+function normalizeLineSpacing(val: unknown): LineSpacing {
+  return val === 'relaxed' ? 'relaxed' : 'default';
+}
+
+function normalizeReadingWidth(val: unknown): ReadingWidth {
+  return val === 'narrow' || val === 'wide' ? val : 'standard';
 }
 
 function normalizePictureMode(val: unknown, showImagesFallback?: boolean): PictureMode {
@@ -84,6 +105,8 @@ export function defaultBootConfig(): BootConfig {
     followingCollapsed: true,
     titleScale: 'default',
     textScale: 'default',
+    lineSpacing: 'default',
+    readingWidth: 'standard',
     appZoom: 110,
     fontFamily: 'system',
     showSourceIcons: true,
@@ -105,7 +128,10 @@ export function readBootConfig(): BootConfig {
     if (!raw) return defaultBootConfig();
     const parsed = JSON.parse(raw) as Partial<BootConfig>;
     const theme: ThemeMode =
-      parsed.theme === 'dark' || parsed.theme === 'light' || parsed.theme === 'system'
+      parsed.theme === 'dark' ||
+      parsed.theme === 'light' ||
+      parsed.theme === 'sepia' ||
+      parsed.theme === 'system'
         ? parsed.theme
         : 'system';
     const prevVer = Number(parsed.prefsVersion) || 0;
@@ -123,6 +149,8 @@ export function readBootConfig(): BootConfig {
       followingCollapsed: parsed.followingCollapsed !== false,
       titleScale: needsV2 ? 'default' : normalizeTextScale(parsed.titleScale),
       textScale: needsV2 ? 'default' : normalizeTextScale(parsed.textScale),
+      lineSpacing: normalizeLineSpacing(parsed.lineSpacing),
+      readingWidth: normalizeReadingWidth(parsed.readingWidth),
       appZoom: needsV2 ? 110 : normalizeAppZoom(parsed.appZoom),
       fontFamily: normalizeFontFamily(parsed.fontFamily),
       showSourceIcons: parsed.showSourceIcons !== false,
@@ -170,6 +198,19 @@ export function applyTextScale(scale: TextScale): void {
   document.documentElement.style.setProperty('--app-scale', String(num));
 }
 
+export function applyLineSpacing(spacing: LineSpacing): void {
+  const v = LINE_SPACING_VALUES[spacing] ?? LINE_SPACING_VALUES.default;
+  document.documentElement.style.setProperty('--reader-line-height', v.reader);
+  document.documentElement.style.setProperty('--reader-para-gap', v.paraGap);
+  document.documentElement.style.setProperty('--preview-line-height', v.preview);
+}
+
+export function applyReadingWidth(width: ReadingWidth): void {
+  const v = READING_WIDTH_VALUES[width] ?? READING_WIDTH_VALUES.standard;
+  document.documentElement.style.setProperty('--content-max-w', v.content);
+  document.documentElement.style.setProperty('--reader-max-w', v.reader);
+}
+
 export function applyExcerptLines(lines: number): void {
   document.documentElement.style.setProperty(
     '--excerpt-lines',
@@ -198,16 +239,25 @@ export function applyFontFamily(key: string): void {
 
 export function applyTheme(theme: ThemeMode): void {
   const root = document.documentElement;
-  root.classList.remove('dark', 'light');
+  root.classList.remove('dark', 'light', 'sepia');
   if (theme === 'dark') {
     root.classList.add('dark');
   } else if (theme === 'light') {
     root.classList.add('light');
+  } else if (theme === 'sepia') {
+    root.classList.add('sepia');
   }
 
   const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
   const resolvedDark = theme === 'dark' || (theme === 'system' && prefersDark);
-  const bg = resolvedDark ? (isDesktopDevice() ? '#0a0a0a' : '#000000') : '#ffffff';
+  const bg =
+    theme === 'sepia'
+      ? '#f4efe6'
+      : resolvedDark
+        ? isDesktopDevice()
+          ? '#0a0a0a'
+          : '#000000'
+        : '#ffffff';
 
   const metas = document.querySelectorAll('meta[name="theme-color"]');
   if (theme === 'system' && metas.length >= 2) {
@@ -228,6 +278,8 @@ export function applyBootPrefs(config: BootConfig): void {
   applyTheme(config.theme);
   applyTitleScale(config.titleScale);
   applyTextScale(config.textScale);
+  applyLineSpacing(config.lineSpacing);
+  applyReadingWidth(config.readingWidth);
   applyExcerptLines(config.excerptLines);
   applySocialExcerptLines(config.socialExcerptLines);
   applyAppZoom(config.appZoom);

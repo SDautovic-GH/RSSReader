@@ -29,6 +29,8 @@ import {
   applyBootPrefs,
   applyExcerptLines,
   applyFontFamily,
+  applyLineSpacing,
+  applyReadingWidth,
   applySidebarCollapsed,
   applySocialExcerptLines,
   applyTextScale,
@@ -52,12 +54,14 @@ import type {
   FolderGroup,
   HistoryItem,
   IntroSkipSeconds,
+  LineSpacing,
   PictureMode,
   PodcastEpisode,
   PodcastSearchResult,
   PodcastShow,
   PodcastSortMode,
   ReadingTallyDeviceEntry,
+  ReadingWidth,
   Story,
   SyncStatus,
   TextScale,
@@ -282,6 +286,8 @@ class AppStore {
   theme = $state<ThemeMode>('system');
   titleScale = $state<TextScale>('default');
   textScale = $state<TextScale>('default');
+  lineSpacing = $state<LineSpacing>('default');
+  readingWidth = $state<ReadingWidth>('standard');
   appZoom = $state(110);
   fontFamily = $state('system');
   showSourceIcons = $state(true);
@@ -348,6 +354,8 @@ class AppStore {
     this.followingCollapsed = boot.followingCollapsed;
     this.titleScale = boot.titleScale;
     this.textScale = boot.textScale;
+    this.lineSpacing = boot.lineSpacing;
+    this.readingWidth = boot.readingWidth;
     this.appZoom = boot.appZoom;
     this.fontFamily = boot.fontFamily;
     this.showSourceIcons = boot.showSourceIcons;
@@ -715,6 +723,8 @@ class AppStore {
       followingCollapsed: this.followingCollapsed,
       titleScale: this.titleScale,
       textScale: this.textScale,
+      lineSpacing: this.lineSpacing,
+      readingWidth: this.readingWidth,
       appZoom: this.appZoom,
       fontFamily: this.fontFamily,
       showSourceIcons: this.showSourceIcons,
@@ -2227,6 +2237,18 @@ class AppStore {
     this.persistBoot();
   }
 
+  setLineSpacing(spacing: LineSpacing): void {
+    this.lineSpacing = spacing;
+    applyLineSpacing(spacing);
+    this.persistBoot();
+  }
+
+  setReadingWidth(width: ReadingWidth): void {
+    this.readingWidth = width;
+    applyReadingWidth(width);
+    this.persistBoot();
+  }
+
   setAppZoom(pct: number): void {
     const clamped = Math.max(100, Math.min(150, Math.round(pct)));
     this.appZoom = clamped;
@@ -2409,6 +2431,8 @@ class AppStore {
     const d = defaultBootConfig();
     this.titleScale = d.titleScale;
     this.textScale = d.textScale;
+    this.lineSpacing = d.lineSpacing;
+    this.readingWidth = d.readingWidth;
     this.appZoom = d.appZoom;
     this.fontFamily = d.fontFamily;
     this.showSourceIcons = d.showSourceIcons;

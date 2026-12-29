@@ -949,7 +949,7 @@
   }
 
   .reader-article {
-    max-width: 704px;
+    max-width: var(--reader-max-w, 704px);
     width: 100%;
     margin-inline: auto;
     padding-block-end: 48px;
@@ -1062,7 +1062,7 @@
   .reader-prose {
     font-family: var(--font-reading);
     font-size: calc(17px * var(--text-scale, 1) * var(--app-zoom, 1));
-    line-height: 1.62;
+    line-height: var(--reader-line-height, 1.62);
     color: var(--text-reader-body);
     hanging-punctuation: first last;
     max-width: 100%;
@@ -1077,7 +1077,7 @@
   }
 
   .reader-prose :global(p) {
-    margin-block-end: 1.05em;
+    margin-block-end: var(--reader-para-gap, 1.05em);
   }
 
   .reader-prose :global(h1),
