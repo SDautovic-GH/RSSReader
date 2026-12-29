@@ -447,7 +447,63 @@ export function tidyEmail(root: HTMLElement): void {
   stripBlankAndSpacers(root);
 }
 
-function imgDedupKey(src: string): string {
+const LAZY_IMG_ATTRS = [
+  'data-original',
+  'data-lazy-src',
+  'data-src',
+  'data-hi-res-src',
+  'data-echo',
+  'data-lazy',
+  'data-image',
+];
+const LAZY_SRCSET_ATTRS = ['data-srcset', 'data-lazy-srcset'];
+
+/**
+ * Promotes lazy-loaded data-* image attributes into src/srcset before HTML sanitization strips data-*.
+ * Keeps parity with firebase-functions/index.js for unextracted RSS bodies.
+ */
+export function promoteLazyImageAttrs(html: string, baseUrl?: string): string {
+  if (!html || !/data-(?:original|lazy|src|hi-res|echo|image)/i.test(html)) return html;
+  const doc = new DOMParser().parseFromString(`<!doctype html><html><body>${html}</body></html>`, 'text/html');
+  const safeBase = baseUrl && /^https?:\/\//i.test(baseUrl) ? baseUrl : '';
+  let changed = false;
+
+  doc.body.querySelectorAll('img').forEach((img) => {
+    if (isPlaceholderSrc(img.getAttribute('src'))) {
+      for (const attr of LAZY_IMG_ATTRS) {
+        const raw = (img.getAttribute(attr) || '').trim();
+        if (!raw || isPlaceholderSrc(raw) || /^(?:javascript|vbscript):/i.test(raw)) continue;
+        let resolved = raw;
+        if (!/^(?:https?:|\/\/)/i.test(raw) && safeBase) {
+          try {
+            resolved = new URL(raw, safeBase).href;
+          } catch {
+            continue;
+          }
+        }
+        if (/^(?:https?:|\/\/)/i.test(resolved)) {
+          img.setAttribute('src', resolved);
+          changed = true;
+          break;
+        }
+      }
+    }
+
+    if (!img.getAttribute('srcset')) {
+      for (const attr of LAZY_SRCSET_ATTRS) {
+        const raw = (img.getAttribute(attr) || '').trim();
+        if (!raw || /^(?:javascript|vbscript):/i.test(raw)) continue;
+        img.setAttribute('srcset', raw);
+        changed = true;
+        break;
+      }
+    }
+  });
+
+  return changed ? doc.body.innerHTML : html;
+}
+
+export function imgDedupKey(src: string): string {
   try {
     const file = new URL(src, window.location.href).pathname.split('/').pop() || '';
     return file.toLowerCase().replace(/[-_]\d+x\d+(?=\.)/, '');

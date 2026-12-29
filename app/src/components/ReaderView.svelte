@@ -9,7 +9,12 @@
     isSafeHttpUrl,
     safeSetHTML,
   } from '../lib/sanitize';
-  import { cleanStoryBody, isNewsletterStory } from '../lib/tidyArticle';
+  import {
+    cleanStoryBody,
+    imgDedupKey,
+    isNewsletterStory,
+    promoteLazyImageAttrs,
+  } from '../lib/tidyArticle';
   import { appStore } from '../state/app.svelte';
   import type { Story } from '../types';
 
@@ -426,28 +431,34 @@
 
     let cancelled = false;
     bodyMediaChecked = false;
-    void safeSetHTML(target, html, {
+    const preparedHtml = promoteLazyImageAttrs(html, story.link);
+    void safeSetHTML(target, preparedHtml, {
       elements: READER_ELEMENTS,
       attributes: READER_ATTRIBUTES,
     }).then(async () => {
       if (cancelled || !target.isConnected) return;
       cleanStoryBody(target, story, isNewsletter);
+      const runProbe = async () => {
+        const hasMedia = await probeBodyMedia(target, story.image || '');
+        if (cancelled) return;
+        bodyHasMedia = hasMedia;
+        bodyMediaChecked = true;
+      };
       target.querySelectorAll('img').forEach((img) => {
         img.addEventListener('error', () => {
           img.setAttribute('data-broken', '1');
           const fig = img.closest('figure');
           if (fig && !fig.querySelector('img:not([data-broken])')) fig.remove();
           else img.remove();
+          // Re-check so the feed's lead image can fall back if the body hero image fails to load.
+          void runProbe();
         });
         img.addEventListener('click', (e) => {
           const src = img.currentSrc || img.src;
           openLightbox(src, img.alt || '', e.clientX, e.clientY);
         });
       });
-      const hasMedia = await probeBodyMedia(target);
-      if (cancelled) return;
-      bodyHasMedia = hasMedia;
-      bodyMediaChecked = true;
+      await runProbe();
     });
 
     return () => {
@@ -455,28 +466,95 @@
     };
   });
 
-  // Related-story thumbnails and icons are not article imagery; only a substantial body image replaces the feed's lead image.
+  // Related-story thumbnails and icons are not article imagery; only a matching photo
+  // or a substantial image near the top of the body replaces the feed's lead image.
   const MIN_BODY_IMAGE_WIDTH = 300;
+  const LEAD_IMAGE_MAX_PROSE_CHARS = 250;
 
-  async function probeBodyMedia(root: HTMLElement): Promise<boolean> {
-    if (root.querySelector('video, picture')) return true;
-    const srcs = Array.from(root.querySelectorAll('img'))
-      .map((i) => i.currentSrc || i.getAttribute('src') || '')
-      .filter((s) => s && !s.startsWith('data:'))
-      .slice(0, 12);
-    if (!srcs.length) return false;
-    const probes = srcs.map(
-      (src) =>
-        new Promise<boolean>((resolve) => {
-          const probe = new Image();
-          probe.referrerPolicy = 'no-referrer';
-          probe.onload = () => resolve(probe.naturalWidth >= MIN_BODY_IMAGE_WIDTH);
-          probe.onerror = () => resolve(false);
-          probe.src = src;
-        }),
-    );
-    const timeout = new Promise<boolean>((resolve) => setTimeout(() => resolve(true), 3000));
-    return Promise.race([Promise.all(probes).then((r) => r.some(Boolean)), timeout]);
+  function textCharsBefore(root: HTMLElement, el: Element): number {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let total = 0;
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (node.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) {
+        total += (node.textContent || '').trim().length;
+        if (total > LEAD_IMAGE_MAX_PROSE_CHARS) return total;
+      } else {
+        break;
+      }
+    }
+    return total;
+  }
+
+  function imgCandidateUrls(img: HTMLImageElement): string[] {
+    const urls: string[] = [];
+    const primary = img.currentSrc || img.getAttribute('src') || '';
+    if (primary && !primary.startsWith('data:')) urls.push(primary);
+    const srcset = img.getAttribute('srcset') || '';
+    for (const part of srcset.split(',')) {
+      const u = part.trim().split(/\s+/)[0];
+      if (u && !u.startsWith('data:')) urls.push(u);
+    }
+    const picture = img.closest('picture');
+    if (picture) {
+      picture.querySelectorAll('source[srcset]').forEach((source) => {
+        for (const part of (source.getAttribute('srcset') || '').split(',')) {
+          const u = part.trim().split(/\s+/)[0];
+          if (u && !u.startsWith('data:')) urls.push(u);
+        }
+      });
+    }
+    return urls;
+  }
+
+  async function probeBodyMedia(root: HTMLElement, leadImage: string): Promise<boolean> {
+    if (root.querySelector('video')) return true;
+    const leadKey = leadImage ? imgDedupKey(leadImage) : '';
+    const imgs = Array.from(root.querySelectorAll<HTMLImageElement>('img:not([data-broken])'));
+    const candidates: Array<{ img: HTMLImageElement; src: string }> = [];
+
+    for (const img of imgs) {
+      if (img.complete && img.naturalWidth === 0 && img.currentSrc) continue;
+      const urls = imgCandidateUrls(img);
+      const src = urls[0] || '';
+      if (!src) continue;
+      const matchesLead =
+        leadKey.length > 6 && urls.some((u) => imgDedupKey(u) === leadKey);
+      const isNearTop = textCharsBefore(root, img) <= LEAD_IMAGE_MAX_PROSE_CHARS;
+      if (!matchesLead && !isNearTop) continue;
+
+      if (img.complete && img.naturalWidth >= MIN_BODY_IMAGE_WIDTH) return true;
+      if (img.complete && img.naturalWidth > 0) continue;
+      candidates.push({ img, src });
+      if (candidates.length >= 6) break;
+    }
+
+    if (!candidates.length) return false;
+
+    return new Promise<boolean>((resolve) => {
+      let settled = false;
+      let remaining = candidates.length;
+      const done = (val: boolean) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(val);
+      };
+      // Fail-open to showing the feed's lead image on slow mobile connections instead of hiding all imagery.
+      const timer = setTimeout(() => done(false), 3000);
+      for (const { src } of candidates) {
+        const probe = new Image();
+        probe.referrerPolicy = 'no-referrer';
+        probe.onload = () => {
+          if (probe.naturalWidth >= MIN_BODY_IMAGE_WIDTH) done(true);
+          else if (--remaining === 0) done(false);
+        };
+        probe.onerror = () => {
+          if (--remaining === 0) done(false);
+        };
+        probe.src = src;
+      }
+    });
   }
 
   const dateText = $derived.by(() => {
