@@ -33,12 +33,21 @@
   let lastTapTime = 0;
   let lastTapX = 0;
   let lastTapY = 0;
+  const activePointers = new Map<number, { x: number; y: number }>();
   let dragPointerId: number | null = null;
   let dragStartX = 0;
   let dragStartY = 0;
   let dragOriginTx = 0;
   let dragOriginTy = 0;
   let didDrag = false;
+  let isPinching = false;
+  let pinchStartDist = 0;
+  let pinchStartScale = 1;
+  let pinchStartMidX = 0;
+  let pinchStartMidY = 0;
+  let pinchStartTx = 0;
+  let pinchStartTy = 0;
+  let suppressClickUntil = 0;
   let leadFailed = $state(false);
   let bodyHasMedia = $state(false);
   let bodyMediaChecked = $state(true);
@@ -47,6 +56,7 @@
 
   const LIGHTBOX_ZOOM = 2.5;
   const LIGHTBOX_MAX_ZOOM = 5;
+  const LIGHTBOX_PINCH_MAX_ZOOM = 8;
   const DOUBLE_TAP_MS = 350;
   const DOUBLE_TAP_DIST = 48;
 
@@ -55,7 +65,9 @@
     lightboxTx = 0;
     lightboxTy = 0;
     lightboxDragging = false;
+    activePointers.clear();
     dragPointerId = null;
+    isPinching = false;
     didDrag = false;
   }
 
@@ -78,7 +90,7 @@
   }
 
   function toggleLightboxZoomAt(clientX: number, clientY: number): void {
-    if (lightboxScale > 1) {
+    if (lightboxScale > 1.02) {
       resetLightboxTransform();
       return;
     }
@@ -89,6 +101,22 @@
     lightboxScale = target;
     lightboxTx = next.x;
     lightboxTy = next.y;
+  }
+
+  function beginPinchFromActivePointers(): void {
+    const pts = Array.from(activePointers.values());
+    if (pts.length < 2) return;
+    const [p1, p2] = pts;
+    pinchStartDist = Math.max(1, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+    pinchStartScale = lightboxScale;
+    pinchStartMidX = (p1.x + p2.x) / 2;
+    pinchStartMidY = (p1.y + p2.y) / 2;
+    pinchStartTx = lightboxTx;
+    pinchStartTy = lightboxTy;
+    isPinching = true;
+    lightboxDragging = true;
+    didDrag = true;
+    dragPointerId = null;
   }
 
   function openLightbox(src: string, alt: string, clientX = 0, clientY = 0): void {
@@ -110,18 +138,54 @@
   }
 
   function handleLightboxPointerDown(e: PointerEvent): void {
-    if (e.button !== 0 || lightboxScale <= 1) return;
-    dragPointerId = e.pointerId;
-    dragStartX = e.clientX;
-    dragStartY = e.clientY;
-    dragOriginTx = lightboxTx;
-    dragOriginTy = lightboxTy;
-    didDrag = false;
-    lightboxDragging = true;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     (e.currentTarget as HTMLElement | null)?.setPointerCapture?.(e.pointerId);
+
+    if (activePointers.size >= 2) {
+      beginPinchFromActivePointers();
+      return;
+    }
+
+    if (lightboxScale > 1.02) {
+      dragPointerId = e.pointerId;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
+      dragOriginTx = lightboxTx;
+      dragOriginTy = lightboxTy;
+      didDrag = false;
+      lightboxDragging = true;
+    } else {
+      dragPointerId = null;
+      didDrag = false;
+    }
   }
 
   function handleLightboxPointerMove(e: PointerEvent): void {
+    if (!activePointers.has(e.pointerId)) return;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (isPinching && activePointers.size >= 2) {
+      const [p1, p2] = Array.from(activePointers.values());
+      const dist = Math.max(1, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+      const midX = (p1.x + p2.x) / 2;
+      const midY = (p1.y + p2.y) / 2;
+      const nextScale = Math.max(
+        1,
+        Math.min(LIGHTBOX_PINCH_MAX_ZOOM, pinchStartScale * (dist / pinchStartDist)),
+      );
+      const cx = window.innerWidth / 2;
+      const cy = window.innerHeight / 2;
+      const ratio = nextScale / pinchStartScale;
+      const rawTx = midX - cx - (pinchStartMidX - cx - pinchStartTx) * ratio;
+      const rawTy = midY - cy - (pinchStartMidY - cy - pinchStartTy) * ratio;
+      const clamped = clampLightboxPan(rawTx, rawTy, nextScale);
+      lightboxScale = nextScale;
+      lightboxTx = clamped.x;
+      lightboxTy = clamped.y;
+      return;
+    }
+
     if (dragPointerId !== e.pointerId || !lightboxDragging) return;
     const dx = e.clientX - dragStartX;
     const dy = e.clientY - dragStartY;
@@ -134,15 +198,48 @@
   }
 
   function handleLightboxPointerUp(e: PointerEvent): void {
+    const wasPinching = isPinching;
+    const wasDragging = didDrag;
+    activePointers.delete(e.pointerId);
+    (e.currentTarget as HTMLElement | null)?.releasePointerCapture?.(e.pointerId);
+
+    if (wasPinching) {
+      suppressClickUntil = Date.now() + 250;
+      if (activePointers.size === 1) {
+        // Seamlessly continue panning with the remaining finger so the image never jumps.
+        const [remainingId, remainingPt] = Array.from(activePointers.entries())[0];
+        isPinching = false;
+        dragPointerId = remainingId;
+        dragStartX = remainingPt.x;
+        dragStartY = remainingPt.y;
+        dragOriginTx = lightboxTx;
+        dragOriginTy = lightboxTy;
+        didDrag = true;
+        lightboxDragging = lightboxScale > 1.02;
+      } else if (activePointers.size === 0) {
+        isPinching = false;
+        dragPointerId = null;
+        lightboxDragging = false;
+        didDrag = false;
+        if (lightboxScale <= 1.02) resetLightboxTransform();
+      }
+      return;
+    }
+
     if (dragPointerId === e.pointerId) {
-      (e.currentTarget as HTMLElement | null)?.releasePointerCapture?.(e.pointerId);
       dragPointerId = null;
       lightboxDragging = false;
     }
-    if (e.button !== 0 || didDrag) {
+
+    if ((e.pointerType === 'mouse' && e.button !== 0) || wasDragging) {
+      suppressClickUntil = Date.now() + 200;
       didDrag = false;
       return;
     }
+
+    const onImage = e.target === lightboxImgEl;
+    if (!onImage) return;
+
     const now = Date.now();
     if (
       now - lastTapTime < DOUBLE_TAP_MS &&
@@ -158,16 +255,25 @@
   }
 
   function handleLightboxPointerCancel(e: PointerEvent): void {
-    if (dragPointerId === e.pointerId) {
-      (e.currentTarget as HTMLElement | null)?.releasePointerCapture?.(e.pointerId);
+    activePointers.delete(e.pointerId);
+    (e.currentTarget as HTMLElement | null)?.releasePointerCapture?.(e.pointerId);
+    if (activePointers.size < 2) {
+      isPinching = false;
+    }
+    if (activePointers.size === 0) {
       dragPointerId = null;
       lightboxDragging = false;
       didDrag = false;
+      if (lightboxScale <= 1.02) resetLightboxTransform();
+    } else if (dragPointerId === e.pointerId) {
+      dragPointerId = null;
+      lightboxDragging = false;
     }
   }
 
   function handleLightboxBackdropClick(e: MouseEvent): void {
-    if (Date.now() - lightboxOpenedAt < DOUBLE_TAP_MS) return;
+    const now = Date.now();
+    if (now - lightboxOpenedAt < DOUBLE_TAP_MS || now < suppressClickUntil) return;
     if (e.target === e.currentTarget || e.target === lightboxEl) {
       closeLightbox();
     }
@@ -547,22 +653,22 @@
   </button>
   {#if lightboxSrc}
     <div
-      class={['lightbox-stage', lightboxScale > 1 && 'is-zoomed', lightboxDragging && 'is-dragging']}
+      class={['lightbox-stage', lightboxScale > 1.02 && 'is-zoomed', lightboxDragging && 'is-dragging']}
       role="presentation"
       onclick={handleLightboxBackdropClick}
+      onpointerdown={handleLightboxPointerDown}
+      onpointermove={handleLightboxPointerMove}
+      onpointerup={handleLightboxPointerUp}
+      onpointercancel={handleLightboxPointerCancel}
     >
       <img
         bind:this={lightboxImgEl}
         src={lightboxSrc}
         alt={lightboxAlt}
-        class={['lightbox-img', lightboxScale > 1 && 'is-zoomed', lightboxDragging && 'is-dragging']}
+        class={['lightbox-img', lightboxScale > 1.02 && 'is-zoomed', lightboxDragging && 'is-dragging']}
         style:transform={`translate3d(${lightboxTx}px, ${lightboxTy}px, 0) scale(${lightboxScale})`}
         referrerpolicy="no-referrer"
         draggable="false"
-        onpointerdown={handleLightboxPointerDown}
-        onpointermove={handleLightboxPointerMove}
-        onpointerup={handleLightboxPointerUp}
-        onpointercancel={handleLightboxPointerCancel}
       />
     </div>
   {/if}
@@ -1129,10 +1235,6 @@
     padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
       max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
     overflow: hidden;
-    touch-action: manipulation;
-  }
-
-  .lightbox-stage.is-zoomed {
     touch-action: none;
   }
 
@@ -1146,7 +1248,7 @@
     -webkit-touch-callout: none;
     transform-origin: center center;
     cursor: zoom-in;
-    touch-action: manipulation;
+    touch-action: none;
     will-change: transform;
   }
 
@@ -1158,7 +1260,6 @@
 
   .lightbox-img.is-zoomed {
     cursor: grab;
-    touch-action: none;
   }
 
   .lightbox-img.is-dragging {
