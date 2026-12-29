@@ -13,7 +13,7 @@
 
   const filteredEpisodes = $derived(
     appStore.showPlayedAudio
-      ? appStore.podcastEpisodes
+      ? appStore.podcastEpisodes.slice(0, 80)
       : appStore.podcastEpisodes.filter((e) => !e.played),
   );
 

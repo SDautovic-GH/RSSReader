@@ -404,20 +404,18 @@ class AppStore {
       }
     }
     if (this.podcastSort === 'oldest') {
-      return list.sort((a, b) => a.publishedAt - b.publishedAt).slice(0, 80);
+      return list.sort((a, b) => a.publishedAt - b.publishedAt);
     }
     if (this.podcastSort === 'by-show') {
       const showTitle = (id: string) =>
         this.podcastShows.find((s) => s.id === id)?.title ?? '';
-      return list
-        .sort((a, b) => {
-          const cmp = showTitle(a.podcastId).localeCompare(showTitle(b.podcastId));
-          if (cmp !== 0) return cmp;
-          return b.publishedAt - a.publishedAt;
-        })
-        .slice(0, 80);
+      return list.sort((a, b) => {
+        const cmp = showTitle(a.podcastId).localeCompare(showTitle(b.podcastId));
+        if (cmp !== 0) return cmp;
+        return b.publishedAt - a.publishedAt;
+      });
     }
-    return list.sort((a, b) => b.publishedAt - a.publishedAt).slice(0, 80);
+    return list.sort((a, b) => b.publishedAt - a.publishedAt);
   });
 
   unplayedVoiceCount = $derived(this.voiceQueueRaw.filter((v) => !v.played).length);
@@ -803,8 +801,10 @@ class AppStore {
     if (cachedVoice.length > 0) this.voiceQueueRaw = cachedVoice;
     if (cachedShows.length > 0) this.podcastShows = cachedShows;
     if (cachedEpisodes.length > 0) {
+      const activeIds = new Set(cachedShows.map((s) => s.id));
       const map: Record<string, PodcastEpisode[]> = {};
       for (const ep of cachedEpisodes) {
+        if (activeIds.size > 0 && !activeIds.has(ep.podcastId)) continue;
         if (!map[ep.podcastId]) map[ep.podcastId] = [];
         map[ep.podcastId].push(ep);
       }
@@ -962,12 +962,23 @@ class AppStore {
           void db.replaceAll('podcasts', shows);
           const activeIds = new Set(shows.map((s) => s.id));
           const nextEps: Record<string, PodcastEpisode[]> = {};
+          let pruned = false;
           for (const [id, eps] of Object.entries(this.episodesByShow)) {
-            if (activeIds.has(id)) nextEps[id] = eps;
+            if (activeIds.has(id)) {
+              nextEps[id] = eps;
+            } else {
+              pruned = true;
+            }
           }
           this.episodesByShow = nextEps;
+          if (pruned) {
+            void db.replaceAll('podcastEpisodes', Object.values(nextEps).flat());
+          }
         },
         (podcastId, episodes) => {
+          if (episodes.length === 0 && !this.podcastShows.some((s) => s.id === podcastId)) {
+            return;
+          }
           this.episodesByShow = { ...this.episodesByShow, [podcastId]: episodes };
           if (episodes.length > 0) void db.putMany('podcastEpisodes', episodes);
         },
@@ -1519,12 +1530,12 @@ class AppStore {
     if (!this.adapter || !this.user) return;
     const uid = this.user.uid;
     const list = this.episodesByShow[ep.podcastId] ?? [];
+    const updated: PodcastEpisode = { ...ep, played, playedAt: played ? Date.now() : null };
     this.episodesByShow = {
       ...this.episodesByShow,
-      [ep.podcastId]: list.map((x) =>
-        x.id === ep.id ? { ...x, played, playedAt: played ? Date.now() : null } : x,
-      ),
+      [ep.podcastId]: list.map((x) => (x.id === ep.id ? updated : x)),
     };
+    void db.put('podcastEpisodes', updated);
     await this.adapter
       .setEpisodePlayed(uid, ep.podcastId, ep.id, played)
       .catch((e) => console.warn(e));
@@ -1917,6 +1928,7 @@ class AppStore {
       delete nextEps[show.id];
       this.episodesByShow = nextEps;
       void db.delete('podcasts', show.id);
+      void db.replaceAll('podcastEpisodes', Object.values(nextEps).flat());
       this.notify(`Unsubscribed from ${show.title}`);
     }
   }
