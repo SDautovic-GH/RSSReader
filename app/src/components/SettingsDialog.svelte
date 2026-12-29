@@ -700,7 +700,7 @@
               </div>
 
               <div class="settings-row">
-                <label class="settings-item-label" for="pref-default-speed">Default playback speed</label>
+                <label class="settings-item-label" for="pref-default-speed">Playback speed</label>
                 <select
                   id="pref-default-speed"
                   class="settings-select"
@@ -1541,6 +1541,10 @@
     text-align: start;
   }
 
+  .settings-row:has(> .settings-select) {
+    flex-wrap: nowrap;
+  }
+
   .settings-row:last-child {
     border-block-end: none;
   }
@@ -1874,15 +1878,20 @@
 
   .fm-actions {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 8px;
+  }
+
+  .fm-actions .pill-btn {
+    padding: 0 11px;
+    gap: 5px;
   }
 
   .fm-opml-actions {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     gap: 6px;
   }
