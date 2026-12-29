@@ -12,8 +12,8 @@
     isSafeHttpUrl,
     splitSocialLead,
   } from '../lib/sanitize';
+  import { alignNextAfterRemoval, getScrollAnchorContext } from '../lib/scrollAnchor';
   import { appStore } from '../state/app.svelte';
-  import { isDesktopDevice } from '../storage/boot';
   import type { Story } from '../types';
 
   interface Props {
@@ -137,35 +137,18 @@
     event.stopPropagation();
 
     const card = (event.currentTarget as HTMLElement | null)?.closest<HTMLElement>('.media-card');
-    const desktop = isDesktopDevice();
-    const scroller = desktop ? null : document.querySelector<HTMLElement>('.content-scroll');
-    const visibleTop = desktop
-      ? (document.querySelector('.top-header')?.getBoundingClientRect().bottom ?? 0)
-      : (scroller?.getBoundingClientRect().top ?? 0);
-
-    let targetScrollTop: number | null = null;
-    if (card) {
-      const cardTop = card.getBoundingClientRect().top;
-      if (cardTop < visibleTop - 1) {
-        const currentScroll = desktop
-          ? (window.scrollY || document.documentElement.scrollTop || 0)
-          : (scroller?.scrollTop ?? 0);
-        targetScrollTop = Math.max(0, currentScroll - (visibleTop - cardTop));
-      }
-    }
+    const ctx = getScrollAnchorContext();
+    const shouldAlign = Boolean(card && card.getBoundingClientRect().top < ctx.visibleTop - 1);
+    const nextEl = shouldAlign
+      ? ((card?.nextElementSibling as HTMLElement | null) ??
+        (card?.closest('.cat-section')?.nextElementSibling as HTMLElement | null) ??
+        null)
+      : null;
 
     void appStore.markRead(story);
 
-    // Prevent the next card's opening lines from staying tucked under the header when a card above is removed.
-    if (targetScrollTop !== null) {
-      const y = targetScrollTop;
-      requestAnimationFrame(() => {
-        if (desktop) {
-          window.scrollTo({ top: y, behavior: 'auto' });
-        } else if (scroller) {
-          scroller.scrollTop = y;
-        }
-      });
+    if (shouldAlign && nextEl) {
+      void alignNextAfterRemoval(nextEl, ctx);
     }
   }
 

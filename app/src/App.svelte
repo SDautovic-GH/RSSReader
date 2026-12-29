@@ -14,6 +14,7 @@
   import StoryPreviewCard from './components/StoryPreviewCard.svelte';
   import UndoToast from './components/UndoToast.svelte';
   import { formatRelativeTime, formatTodayHeading, resolveFaviconUrl } from './lib/sanitize';
+  import { alignNextAfterRemoval, getScrollAnchorContext } from './lib/scrollAnchor';
   import { appStore } from './state/app.svelte';
   import { audioStore } from './state/audio.svelte';
   import { applyTheme, isDesktopDevice } from './storage/boot';
@@ -805,11 +806,23 @@
                     <button
                       type="button"
                       class="mark-section-btn"
-                      onclick={() =>
+                      onclick={(e) => {
+                        const section = (e.currentTarget as HTMLElement).closest<HTMLElement>('.cat-section');
+                        const ctx = getScrollAnchorContext();
+                        const shouldAlign = Boolean(
+                          section && section.getBoundingClientRect().top < ctx.visibleTop - 1,
+                        );
+                        const nextSection = shouldAlign
+                          ? (section?.nextElementSibling as HTMLElement | null)
+                          : null;
                         void appStore.markManyRead(
                           sec.stories,
                           `Marked ${sec.name} read`,
-                        )}
+                        );
+                        if (shouldAlign && nextSection) {
+                          void alignNextAfterRemoval(nextSection, ctx);
+                        }
+                      }}
                     >
                       <Icon name="check" size={14} />
                       <span>Mark {sec.stories.length} read</span>
