@@ -406,10 +406,8 @@
                   onchange={(e) =>
                     appStore.setTitleScale((e.currentTarget as HTMLSelectElement).value as TextScale)}
                 >
-                  <option value="compact">Compact</option>
                   <option value="default">Default</option>
                   <option value="comfortable">Large</option>
-                  <option value="large">XL</option>
                 </select>
               </div>
 
@@ -422,10 +420,8 @@
                   onchange={(e) =>
                     appStore.setTextScale((e.currentTarget as HTMLSelectElement).value as TextScale)}
                 >
-                  <option value="compact">Compact</option>
                   <option value="default">Default</option>
                   <option value="comfortable">Large</option>
-                  <option value="large">XL</option>
                 </select>
               </div>
 

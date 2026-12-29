@@ -100,7 +100,7 @@ Responsive master-detail native `<dialog>` — **2-pane sidebar + detail** on de
 
 | Group | Category | Settings |
 | :--- | :--- | :--- |
-| **Preferences** | **Appearance** | **Theme** (`Auto` / `Light` / `Dark`), **App Zoom** (`100%–150%`, default `110%`), **Font** (`San Francisco`, `Inter`, `Georgia`, `Charter`, `Rounded`), **Title Size** & **Text Size** (`Compact` / `Default` / `Large` / `XL`), **Show source icons**. |
+| **Preferences** | **Appearance** | **Theme** (`Auto` / `Light` / `Dark`), **App Zoom** (`100%–150%`, default `110%`), **Font** (`San Francisco`, `Inter`, `Georgia`, `Charter`, `Rounded`), **Title Size** & **Text Size** (`Default` / `Large`), **Show source icons**. |
 | **Preferences** | **Reading & Cards** | **Top Stories** toggle, **Pictures** (`Off` / `Small` / `Large`), **Merge heading with text**, **Feed preview lines** (default `4`), **Social preview lines** (default `10`), **Sort order** (default `Oldest first`), **Deduplicate by title**, **Muted words** chip manager. |
 | **Preferences** | **Voice & Audio** | **Voice** (Chirp 3 HD / WaveNet), **Auto-mark read when finished**, **Show played episodes**, **Private Podcast RSS** (Copy / Rotate token). |
 | **Library** | **Feeds** | Add feed (`@handle`, `medium:`, `youtube:`, bare URL autodiscovery via `discoverFeed`), **OPML import & export**, section ordering (up/down), per-feed pre-fetch / edit / remove. |

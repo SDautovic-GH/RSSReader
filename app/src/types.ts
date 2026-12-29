@@ -14,7 +14,7 @@ export type SyncStatus = 'idle' | 'hydrating' | 'syncing' | 'synced' | 'offline'
 
 export type AppMode = 'cloud' | 'local';
 
-export type TextScale = 'compact' | 'default' | 'comfortable' | 'large';
+export type TextScale = 'default' | 'comfortable';
 export type PictureMode = 'off' | 'small' | 'large';
 export type ExcerptLines = number;
 export type PodcastSortMode = 'newest' | 'oldest' | 'by-show';

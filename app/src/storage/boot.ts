@@ -12,10 +12,8 @@ const PREFS_VERSION = 3;
 const DESKTOP_MQ = '(min-width: 901px), (hover: hover) and (pointer: fine)';
 
 const TEXT_SCALE_VALUES: Record<TextScale, number> = {
-  compact: 0.8824,
   default: 1,
   comfortable: 1.1176,
-  large: 1.2353,
 };
 
 export const FONT_FAMILY_MAP: Record<string, string> = {
@@ -40,7 +38,7 @@ function ensureWebFontLoaded(key: string): void {
 }
 
 function normalizeTextScale(val: unknown): TextScale {
-  return val === 'compact' || val === 'comfortable' || val === 'large' ? val : 'default';
+  return val === 'comfortable' ? 'comfortable' : 'default';
 }
 
 function normalizePictureMode(val: unknown, showImagesFallback?: boolean): PictureMode {
