@@ -29,7 +29,7 @@ const READING_WIDTH_VALUES: Record<ReadingWidth, { content: string; reader: stri
   wide: { content: '900px', reader: '844px' },
 };
 
-export const FONT_FAMILY_MAP: Record<string, string> = {
+const FONT_FAMILY_MAP: Record<string, string> = {
   system:
     '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
   inter:
@@ -67,9 +67,8 @@ function normalizeDefaultPlaybackRate(val: unknown): number {
   return n === 1.25 || n === 1.5 || n === 1.75 || n === 2 ? n : 1;
 }
 
-function normalizePictureMode(val: unknown, showImagesFallback?: boolean): PictureMode {
-  if (val === 'off' || val === 'small' || val === 'large') return val;
-  return showImagesFallback === false ? 'off' : 'large';
+function normalizePictureMode(val: unknown): PictureMode {
+  return val === 'off' || val === 'small' || val === 'large' ? val : 'large';
 }
 
 function normalizeExcerptLines(val: unknown): ExcerptLines {
@@ -145,11 +144,7 @@ export function readBootConfig(): BootConfig {
     const prevVer = Number(parsed.prefsVersion) || 0;
     const needsV2 = prevVer < 2;
     const needsV3 = prevVer < 3;
-    const legacyImageMode = (parsed as { imageMode?: string }).imageMode;
-    const pictureMode = normalizePictureMode(
-      parsed.pictureMode ?? (legacyImageMode === 'full' ? 'large' : legacyImageMode),
-      parsed.showImages,
-    );
+    const pictureMode = normalizePictureMode(parsed.pictureMode);
     const config: BootConfig = {
       prefsVersion: PREFS_VERSION,
       theme,
@@ -206,7 +201,6 @@ export function applyTitleScale(scale: TextScale): void {
 export function applyTextScale(scale: TextScale): void {
   const num = TEXT_SCALE_VALUES[scale] ?? 1;
   document.documentElement.style.setProperty('--text-scale', String(num));
-  document.documentElement.style.setProperty('--app-scale', String(num));
 }
 
 export function applyLineSpacing(spacing: LineSpacing): void {

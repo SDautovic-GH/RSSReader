@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
-  import { formatRelativeTime, isSafeHttpUrl } from '../lib/sanitize';
+  import { formatMergedHeading, formatRelativeTime, isSafeHttpUrl } from '../lib/sanitize';
   import { appStore } from '../state/app.svelte';
   import { audioStore, formatAudioTime, parseDurationSeconds } from '../state/audio.svelte';
   import type { PodcastEpisode, PodcastSortMode } from '../types';
@@ -147,11 +147,7 @@
     appStore.selectedPodcastId = val || null;
   }
 
-  function mergedHeading(title: string): string {
-    const t = (title || '').trim();
-    if (!t) return '';
-    return /[.?!:…]["'”’)]?$/.test(t) ? t : `${t}.`;
-  }
+  const mergedHeading = formatMergedHeading;
 
   function statusLabel(status: string, played: boolean): string {
     if (played) return 'Played';

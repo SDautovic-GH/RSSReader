@@ -7,7 +7,7 @@ function loadDOMPurify(): Promise<DOMPurifyModule['default']> {
   return domPurifyPromise;
 }
 
-export interface SafeHtmlOptions {
+interface SafeHtmlOptions {
   elements?: string[];
   attributes?: string[];
 }
@@ -146,7 +146,7 @@ export function getHostname(rawUrl: string): string {
 const MULTI_PART_TLDS = new Set(['co.uk', 'org.uk', 'com.au', 'co.nz', 'co.jp', 'com.br']);
 const FEED_PROXY_HOST_RE = /(?:^|\.)(?:feedburner\.com|feedblitz\.com|today-newsletter-bridge\.|dowjones\.io|dj\.com|rss\.)/i;
 
-export function getRootDomain(rawUrl: string): string {
+function getRootDomain(rawUrl: string): string {
   const host = getHostname(rawUrl).toLowerCase();
   if (!host) return '';
   const parts = host.split('.');
@@ -303,4 +303,10 @@ export function splitSocialLead(rawText: string): { lead: string; rest: string }
   }
 
   return { lead: text.slice(0, splitAt), rest: text.slice(splitAt) };
+}
+
+export function formatMergedHeading(title: string): string {
+  const t = (title || '').trim();
+  if (!t) return '';
+  return /[.?!:…]["'”’)]?$/.test(t) ? t : `${t}.`;
 }

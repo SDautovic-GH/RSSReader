@@ -6,7 +6,7 @@ export const TOP_STORIES_LIMIT = 5;
 export const READING_WINDOW_MS = 30 * 86_400_000;
 
 export type ReadingLogEntry = [source: string, timestamp: number, opened: 0 | 1];
-export type ReadingTallyMap = Record<string, [total: number, opened: number]>;
+type ReadingTallyMap = Record<string, [total: number, opened: number]>;
 
 const MAX_PER_SOURCE_IN_TOP = 2;
 

@@ -6,7 +6,19 @@ export function isBlueskyFeed(url: string): boolean {
   return u.startsWith('@') || u.includes('bsky.app') || u.includes('bsky.social');
 }
 
-export function isNewsletterBridgeFeed(url: string): boolean {
+export function isSocialStory(
+  story: Pick<Story, 'feedUrl' | 'link' | 'category'>,
+  feedCategory: string,
+): boolean {
+  return (
+    isBlueskyFeed(story.feedUrl) ||
+    isBlueskyFeed(story.link) ||
+    /mastodon\.|\/@[^/]+\/\d+|threads\.net|micro\.blog/i.test(story.link || '') ||
+    /fediverse|mastodon|bluesky|social/i.test(`${story.category || ''} ${feedCategory}`)
+  );
+}
+
+function isNewsletterBridgeFeed(url: string): boolean {
   return String(url || '').toLowerCase().includes('today-newsletter-bridge');
 }
 
@@ -14,7 +26,7 @@ export function isClientOnlyFeed(url: string): boolean {
   return isBlueskyFeed(url) || isNewsletterBridgeFeed(url);
 }
 
-export function extractBlueskyActor(rawUrl: string): string | null {
+function extractBlueskyActor(rawUrl: string): string | null {
   const raw = String(rawUrl || '').trim();
   if (!raw) return null;
   if (raw.startsWith('@')) {
@@ -203,7 +215,7 @@ function buildBlueskyHtml(item: BskyFeedItem): { html: string; image: string } {
   return { html: parts.join('\n'), image };
 }
 
-export async function fetchBlueskyFeed(feed: Feed, limit = 20): Promise<Story[]> {
+async function fetchBlueskyFeed(feed: Feed, limit = 20): Promise<Story[]> {
   const actor = extractBlueskyActor(feed.url);
   if (!actor) return [];
 
@@ -493,7 +505,7 @@ export function cleanNewsletterExcerpt(raw: string, title?: string): string {
   return text;
 }
 
-export async function fetchNewsletterFeed(feed: Feed): Promise<Story[]> {
+async function fetchNewsletterFeed(feed: Feed): Promise<Story[]> {
   if (!isSafeHttpUrl(feed.url)) return [];
   const res = await fetch(feed.url, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
   if (!res.ok) return [];

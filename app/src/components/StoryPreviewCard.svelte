@@ -4,8 +4,9 @@
 
 <script lang="ts">
   import Icon from './Icon.svelte';
-  import { isBlueskyFeed } from '../engine/clientFeeds';
+  import { isSocialStory } from '../engine/clientFeeds';
   import {
+    formatMergedHeading,
     formatRelativeTime,
     getGoogleFaviconUrl,
     getHostname,
@@ -33,12 +34,7 @@
   const isSaved = $derived(appStore.isSaved(story.link));
   const inVoice = $derived(appStore.isInVoiceQueue(story.link));
   const feedCategory = $derived(appStore.getFeedCategory(story));
-  const isSocial = $derived(
-    isBlueskyFeed(story.feedUrl) ||
-      isBlueskyFeed(story.link) ||
-      /mastodon\.|\/@[^/]+\/\d+|threads\.net|micro\.blog/i.test(story.link || '') ||
-      /fediverse|mastodon|bluesky|social/i.test(`${story.category || ''} ${feedCategory}`),
-  );
+  const isSocial = $derived(isSocialStory(story, feedCategory));
   const socialBody = $derived.by(() => {
     const t = (story.title || '').trim().replace(/\s+/g, ' ');
     const e = (story.excerpt || '').trim().replace(/\s+/g, ' ');
@@ -60,11 +56,7 @@
   const shouldMerge = $derived(
     !isSocial && appStore.mergeTitlePreview && clampLines > 0 && Boolean(story.excerpt),
   );
-  const mergedHeading = $derived.by(() => {
-    const t = (story.title || '').trim();
-    if (!t) return '';
-    return /[.?!:…]["'”’)]?$/.test(t) ? t : `${t}.`;
-  });
+  const mergedHeading = $derived(formatMergedHeading(story.title));
   let imageFailed = $state(false);
   let faviconFailed = $state(false);
   let triedFallbackFavicon = $state(false);

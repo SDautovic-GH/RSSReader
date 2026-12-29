@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
-  import { isBlueskyFeed } from '../engine/clientFeeds';
+  import { isSocialStory } from '../engine/clientFeeds';
   import {
     cleanAuthor,
     formatRelativeTime,
@@ -311,12 +311,7 @@
   const isRead = $derived(appStore.isStoryReadLink(story.link));
   const isNewsletter = $derived(isNewsletterStory(story));
   const feedCategory = $derived(appStore.getFeedCategory(story));
-  const isSocial = $derived(
-    isBlueskyFeed(story.feedUrl) ||
-      isBlueskyFeed(story.link) ||
-      /mastodon\.|\/@[^/]+\/\d+|threads\.net|micro\.blog/i.test(story.link || '') ||
-      /fediverse|mastodon|bluesky|social/i.test(`${story.category || ''} ${feedCategory}`),
-  );
+  const isSocial = $derived(isSocialStory(story, feedCategory));
 
   const READER_ELEMENTS = [
     'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'a', 'img', 'picture', 'figure', 'figcaption',

@@ -340,7 +340,7 @@ function initBodyImages(root: HTMLElement, story: Story | null | undefined): voi
 /**
  * Strips inline styles that break dark/light theme contrast or blow out mobile widths.
  */
-export function stripUnsafeInlineStyles(root: HTMLElement): void {
+function stripUnsafeInlineStyles(root: HTMLElement): void {
   root.querySelectorAll('[style]').forEach((el) => {
     el.removeAttribute('style');
   });
@@ -361,7 +361,7 @@ export function stripUnsafeInlineStyles(root: HTMLElement): void {
 /**
  * Universal newsletter cleaner (email chrome, subscribe boxes, spacer tables).
  */
-export function tidyEmail(root: HTMLElement): void {
+function tidyEmail(root: HTMLElement): void {
   root
     .querySelectorAll(
       '.preview, .email-ufi-2-top, .email-ufi-2-bottom, .subscribe-widget, .post-cta, .footer, .container-border',

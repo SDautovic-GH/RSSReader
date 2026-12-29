@@ -1,7 +1,7 @@
 import { tick } from 'svelte';
 import { isDesktopDevice } from '../storage/boot';
 
-export interface ScrollAnchorContext {
+interface ScrollAnchorContext {
   desktop: boolean;
   scroller: HTMLElement | null;
   visibleTop: number;

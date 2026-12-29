@@ -1,7 +1,7 @@
 const DB_NAME = 'TodayV2DB';
 const DB_VERSION = 1;
 
-export type StoreName =
+type StoreName =
   | 'feeds'
   | 'stories'
   | 'metadata'

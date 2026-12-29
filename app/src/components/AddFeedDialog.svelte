@@ -198,84 +198,10 @@
 </dialog>
 
 <style>
-  .sheet-dialog {
-    width: min(calc(100vw - 28px), 440px);
-    max-height: min(88vh, 640px);
-    padding: 0;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    background-color: var(--bg-canvas);
-    color: var(--text-1);
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
-    overflow-y: auto;
-  }
-
-  .sheet-dialog::backdrop {
-    background-color: rgba(0, 0, 0, 0.62);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .sheet-dialog[open] {
-      transition: opacity 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
-        transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
-    }
-
-    @starting-style {
-      .sheet-dialog[open] {
-        opacity: 0;
-        transform: translateY(6px) scale(0.985);
-      }
-    }
-  }
-
-  .sheet-body {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    padding: 20px 22px 22px;
-  }
-
-  .sheet-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding-block-end: 10px;
-    border-block-end: 1px solid var(--hairline);
-  }
-
-  .sheet-title {
-    font-size: 20px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-  }
-
-  .close-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 34px;
-    height: 34px;
-    border-radius: var(--radius-pill);
-    color: var(--text-3);
-  }
-
-  .close-btn:hover {
-    background-color: var(--bg-subtle);
-    color: var(--text-1);
-  }
-
   .field-group {
     display: flex;
     flex-direction: column;
     gap: 6px;
-  }
-
-  .field-label {
-    font-size: 13px;
-    font-weight: 550;
-    color: var(--text-2);
   }
 
   .field-group input,
@@ -312,49 +238,5 @@
 
   .switch-link:hover {
     opacity: 0.8;
-  }
-
-  .form-error {
-    padding: 8px 12px;
-    border-radius: var(--radius-sm);
-    background-color: var(--danger-bg);
-    color: var(--danger);
-    font-size: 13.5px;
-  }
-
-  .sheet-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 10px;
-    padding-block-start: 6px;
-  }
-
-  .btn-secondary,
-  .btn-primary {
-    min-height: 38px;
-    padding-inline: 16px;
-    border-radius: var(--radius-pill);
-    font-size: 15px;
-    font-weight: 600;
-  }
-
-  .btn-secondary {
-    border: 1px solid var(--border);
-    color: var(--text-2);
-  }
-
-  .btn-secondary:hover {
-    background-color: var(--bg-subtle);
-    color: var(--text-1);
-  }
-
-  .btn-primary {
-    background-color: var(--accent);
-    color: #ffffff;
-  }
-
-  .btn-primary:disabled {
-    opacity: 0.5;
-    cursor: default;
   }
 </style>
