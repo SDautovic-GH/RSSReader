@@ -1426,6 +1426,9 @@ class AppStore {
       const prev = this.readLaterRaw.find((i) => i.link === story.link);
       this.readLaterRaw = this.readLaterRaw.filter((i) => i.link !== story.link);
       void db.delete('readLater', story.link);
+      if (this.activeView === 'read-later' && this.activeStory?.link === story.link) {
+        this.closeStory();
+      }
       await this.adapter.removeFromBucket(uid, 'readLater', story.link).catch((e) => console.warn(e));
       if (prev) {
         this.showUndo('Removed from Read Later', () => {
@@ -1451,6 +1454,9 @@ class AppStore {
     };
     this.readLaterRaw = [item, ...this.readLaterRaw];
     void db.put('readLater', item);
+    if (!isStoryRead(story.link, this.readHashes)) {
+      void this.markRead(story, true);
+    }
     await this.adapter.addToBucket(uid, 'readLater', item).catch((e) => console.warn(e));
   }
 
@@ -1461,6 +1467,9 @@ class AppStore {
       const prev = this.savedRaw.find((i) => i.link === story.link);
       this.savedRaw = this.savedRaw.filter((i) => i.link !== story.link);
       void db.delete('saved', story.link);
+      if (this.activeView === 'saved' && this.activeStory?.link === story.link) {
+        this.closeStory();
+      }
       await this.adapter.removeFromBucket(uid, 'saved', story.link).catch((e) => console.warn(e));
       if (prev) {
         this.showUndo('Removed from Saved', () => {
@@ -1486,6 +1495,9 @@ class AppStore {
     };
     this.savedRaw = [item, ...this.savedRaw];
     void db.put('saved', item);
+    if (!isStoryRead(story.link, this.readHashes)) {
+      void this.markRead(story, true);
+    }
     await this.adapter.addToBucket(uid, 'saved', item).catch((e) => console.warn(e));
   }
 
