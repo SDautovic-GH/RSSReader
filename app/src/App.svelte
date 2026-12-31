@@ -1124,7 +1124,7 @@
     }
   }
 
-  /* Today Jump Bar: slim borderless text-tab strip shown for 3+ folders */
+  /* Today Jump Bar: non-sticky ghost pills with compact spacing, shown for 3+ folders */
   .jump-wrap {
     position: relative;
     z-index: 10;
@@ -1139,7 +1139,7 @@
     display: flex;
     flex: 1 1 auto;
     min-width: 0;
-    gap: 2px;
+    gap: 6px;
     overflow-x: auto;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
@@ -1158,19 +1158,20 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 26px;
-    height: 26px;
+    width: 30px;
+    height: 30px;
     border-radius: 9999px;
-    border: 1px solid transparent;
+    border: 1px solid var(--ghost-border);
     background-color: var(--bg-canvas);
     color: var(--text-2);
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
     cursor: pointer;
-    transition: color 0.15s ease, background-color 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
   }
 
   .jump-nav-btn:hover {
-    background-color: var(--ghost-bg);
+    background-color: var(--bg-elevated);
+    border-color: var(--ghost-hover-border);
     color: var(--text-1);
   }
 
@@ -1191,30 +1192,34 @@
     align-items: center;
     align-self: center;
     justify-content: center;
-    gap: 4px;
-    min-height: 28px;
-    padding: 4px 10px;
+    gap: 5px;
+    min-height: 32px;
+    padding: 6px 12px;
     border-radius: 9999px;
-    border: 1px solid transparent;
-    background-color: transparent;
-    box-shadow: none;
+    border: 1px solid var(--ghost-border);
+    background-color: var(--ghost-bg);
+    box-shadow: var(--ghost-shadow);
     color: var(--text-2);
-    font-size: calc(13.5px * var(--app-zoom, 1));
+    font-size: calc(15px * var(--app-zoom, 1));
     font-weight: 500;
-    line-height: 1.15;
+    line-height: 1;
     white-space: nowrap;
     flex-shrink: 0;
-    transition: color 0.15s ease, background-color 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
   }
 
   .jump-pill:not(.is-active):hover,
   .jump-pill:not(.is-active):active {
     color: var(--text-1);
-    background-color: var(--ghost-bg);
+    background-color: var(--ghost-hover-bg);
+    border-color: var(--ghost-hover-border);
+    box-shadow: var(--ghost-hover-shadow);
   }
 
   .jump-pill.is-active {
-    background-color: var(--accent-soft);
+    background-color: var(--ghost-active-bg);
+    border-color: var(--ghost-active-border);
+    box-shadow: var(--ghost-active-shadow);
     color: var(--text-1);
     font-weight: 600;
   }
@@ -1222,7 +1227,7 @@
   .jump-count {
     font-size: inherit;
     font-weight: 500;
-    line-height: 1.15;
+    line-height: 1;
     color: var(--text-3);
     font-variant-numeric: tabular-nums;
     transition: color 0.15s ease;
@@ -1399,7 +1404,7 @@
     display: none;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 6px;
     padding: 4px 14px 10px;
     margin-block-end: 8px;
     border-block-end: 1px solid var(--hairline);
@@ -1408,22 +1413,11 @@
 
   .mobile-switcher.is-inline {
     justify-content: flex-start;
-    gap: 4px;
+    gap: 6px;
     padding: 0;
     margin: 0;
     border-block-end: none;
     min-width: 0;
-  }
-
-  .mobile-switcher.is-inline .switch-btn {
-    padding: 6px 11px;
-    font-size: calc(14px * var(--app-zoom, 1));
-  }
-
-  @media (max-resolution: 1.25dppx) {
-    .mobile-switcher.is-inline .switch-btn {
-      font-size: round(nearest, calc(14px * var(--app-zoom, 1)), 1px);
-    }
   }
 
   .switcher-actions {
@@ -1480,24 +1474,26 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-height: 34px;
-    padding: 6px 14px;
-    border: 1px solid transparent;
+    min-height: 32px;
+    padding: 6px 12px;
     border-radius: 9999px;
+    border: 1px solid var(--ghost-border);
+    background-color: var(--ghost-bg);
+    box-shadow: var(--ghost-shadow);
     font-size: calc(15px * var(--app-zoom, 1));
     font-weight: 500;
     line-height: 1;
-    color: var(--text-3);
-    background: transparent;
+    color: var(--text-2);
     white-space: nowrap;
+    flex-shrink: 0;
     transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
   }
 
   .switch-btn:not(.active):hover,
   .switch-btn:not(.active):active {
-    background-color: var(--ghost-bg);
-    border-color: var(--ghost-border);
-    box-shadow: var(--ghost-shadow);
+    background-color: var(--ghost-hover-bg);
+    border-color: var(--ghost-hover-border);
+    box-shadow: var(--ghost-hover-shadow);
     color: var(--text-1);
   }
 
@@ -1510,10 +1506,7 @@
   }
 
   @media (max-resolution: 1.25dppx) {
-    .jump-pill {
-      font-size: round(nearest, calc(13.5px * var(--app-zoom, 1)), 1px);
-    }
-
+    .jump-pill,
     .switch-btn,
     .lib-action-pill {
       font-size: round(nearest, calc(15px * var(--app-zoom, 1)), 1px);
