@@ -753,7 +753,7 @@
               </p>
             </section>
           {:else if appStore.activeView === 'today'}
-            {#if appStore.todaySections.length > 1}
+            {#if appStore.todaySections.length >= 3}
               <div class="jump-wrap">
                 {#if jumpCanLeft}
                   <button
@@ -1124,7 +1124,7 @@
     }
   }
 
-  /* Today Jump Bar: non-sticky ghost pills matching Build 804 */
+  /* Today Jump Bar: slim borderless text-tab strip shown for 3+ folders */
   .jump-wrap {
     position: relative;
     z-index: 10;
@@ -1139,13 +1139,13 @@
     display: flex;
     flex: 1 1 auto;
     min-width: 0;
-    gap: 6px;
+    gap: 2px;
     overflow-x: auto;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
     touch-action: pan-x pan-y;
     scroll-behavior: smooth;
-    padding: 12px 14px 16px;
+    padding: 4px 14px 10px;
     background: transparent;
     width: 100%;
   }
@@ -1153,25 +1153,24 @@
   .jump-nav-btn {
     position: absolute;
     top: 50%;
-    transform: translateY(calc(-50% - 2px));
+    transform: translateY(calc(-50% - 3px));
     z-index: 2;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 30px;
-    height: 30px;
+    width: 26px;
+    height: 26px;
     border-radius: 9999px;
-    border: 1px solid var(--ghost-border);
+    border: 1px solid transparent;
     background-color: var(--bg-canvas);
     color: var(--text-2);
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
     cursor: pointer;
-    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease;
   }
 
   .jump-nav-btn:hover {
-    background-color: var(--bg-elevated);
-    border-color: var(--ghost-hover-border);
+    background-color: var(--ghost-bg);
     color: var(--text-1);
   }
 
@@ -1192,34 +1191,30 @@
     align-items: center;
     align-self: center;
     justify-content: center;
-    gap: 5px;
-    min-height: 32px;
-    padding: 6px 12px;
+    gap: 4px;
+    min-height: 28px;
+    padding: 4px 10px;
     border-radius: 9999px;
-    border: 1px solid var(--ghost-border);
-    background-color: var(--ghost-bg);
-    box-shadow: var(--ghost-shadow);
+    border: 1px solid transparent;
+    background-color: transparent;
+    box-shadow: none;
     color: var(--text-2);
-    font-size: calc(15px * var(--app-zoom, 1));
+    font-size: calc(13.5px * var(--app-zoom, 1));
     font-weight: 500;
-    line-height: 1;
+    line-height: 1.15;
     white-space: nowrap;
     flex-shrink: 0;
-    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease;
   }
 
   .jump-pill:not(.is-active):hover,
   .jump-pill:not(.is-active):active {
     color: var(--text-1);
-    background-color: var(--ghost-hover-bg);
-    border-color: var(--ghost-hover-border);
-    box-shadow: var(--ghost-hover-shadow);
+    background-color: var(--ghost-bg);
   }
 
   .jump-pill.is-active {
-    background-color: var(--ghost-active-bg);
-    border-color: var(--ghost-active-border);
-    box-shadow: var(--ghost-active-shadow);
+    background-color: var(--accent-soft);
     color: var(--text-1);
     font-weight: 600;
   }
@@ -1227,7 +1222,7 @@
   .jump-count {
     font-size: inherit;
     font-weight: 500;
-    line-height: 1;
+    line-height: 1.15;
     color: var(--text-3);
     font-variant-numeric: tabular-nums;
     transition: color 0.15s ease;
@@ -1275,11 +1270,11 @@
     }
 
     .jump-bar {
-      padding: 4px 14px 18px;
+      padding: 0 14px 10px;
     }
 
     .jump-nav-btn {
-      transform: translateY(calc(-50% - 7px));
+      transform: translateY(calc(-50% - 5px));
     }
 
     .cat-section {
@@ -1515,7 +1510,10 @@
   }
 
   @media (max-resolution: 1.25dppx) {
-    .jump-pill,
+    .jump-pill {
+      font-size: round(nearest, calc(13.5px * var(--app-zoom, 1)), 1px);
+    }
+
     .switch-btn,
     .lib-action-pill {
       font-size: round(nearest, calc(15px * var(--app-zoom, 1)), 1px);
@@ -1586,7 +1584,7 @@
     }
 
     .jump-bar {
-      padding: 14px 14px;
+      padding: 4px 14px 10px;
     }
 
     .jump-nav-btn {
