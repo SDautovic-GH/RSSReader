@@ -195,13 +195,13 @@
     <div class="triage-actions">
       <button
         type="button"
-        class={['act-btn', 'act-desktop-only', inLater && 'active']}
-        aria-label={inLater ? 'Remove from Read Later' : 'Add to Read Later'}
-        aria-pressed={inLater}
-        title={inLater ? 'Remove from Read Later' : 'Read Later'}
-        onclick={(e) => stopAndRun(e, () => void appStore.toggleReadLater(story))}
+        class={['act-btn', 'act-desktop-only', isSaved && 'active']}
+        aria-label={isSaved ? 'Unsave' : 'Save'}
+        aria-pressed={isSaved}
+        title={isSaved ? 'Unsave' : 'Save'}
+        onclick={(e) => stopAndRun(e, () => void appStore.toggleSaved(story))}
       >
-        <Icon name="bookmark" size={17} filled={inLater} />
+        <Icon name="star" size={17} filled={isSaved} />
       </button>
       <button
         type="button"
@@ -215,13 +215,13 @@
       </button>
       <button
         type="button"
-        class={['act-btn', 'act-desktop-only', isSaved && 'active']}
-        aria-label={isSaved ? 'Unsave' : 'Save'}
-        aria-pressed={isSaved}
-        title={isSaved ? 'Unsave' : 'Save'}
-        onclick={(e) => stopAndRun(e, () => void appStore.toggleSaved(story))}
+        class={['act-btn', 'act-desktop-only', inLater && 'active']}
+        aria-label={inLater ? 'Remove from Read Later' : 'Add to Read Later'}
+        aria-pressed={inLater}
+        title={inLater ? 'Remove from Read Later' : 'Read Later'}
+        onclick={(e) => stopAndRun(e, () => void appStore.toggleReadLater(story))}
       >
-        <Icon name="star" size={17} filled={isSaved} />
+        <Icon name="bookmark" size={17} filled={inLater} />
       </button>
       {#if !durable}
         <button
