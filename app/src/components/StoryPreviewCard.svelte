@@ -223,15 +223,6 @@
       >
         <Icon name="star" size={17} filled={isSaved} />
       </button>
-      <button
-        type="button"
-        class={['act-btn', 'act-more-btn', hasSecondaryActive && 'active']}
-        aria-label="More actions"
-        aria-haspopup="menu"
-        onclick={toggleMoreMenu}
-      >
-        <Icon name="more" size={21} />
-      </button>
       {#if !durable}
         <button
           type="button"
@@ -243,6 +234,15 @@
           <Icon name="check" size={20} />
         </button>
       {/if}
+      <button
+        type="button"
+        class={['act-btn', 'act-more-btn', hasSecondaryActive && 'active']}
+        aria-label="More actions"
+        aria-haspopup="menu"
+        onclick={toggleMoreMenu}
+      >
+        <Icon name="more" size={21} />
+      </button>
     </div>
   </div>
 
@@ -676,7 +676,7 @@
     color: var(--text-2);
   }
 
-  /* Single compact top header: source · time left; desktop shows 4 icons, mobile shows ••• + ✓ (✓ furthest right). */
+  /* Single compact top header: source · time left; desktop shows 4 icons (✓ furthest right), mobile shows ✓ + •••. */
   .card-meta {
     display: flex;
     align-items: center;
