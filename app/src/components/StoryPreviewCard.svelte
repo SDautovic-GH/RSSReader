@@ -1005,22 +1005,22 @@
     }
 
     .source-meta {
-      font-size: round(nearest, calc(14px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
+      font-size: round(nearest, calc(15px * var(--text-scale, 1) * var(--app-zoom, 1)), 1px);
     }
   }
 
   .source-icon {
-    width: 19px;
-    height: 19px;
-    border-radius: 4px;
+    width: 1em;
+    height: 1em;
+    border-radius: 3px;
     object-fit: cover;
     flex-shrink: 0;
   }
 
   .source-dot {
-    width: 15px;
-    height: 15px;
-    border-radius: 4px;
+    width: 0.85em;
+    height: 0.85em;
+    border-radius: 3px;
     background-color: var(--accent);
     flex-shrink: 0;
   }
@@ -1092,16 +1092,6 @@
 
     .source-meta {
       font-size: calc(14px * var(--text-scale, 1) * var(--app-zoom, 1));
-    }
-
-    .source-icon {
-      width: 18px;
-      height: 18px;
-    }
-
-    .source-dot {
-      width: 14px;
-      height: 14px;
     }
 
     .triage-actions .act-btn {

@@ -968,10 +968,11 @@
   }
 
   .meta-icon {
-    width: 16px;
-    height: 16px;
+    width: 1em;
+    height: 1em;
     border-radius: 3px;
     object-fit: cover;
+    flex-shrink: 0;
   }
 
   .reader-meta.is-social-meta {

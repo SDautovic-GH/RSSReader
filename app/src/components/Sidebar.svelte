@@ -689,8 +689,8 @@
   }
 
   .feed-favicon {
-    width: 15px;
-    height: 15px;
+    width: 1em;
+    height: 1em;
     border-radius: 3px;
     flex-shrink: 0;
     object-fit: cover;
