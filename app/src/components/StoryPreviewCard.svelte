@@ -78,7 +78,7 @@
     }
     const r = btn.getBoundingClientRect();
     const menuW = 196;
-    const menuH = 148;
+    const menuH = durable ? 148 : 192;
     const left = Math.max(8, Math.min(window.innerWidth - menuW - 8, r.right - menuW));
     const spaceBelow = window.innerHeight - r.bottom - 76;
     const openAbove = spaceBelow < menuH && r.top > menuH + 16;
@@ -531,6 +531,17 @@
   </div>
 
   <div bind:this={moreMenuEl} popover="auto" class="card-more-menu" role="menu" onbeforetoggle={handleMenuToggle}>
+    {#if !durable}
+      <button
+        type="button"
+        class="more-menu-item"
+        role="menuitem"
+        onclick={() => runMenuAction(() => markReadWithAlign(cardEl ?? null))}
+      >
+        <Icon name="check" size={17} />
+        <span>Mark Read</span>
+      </button>
+    {/if}
     <button
       type="button"
       class={['more-menu-item', inLater && 'is-active']}
@@ -703,7 +714,8 @@
       opacity: 0.82;
     }
 
-    .triage-actions .act-desktop-only {
+    .triage-actions .act-desktop-only,
+    .triage-actions .act-check {
       display: none;
     }
   }
