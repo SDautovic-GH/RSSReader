@@ -414,7 +414,7 @@
 
         <button
           type="button"
-          class="ctrl-icon-btn is-accent desk-only"
+          class="ctrl-icon-btn is-primary desk-only"
           aria-label="Add podcast"
           title="Add podcast"
           onclick={() => appStore.openAddPodcast()}
@@ -788,6 +788,20 @@
     border-color: var(--ghost-hover-border);
     box-shadow: var(--ghost-hover-shadow);
     color: var(--accent);
+  }
+
+  .ctrl-icon-btn.is-primary {
+    background-color: var(--btn-primary-bg);
+    border-color: transparent;
+    box-shadow: none;
+    color: #ffffff;
+  }
+
+  .ctrl-icon-btn.is-primary:hover,
+  .ctrl-icon-btn.is-primary:active {
+    background-color: var(--btn-primary-hover-bg);
+    border-color: transparent;
+    color: #ffffff;
   }
 
   .intro-skip-pill {

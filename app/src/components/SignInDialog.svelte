@@ -266,10 +266,15 @@
     margin-block-start: 4px;
     min-height: 42px;
     border-radius: var(--radius-pill);
-    background-color: var(--accent);
+    background-color: var(--btn-primary-bg);
     color: #ffffff;
     font-size: 15px;
     font-weight: 600;
+    transition: background-color 140ms ease, opacity 140ms ease;
+  }
+
+  .primary-btn:hover:not(:disabled) {
+    background-color: var(--btn-primary-hover-bg);
   }
 
   .primary-btn:disabled {
@@ -304,14 +309,16 @@
     width: 100%;
     min-height: 36px;
     border-radius: var(--radius-pill);
-    border: 1px solid var(--border);
-    color: var(--text-2);
+    border: none;
+    background-color: var(--btn-secondary-bg);
+    color: var(--btn-secondary-fg);
     font-size: 13.5px;
     font-weight: 500;
+    transition: background-color 140ms ease, color 140ms ease;
   }
 
   .local-btn:hover {
-    background-color: var(--bg-subtle);
+    background-color: var(--btn-secondary-hover-bg);
     color: var(--text-1);
   }
 </style>

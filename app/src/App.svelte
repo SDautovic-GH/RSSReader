@@ -533,7 +533,11 @@
                 {/if}
                 <button
                   type="button"
-                  class="ctrl-icon-btn is-accent"
+                  class={[
+                    'ctrl-icon-btn',
+                    !(appStore.activeView === 'listen-later' && appStore.voicePasteOpen) &&
+                      'is-primary',
+                  ]}
                   aria-label={appStore.activeView === 'podcasts'
                     ? 'Add podcast'
                     : appStore.voicePasteOpen
@@ -1471,6 +1475,20 @@
     border-color: var(--ghost-hover-border);
     box-shadow: var(--ghost-hover-shadow);
     color: var(--accent);
+  }
+
+  .ctrl-icon-btn.is-primary {
+    background-color: var(--btn-primary-bg);
+    border-color: transparent;
+    box-shadow: none;
+    color: #ffffff;
+  }
+
+  .ctrl-icon-btn.is-primary:hover:not(:disabled),
+  .ctrl-icon-btn.is-primary:active:not(:disabled) {
+    background-color: var(--btn-primary-hover-bg);
+    border-color: transparent;
+    color: #ffffff;
   }
 
   .switch-btn {
