@@ -569,24 +569,27 @@
                 <button
                   type="button"
                   class="lib-action-pill is-primary"
+                  aria-label="Add Feed"
                   onclick={() => appStore.openAddFeed()}
                 >
-                  <Icon name="plus" size={15} />
-                  <span>Add Feed</span>
+                  <Icon name="plus" size={14} />
+                  <span>Feed</span>
                 </button>
                 <button
                   type="button"
                   class="lib-action-pill"
+                  aria-label="Add Podcast"
                   onclick={() => appStore.openAddPodcast()}
                 >
+                  <Icon name="plus" size={14} />
                   <Icon name="podcast" size={15} />
-                  <span>Add Podcast</span>
+                  <span>Podcast</span>
                 </button>
               </div>
 
               <h2 class="lib-heading">Following</h2>
               {#if appStore.folders.length === 0}
-                <p class="empty-copy">No feeds yet. Tap Add Feed to subscribe.</p>
+                <p class="empty-copy">No feeds yet. Tap + Feed to subscribe.</p>
               {:else}
                 <ul class="lib-list">
                   {#each appStore.folders as folder (folder.name)}
@@ -1649,7 +1652,7 @@
 
   .lib-quick-actions {
     display: flex;
-    gap: 8px;
+    gap: 10px;
     margin-block-end: 18px;
   }
 
@@ -1660,41 +1663,43 @@
     justify-content: center;
     gap: 6px;
     min-height: 38px;
-    padding: 8px 14px;
-    border: 1px solid var(--ghost-border);
+    padding: 0 14px;
+    border: none;
     border-radius: var(--radius-pill);
-    background-color: var(--ghost-bg);
-    box-shadow: var(--ghost-shadow);
-    color: var(--text-1);
+    background-color: var(--btn-secondary-bg);
+    box-shadow: none;
+    color: var(--btn-secondary-fg);
     font-size: calc(15px * var(--app-zoom, 1));
     font-weight: 500;
     line-height: 1;
-    transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+  }
+
+  .lib-action-pill :global(svg) {
+    flex-shrink: 0;
   }
 
   .lib-action-pill:hover,
   .lib-action-pill:active {
-    background-color: var(--ghost-hover-bg);
-    border-color: var(--ghost-hover-border);
-    box-shadow: var(--ghost-hover-shadow);
+    background-color: var(--btn-secondary-hover-bg);
+    color: var(--text-1);
   }
 
   .lib-action-pill.is-primary {
-    background-color: var(--ghost-bg);
-    border-color: var(--ghost-border);
-    color: var(--text-1);
+    background-color: var(--btn-primary-bg);
+    color: #ffffff;
     font-weight: 600;
   }
 
   .lib-action-pill.is-primary :global(svg) {
-    color: var(--accent);
+    color: #ffffff;
   }
 
   .lib-action-pill.is-primary:hover,
   .lib-action-pill.is-primary:active {
-    background-color: var(--ghost-hover-bg);
-    border-color: var(--ghost-hover-border);
-    box-shadow: var(--ghost-hover-shadow);
+    background-color: var(--btn-primary-hover-bg);
+    color: #ffffff;
   }
 
   .lib-heading {
