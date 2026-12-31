@@ -4,9 +4,9 @@
 | :--- | :--- |
 | **Document Type** | Task Registry & Operational Roadmap |
 | **App Name** | Brief — RSS Reader Web App (`brief.dautovic.com`) |
-| **Current Build** | `v2026.12.26.5` (Today Build 804 retired) |
+| **Current Build** | `v2026.12.31.6` (Today Build 804 retired) |
 | **Status** | Active & Deployed |
-| **Last Updated** | 2026-12-26 |
+| **Last Updated** | 2026-12-31 |
 
 ---
 
@@ -35,6 +35,8 @@
 
 ## 3. Completed Milestones
 
+- [x] **Story Card Header, Mobile Swipes & Icon Alignment (`v2026.12.31.1–v2026.12.31.6`):** Moved the story card meta/actions bar to the top of cards, ordered desktop triage icons right-to-left by frequency (`Star`, `Headphones`, `Bookmark`, `✓` furthest right), added mobile swipe-left Mark Read and swipe-right Read Later, hid the mobile inline `✓` button (keeping `Mark Read` inside the `•••` menu fallback), and aligned all source feed icons to `1em × 1em` (`0.85em` fallback dot) across Story Cards, Reader View, Desktop Sidebar, and Mobile Library so they scale with App Zoom and text scale. *(Completed: 2026-12-31)*
+- [x] **Themes, Reader Controls, Scroll Anchoring & Sync Resilience (`v2026.12.27.2–v2026.12.29.12`):** Added Sepia theme, Line Spacing, desktop Reading Width, default playback speed, Hide social reposts, persisted played toggle, Reset theme; removed Compact and XL from Title/Text Size; fitted Feeds action pills and Playback speed row on one line; fixed Podcasts sidebar unplayed count mismatch, lazy RSS images, lead image suppression, and distorted `sizes=auto` images; added multi-touch pinch-to-zoom in Reader image lightbox; introduced `lib/scrollAnchor.ts` post-read alignment (`tick()` measurement); deduplicated shared modal styles into `styles/sheets.css`; added persistent pending read/unread sync queue with resume/refresh reconciliation; and auto-marked stories read on Read Later/Save (closing Reader on remove). *(Completed: 2026-12-29)*
 - [x] **Brief Post-Migration Fixes, Newsletter Cleanup & Apple Pill Unification (`v2026.12.25.2–2026.12.26.5`):** Ported Today Build 804 universal Reader cleanup (`cleanStoryBody`) with client/server parity (`firebase-functions/index.js`), stripped empty Verge follow-topic lists, removed newsletter AT/monogram watermarks, bounce `From:` addresses, gift/support promos, and stale Read Later snapshots, fixed `subscribeHistory()` descending query (`orderBy('readAt', 'desc'), limit(500)`) + optimistic History updates, persisted active view across reloads (`brief_last_view_v1`), restored exact scroll position across all Reader return paths, lowered Reader title to `20px`, removed `"Read at {host}"` footer button, made desktop `Mark unread` icon-only, added breathing room above `Mark N read`, unified Jump Bar / Library / Audio Hub pills onto borderless Apple style, put header count inline & merged Podcasts controls onto one wrapping row, kept Listen Later `"x unplayed"` on one line, and added one-shot SW/client recovery for superseded hashed CSS during deploys. *(Completed: 2026-12-26)*
 - [x] **Brief Apple HIG Dynamic Type Alignment & Design System (`v2026.12.24.44–46`):** Realigned all Brief typography across reading cards, Reader, Settings, Jump Bar, Sidebar, Podcasts, Audio Mini-Player, Search, dialogs, and dropdowns to the Apple HIG Dynamic Type scale (`27px` masthead, `24px` reader title — later lowered to `20px`, `20px` section/card/dialog titles, `19px` podcast titles, `17px` body, `16px` callout/inputs, `15px` subheadline/pills, `13px` footnote) with `TEXT_SCALE_VALUES` (`0.8824 / 1 / 1.1176 / 1.2353`), aligned desktop section header / jump pill text / story text on the `14px` left axis, and codified the standard (later consolidated into the global `personal-design-system` skill with Brief-specific rules in [Brief-PRD-v1.0.md](Brief-PRD-v1.0.md)). *(Completed: 2026-12-24)*
 - [x] **Listen Later (Neural TTS + Private Podcast RSS) & Lightweight Podcast Subscriptions (Builds 772–774):** Deployed `synthesizeVoice` (Chirp 3 HD / WaveNet with hard 850k/3.5M free-tier monthly caps, 20k-char per-article cap, paywall snippet guard, ID3v2 stripping, native public audio passthrough), `voiceFeed` (token-protected private Podcast RSS feed), `podcastApi` (iTunes Search + RSS subscribe/refresh/unsubscribe + authenticated artwork fallback), universal `audioUrl` detection across client + `pollFeeds`, separate **Listen Later** and **Podcasts** areas (desktop sidebar + collapsed rail + mobile Audio tab), episode clearing & Hide/Show Played toggle, upgraded shared persistent Audio Mini-Player (Media Session API, ±15s, seek, speed, synced resume progress), and `firestore.rules` (validated dry-run). *(Completed: 2026-12-23)*
@@ -45,4 +47,4 @@
 
 ---
 
-*Brief (RSSReader) • Tasks • 2026-12-26*
+*Brief (RSSReader) • Tasks • 2026-12-31*

@@ -4,10 +4,10 @@
 | :--- | :--- |
 | **Document Type** | Product Requirements Document (Living Reference) |
 | **App Name** | Brief (`brief.dautovic.com`) |
-| **Current Version** | `v2026.12.24.53` |
+| **Current Version** | `v2026.12.31.6` |
 | **Stack** | Svelte 5 + TypeScript + Vite (`app/`), Firebase Blaze (`firebase-functions/`), Cloudflare Pages & Email Worker |
 | **Design Standard** | Apple HIG Dynamic Type — global `personal-design-system` skill (+ Brief-specific rules in Section 9) |
-| **Last Updated** | 2026-12-26 |
+| **Last Updated** | 2026-12-31 |
 
 ---
 
@@ -34,9 +34,9 @@
 | **Adapters** | `adapters/types.ts`, `adapters/firebase.ts`, `adapters/local.ts` | `DataAdapter` interface with dual cloud (`FirebaseAdapter`: Firestore + Cloud Functions) and offline preview (`LocalAdapter`: IndexedDB/sample seed) implementations. |
 | **Engine** | `engine/clientFeeds.ts`, `engine/topStories.ts` | Direct client fetchers for Bluesky & Newsletter Bridge; habit-based Top Stories ranking engine (30-day reading tally + consensus + recency, max 2/source). |
 | **Storage** | `storage/boot.ts`, `storage/db.ts` | Synchronous pre-paint boot prefs (`localStorage` key `today_v2_boot`), CSS custom property application, and IndexedDB wrapper (`TodayV2DB`, v1). |
-| **Utilities** | `lib/feedShortcuts.ts`, `lib/hash.ts`, `lib/mobileViewport.ts`, `lib/sanitize.ts`, `lib/tidyArticle.ts`, `lib/version.ts` | Feed input normalization (`@handle`, `medium:`, `youtube:`), OPML import/export, SHA-256 hashing, standalone iOS viewport height lock, DOMPurify/URL sanitization, universal Reader cleanup, and `APP_VERSION`. |
+| **Utilities** | `lib/feedShortcuts.ts`, `lib/hash.ts`, `lib/mobileViewport.ts`, `lib/sanitize.ts`, `lib/scrollAnchor.ts`, `lib/tidyArticle.ts`, `lib/version.ts` | Feed input normalization (`@handle`, `medium:`, `youtube:`), OPML import/export, SHA-256 hashing, standalone iOS viewport height lock, DOMPurify/URL sanitization, post-read scroll anchoring, universal Reader cleanup, and `APP_VERSION`. |
 | **Components** | `Sidebar.svelte`, `MobileTabBar.svelte`, `StoryPreviewCard.svelte`, `ReaderView.svelte`, `AudioHubView.svelte`, `AudioMiniPlayer.svelte`, `SearchSheet.svelte`, `SettingsDialog.svelte`, `AddFeedDialog.svelte`, `AddPodcastDialog.svelte`, `SignInDialog.svelte`, `UndoToast.svelte`, `Icon.svelte` | Focused UI components using native `<dialog>` sheets and top-layer `popover="auto"` menus. |
-| **Styles** | `styles/layers.css`, `styles/tokens.css`, `styles/base.css`, `styles/selects.css` | CSS cascade layer order, light/dark color tokens, font stacks, optical sizing, and native `<select>` progressive enhancement (`base-select` on desktop, native picker on iOS). |
+| **Styles** | `styles/layers.css`, `styles/tokens.css`, `styles/base.css`, `styles/selects.css`, `styles/sheets.css` | CSS cascade layer order, light/dark/sepia color tokens, font stacks, optical sizing, native `<select>` progressive enhancement (`base-select` on desktop, native picker on iOS), and shared modal/sheet styles. |
 
 ---
 
@@ -58,11 +58,11 @@
 
 | Feature | Specification |
 | :--- | :--- |
-| **Card Anatomy** | Optional repost attribution pill, headline/excerpt (or merged title + excerpt), optional quoted/reposted card (`.social-parent-card` with `flow-root` wrapping), optional media, and a single balanced bottom footer: `[Icon · Source · Time]` left + right-side triage actions. |
-| **Triage Controls** | **Desktop:** inline `✓`, `Bookmark`, `Headphones`, `Star` (`34×32px` buttons; `18px` source icon, `14px` meta). **Mobile:** `✓` + `•••` (`36×34px` buttons; `19px` source icon, `15px` meta) opening a native top-layer `popover="auto"` frosted menu (opens downward by default, flips near bottom bar, synchronous `onbeforetoggle` prevents click-through). |
+| **Card Anatomy** | Optional repost attribution pill, single compact **top header** (`[Icon · Source · Time]` left + triage actions right), headline/excerpt (or merged title + excerpt), optional quoted/reposted card (`.social-parent-card` with `flow-root` wrapping), and optional media. Source favicons scale at `1em × 1em` (`.source-dot` fallback `0.85em`) across cards, Reader View, Sidebar, and Library so icons align with the source name font and scale with App Zoom / text scale. |
+| **Triage Controls** | **Desktop:** inline actions ordered right-to-left by frequency — `Star` (Save), `Headphones` (Listen Later), `Bookmark` (Read Later), `✓` (Mark Read furthest right; `34×32px` buttons; `14px` meta). **Mobile:** `•••` (`36×34px` button; `15px` meta) opening a native top-layer `popover="auto"` frosted menu (includes `Mark Read` fallback, opens downward by default, flips near bottom bar, synchronous `onbeforetoggle` prevents click-through), paired with **swipe-left Mark Read** and **swipe-right Read Later**. Adding to Read Later or Saved auto-marks unread stories read; removing the active story in Reader closes Reader. |
 | **Picture Modes** | `Off`, `Small` (right-floating thumbnail inside `display: flow-root`), and `Large` (default, full-width 16:9 card image). |
 | **Social Formatting** | Bolds the opening sentence/lead (first ~8 words) when no separate title exists, respects separate **Social Preview Lines** (default `10`) vs. **Preview Lines** (default `4`), and preserves quoted/reposted cards. |
-| **In-App `ReaderView`** | Focused distraction-free reader (`20px` title, `17px` prose), floating Liquid Glass mobile toolbar, **Mark unread** button (icon-only on desktop and mobile; `r` shortcut), no `"Read at {host}"` footer button (linked headline opens the original article), `extractArticle` on-demand Tier B fetch, `tidyArticle` cleanup, image lightbox, and scroll position restore on Back. |
+| **In-App `ReaderView`** | Focused distraction-free reader (`20px` title, `17px` prose, `Sepia` theme + `Line Spacing` + desktop `Reading Width`), floating Liquid Glass mobile toolbar, **Mark unread** button (icon-only on desktop and mobile; `r` shortcut), no `"Read at {host}"` footer button (linked headline opens the original article), `extractArticle` on-demand Tier B fetch, `tidyArticle` cleanup, image lightbox with multi-touch **pinch-to-zoom**, and scroll position restore on Back. |
 
 ---
 
@@ -128,12 +128,12 @@ Global typography, colors, pill buttons, media queries, and Settings patterns li
 | :--- | :--- |
 | **Podcast Headline** | `19px` (`calc(19px * var(--title-scale, 1) * var(--app-zoom, 1))`) for podcast episode card titles (`AudioHubView`). |
 | **Neutral Button Tokens & Focus Ring** | Dark: `#151515` rest / `#1c1c1c` hover / `#1f1f1f` active / `#101010` recessed. Light: `#f6f7f9` rest / `#eff1f5` hover / `#e8ecf2` active / `rgba(0,0,0,0.035)` recessed. Hairline `1px solid var(--accent)` `:focus-visible` ring (`outline-offset: 1px`). Plain same-size (`inherit`) tabular counts on `.jump-pill` (no nested count pill) and unified recessed `.zoom-stepper` (`- 100% +`). |
-| **Desktop & Mobile Axes** | Unified `--header-h: 72px` desktop header (`padding-inline: 28px 20px`), `content-inner` (`16px 14px 56px`), `.jump-bar` (`4px 0 18px`), `.cat-header` (`4px 14px 8px`), story cards, Audio Hub toolbars/cards, and Reader (`max-width: 704px`) share exact left (`28px`) and right (`732px`) visual axes. Collapsed `Unread` circle, expanded `Unread` pill (`padding: 19px 12px 16px`), and the jump bar share one `38px` horizontal centerline below the header divider. Mobile uses symmetrical `14px` axes (`header-inner: 10px 7px 10px 14px`, `card-meta: 8px 6.5px 11px 14px`) with `14px`-inset card hairlines. |
+| **Desktop & Mobile Axes** | Unified `--header-h: 72px` desktop header (`padding-inline: 28px 20px`), `content-inner` (`16px 14px 56px`), `.jump-bar` (`4px 0 18px`), `.cat-header` (`4px 14px 8px`), story cards, Audio Hub toolbars/cards, and Reader (`max-width: 704px`) share exact left (`28px`) and right (`732px`) visual axes. Collapsed `Unread` circle, expanded `Unread` pill (`padding: 19px 12px 16px`), and the jump bar share one `38px` horizontal centerline below the header divider. Mobile uses symmetrical `14px` axes (`header-inner: 10px 7px 10px 14px`, top `card-meta: 10px 6.5px 4px 14px`, desktop `10px 5.5px 4px 14px`) with `14px`-inset card hairlines. |
 | **Section Actions & Jump Bars** | `.cat-end` uses `padding: 12px 14px 0;` for breathing room above `Mark N read`. **Saved**, **Read Later**, and **History** intentionally omit jump bars. |
 | **Audio Hub Controls** | Podcasts controls (`All Podcasts`, sort dropdown, `Show played`, add/refresh) share one wrapping flex row so `Show played` sits inline next to sort on desktop and wraps cleanly on mobile. Listen Later `.toolbar-meta` (`"x unplayed"`) and `.pill-btn` use `white-space: nowrap`. |
 | **Reader Newsletter Styling** | `.reader-prose.is-newsletter` applies universal table/cell/list/image/tweet-embed styling (zero `!important`). |
-| **View Persistence & Scroll Restore** | Active `{ view, folder, feedUrl, mobileTab }` persists in `localStorage` (`brief_last_view_v1`) across reloads. `closeStory()` restores exact `savedScrollTop` after `tick()` + `requestAnimationFrame()` on every return path (top Back, footer Back, active bottom tab, or same sidebar view). |
+| **View Persistence, Scroll Restore & Anchoring** | Active `{ view, folder, feedUrl, mobileTab }` persists in `localStorage` (`brief_last_view_v1`) across reloads. `closeStory()` restores exact `savedScrollTop` after `tick()` + `requestAnimationFrame()` on every return path (top Back, footer Back, active bottom tab, or same sidebar view). Marking a scrolled card or section read uses `lib/scrollAnchor.ts` after `tick()` to align the next item cleanly from the top. Pending read/unread writes persist in a local sync queue and reconcile on resume/refresh. |
 
 ---
 
-*Brief • PRD v1.0 • 2026-12-26*
+*Brief • PRD v1.0 • 2026-12-31*
