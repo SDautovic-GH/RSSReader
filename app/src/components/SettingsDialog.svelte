@@ -1856,17 +1856,17 @@
   }
 
   .pill-primary {
-    background-color: var(--accent);
-    border-color: var(--accent);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 2px rgba(0, 0, 0, 0.18);
+    background-color: var(--btn-primary-bg);
+    border-color: transparent;
+    box-shadow: none;
     color: #ffffff;
     font-weight: 600;
   }
 
   .pill-primary:hover:not(:disabled) {
-    background-color: var(--accent);
-    border-color: var(--accent);
-    filter: brightness(1.06);
+    background-color: var(--btn-primary-hover-bg);
+    border-color: transparent;
+    filter: none;
   }
 
   .pill-btn.is-danger {

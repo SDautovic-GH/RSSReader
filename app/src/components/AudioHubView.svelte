@@ -901,21 +901,21 @@
   }
 
   .pill-btn.is-primary {
-    background-color: var(--accent);
-    border-color: var(--accent);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 2px rgba(0, 0, 0, 0.18);
+    background-color: var(--btn-primary-bg);
+    border-color: transparent;
+    box-shadow: none;
     color: #ffffff;
     font-weight: 600;
-    min-height: 36px;
+    min-height: 34px;
     padding-inline: 16px;
   }
 
   .pill-btn.is-primary:hover:not(:disabled),
   .pill-btn.is-primary:active:not(:disabled) {
-    background-color: var(--accent);
-    border-color: var(--accent);
+    background-color: var(--btn-primary-hover-bg);
+    border-color: transparent;
     color: #ffffff;
-    filter: brightness(1.06);
+    filter: none;
   }
 
   .show-group-heading {

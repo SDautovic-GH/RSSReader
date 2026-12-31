@@ -285,18 +285,30 @@
 
   .sub-btn {
     min-height: 32px;
-    padding-inline: 12px;
+    padding-inline: 14px;
     border-radius: var(--radius-pill);
-    border: 1px solid var(--border);
+    border: none;
+    background-color: var(--btn-secondary-bg);
     font-size: 13.5px;
-    font-weight: 600;
-    color: var(--text-2);
+    font-weight: 500;
+    color: var(--btn-secondary-fg);
     flex-shrink: 0;
+    transition: background-color 140ms ease, color 140ms ease, opacity 140ms ease;
+  }
+
+  .sub-btn:hover:not(:disabled) {
+    background-color: var(--btn-secondary-hover-bg);
+    color: var(--text-1);
   }
 
   .sub-btn.is-primary {
-    background-color: var(--accent);
-    border-color: var(--accent);
+    background-color: var(--btn-primary-bg);
+    color: #ffffff;
+    font-weight: 600;
+  }
+
+  .sub-btn.is-primary:hover:not(:disabled) {
+    background-color: var(--btn-primary-hover-bg);
     color: #ffffff;
   }
 
