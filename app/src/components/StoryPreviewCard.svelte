@@ -124,11 +124,7 @@
     fn();
   }
 
-  function handleMarkRead(event: MouseEvent): void {
-    event.preventDefault();
-    event.stopPropagation();
-
-    const card = (event.currentTarget as HTMLElement | null)?.closest<HTMLElement>('.media-card');
+  function markReadWithAlign(card: HTMLElement | null): void {
     const ctx = getScrollAnchorContext();
     const shouldAlign = Boolean(card && card.getBoundingClientRect().top < ctx.visibleTop - 1);
     const nextEl = shouldAlign
@@ -143,6 +139,181 @@
       void alignNextAfterRemoval(nextEl, ctx);
     }
   }
+
+  function handleMarkRead(event: MouseEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const card = (event.currentTarget as HTMLElement | null)?.closest<HTMLElement>('.media-card') ?? null;
+    markReadWithAlign(card);
+  }
+
+  let cardEl: HTMLElement | undefined = $state();
+  let swipeX = $state(0);
+  let swipeDragging = $state(false);
+  let swipeSettling = $state(false);
+  let swipeThreshold = $state(88);
+  let swipeTimer: ReturnType<typeof setTimeout> | null = null;
+  const swipeArmed = $derived(
+    swipeX >= swipeThreshold ? 'right' : swipeX <= -swipeThreshold && !durable ? 'left' : null,
+  );
+  const swipeActive = $derived(swipeX !== 0 || swipeDragging || swipeSettling);
+
+  function dampOffset(dx: number, limit: number): number {
+    const abs = Math.abs(dx);
+    if (abs <= limit) return dx;
+    return Math.sign(dx) * (limit + (abs - limit) * 0.28);
+  }
+
+  function clearSwipeTimer(): void {
+    if (swipeTimer) {
+      clearTimeout(swipeTimer);
+      swipeTimer = null;
+    }
+  }
+
+  function resetSwipe(): void {
+    swipeDragging = false;
+    swipeSettling = true;
+    swipeX = 0;
+    clearSwipeTimer();
+    swipeTimer = setTimeout(() => {
+      swipeSettling = false;
+      swipeTimer = null;
+    }, 200);
+  }
+
+  $effect(() => {
+    const el = cardEl;
+    if (!el) return;
+
+    let startX = 0;
+    let startY = 0;
+    let lastDx = 0;
+    let lock: 'idle' | 'pending' | 'horizontal' | 'cancelled' = 'idle';
+    let threshold = 88;
+    let reducedMotion = false;
+
+    const onTouchStart = (event: TouchEvent): void => {
+      if (event.touches.length !== 1 || moreMenuEl?.matches(':popover-open')) {
+        lock = 'cancelled';
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('button, .card-more-menu')) {
+        lock = 'cancelled';
+        return;
+      }
+      const touch = event.touches[0];
+      // Leave bezel edges free for iOS Safari's native back/forward swipe navigation.
+      if (touch.clientX < 32 || touch.clientX > window.innerWidth - 24) {
+        lock = 'cancelled';
+        return;
+      }
+      clearSwipeTimer();
+      startX = touch.clientX;
+      startY = touch.clientY;
+      lastDx = 0;
+      threshold = Math.max(76, Math.min(104, el.clientWidth * 0.24));
+      swipeThreshold = threshold;
+      reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      lock = 'pending';
+    };
+
+    const onTouchMove = (event: TouchEvent): void => {
+      if (lock === 'idle' || lock === 'cancelled') return;
+      if (event.touches.length !== 1) {
+        lock = 'cancelled';
+        if (swipeX !== 0 || swipeDragging) resetSwipe();
+        return;
+      }
+      const touch = event.touches[0];
+      const dx = touch.clientX - startX;
+      const dy = touch.clientY - startY;
+
+      if (lock === 'pending') {
+        if (Math.abs(dy) >= 10 && Math.abs(dy) >= Math.abs(dx)) {
+          lock = 'cancelled';
+          return;
+        }
+        if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+          if (dx < 0 && durable) {
+            lock = 'cancelled';
+            return;
+          }
+          lock = 'horizontal';
+          swipeDragging = true;
+          swipeSettling = false;
+        } else {
+          return;
+        }
+      }
+
+      if (dx < 0 && durable) {
+        lastDx = 0;
+        swipeX = 0;
+        return;
+      }
+
+      event.preventDefault();
+      lastDx = dx;
+      swipeX = dampOffset(dx, threshold * 1.35);
+    };
+
+    const onTouchEnd = (): void => {
+      if (lock !== 'horizontal') {
+        lock = 'idle';
+        return;
+      }
+      lock = 'idle';
+      swipeDragging = false;
+      suppressCardClickUntil = Date.now() + 420;
+
+      if (lastDx >= threshold) {
+        void appStore.toggleReadLater(story);
+        resetSwipe();
+        return;
+      }
+
+      if (lastDx <= -threshold && !durable) {
+        if (reducedMotion) {
+          swipeX = 0;
+          swipeSettling = false;
+          markReadWithAlign(el);
+          return;
+        }
+        swipeSettling = true;
+        swipeX = -el.clientWidth;
+        clearSwipeTimer();
+        swipeTimer = setTimeout(() => {
+          swipeTimer = null;
+          markReadWithAlign(el);
+        }, 145);
+        return;
+      }
+
+      resetSwipe();
+    };
+
+    const onTouchCancel = (): void => {
+      if (lock === 'horizontal' || swipeX !== 0 || swipeDragging) {
+        resetSwipe();
+      }
+      lock = 'idle';
+    };
+
+    el.addEventListener('touchstart', onTouchStart, { passive: true });
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
+    el.addEventListener('touchend', onTouchEnd, { passive: true });
+    el.addEventListener('touchcancel', onTouchCancel, { passive: true });
+
+    return () => {
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('touchend', onTouchEnd);
+      el.removeEventListener('touchcancel', onTouchCancel);
+      clearSwipeTimer();
+    };
+  });
 
   function openInReader(event: MouseEvent): void {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
@@ -159,7 +330,41 @@
   }
 </script>
 
-<article class={['media-card', showSmallThumb && 'has-thumb', showLargePhoto && 'has-large-photo']}>
+<article
+  bind:this={cardEl}
+  class={[
+    'media-card',
+    showSmallThumb && 'has-thumb',
+    showLargePhoto && 'has-large-photo',
+    swipeActive && 'is-swiping',
+  ]}
+>
+  {#if swipeActive}
+    <div
+      class={[
+        'swipe-bg',
+        swipeX > 0 && 'is-right',
+        swipeX < 0 && 'is-left',
+        swipeArmed && 'is-armed',
+      ]}
+      aria-hidden="true"
+    >
+      {#if swipeX > 0}
+        <span class="swipe-pill">
+          <Icon name="bookmark" size={20} filled={inLater || swipeArmed === 'right'} />
+        </span>
+      {:else if swipeX < 0 && !durable}
+        <span class="swipe-pill">
+          <Icon name="check" size={22} />
+        </span>
+      {/if}
+    </div>
+  {/if}
+
+  <div
+    class={['card-swipe-content', swipeSettling && 'is-settling']}
+    style:transform={swipeX !== 0 ? `translate3d(${swipeX}px, 0, 0)` : undefined}
+  >
   {#if story.repostBy}
     <div class="social-repost-pill">
       <Icon name="repeat" size={13} />
@@ -323,6 +528,7 @@
       </a>
     </div>
   {/if}
+  </div>
 
   <div bind:this={moreMenuEl} popover="auto" class="card-more-menu" role="menu" onbeforetoggle={handleMenuToggle}>
     <button
@@ -372,6 +578,68 @@
     overflow: hidden;
     background: transparent;
     transition: background-color 150ms ease;
+  }
+
+  .card-swipe-content {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .media-card.is-swiping .card-swipe-content {
+    background-color: var(--bg-canvas);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .card-swipe-content.is-settling {
+      transition: transform 190ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    .swipe-pill {
+      transition:
+        background-color 140ms ease,
+        color 140ms ease,
+        transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+  }
+
+  .swipe-bg {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    display: flex;
+    align-items: center;
+    padding-inline: 20px;
+    background-color: var(--bg-subtle);
+    pointer-events: none;
+  }
+
+  .swipe-bg.is-right {
+    justify-content: flex-start;
+  }
+
+  .swipe-bg.is-left {
+    justify-content: flex-end;
+  }
+
+  .swipe-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 9999px;
+    background-color: var(--bg-elevated);
+    color: var(--text-3);
+    transform: scale(0.9);
+  }
+
+  .swipe-bg.is-armed .swipe-pill {
+    background-color: var(--accent);
+    color: #fff;
+    transform: scale(1);
   }
 
   .media-card::after {
