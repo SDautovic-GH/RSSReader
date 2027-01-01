@@ -278,7 +278,9 @@
   }
 
   .primary-btn:disabled {
-    opacity: 0.6;
+    background-color: var(--btn-disabled-bg);
+    color: var(--btn-disabled-fg);
+    opacity: 1;
     cursor: default;
   }
 

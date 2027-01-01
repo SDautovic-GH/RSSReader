@@ -1491,6 +1491,18 @@
     color: #ffffff;
   }
 
+  @media (max-width: 900px) and (hover: none), (max-width: 900px) and (pointer: coarse) {
+    .ctrl-icon-btn {
+      position: relative;
+    }
+
+    .ctrl-icon-btn::before {
+      content: '';
+      position: absolute;
+      inset: -5px;
+    }
+  }
+
   .switch-btn {
     display: inline-flex;
     align-items: center;

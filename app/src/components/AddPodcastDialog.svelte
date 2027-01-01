@@ -312,6 +312,13 @@
     color: #ffffff;
   }
 
+  .sub-btn.is-primary:disabled {
+    background-color: var(--btn-disabled-bg);
+    color: var(--btn-disabled-fg);
+    opacity: 1;
+    cursor: default;
+  }
+
   .sub-btn:disabled {
     opacity: 0.65;
     cursor: default;

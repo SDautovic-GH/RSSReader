@@ -932,6 +932,13 @@
     filter: none;
   }
 
+  .pill-btn.is-primary:disabled {
+    background-color: var(--btn-disabled-bg);
+    color: var(--btn-disabled-fg);
+    opacity: 1;
+    cursor: default;
+  }
+
   .show-group-heading {
     margin: 14px 0 6px;
     padding-inline: 14px;

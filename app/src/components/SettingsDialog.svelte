@@ -1869,6 +1869,13 @@
     filter: none;
   }
 
+  .pill-primary:disabled {
+    background-color: var(--btn-disabled-bg);
+    color: var(--btn-disabled-fg);
+    opacity: 1;
+    cursor: default;
+  }
+
   .pill-btn.is-danger {
     color: var(--danger);
     border-color: transparent;

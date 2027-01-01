@@ -588,6 +588,8 @@
     border-radius: 0;
     overflow: hidden;
     background: transparent;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 180px;
     transition: background-color 150ms ease;
   }
 
