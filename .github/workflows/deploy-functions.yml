@@ -1,0 +1,47 @@
+name: Deploy Firebase Functions
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'firebase-functions/**'
+      - 'firebase.json'
+      - '.github/workflows/deploy-functions.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-firebase-functions
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: firebase-functions/package-lock.json
+
+      - name: Syntax check functions
+        run: |
+          node --check firebase-functions/index.js
+          node --check firebase-functions/lib/helpers.js
+
+      - name: Install function dependencies
+        run: npm --prefix firebase-functions ci
+
+      - name: Deploy Cloud Functions to rss-reader-fyi
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+        run: |
+          if [ -z "$FIREBASE_TOKEN" ]; then
+            echo "::error::Missing FIREBASE_TOKEN repository secret. Add it under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          npx -y firebase-tools@latest deploy --only functions --project rss-reader-fyi --non-interactive
