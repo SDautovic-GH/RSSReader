@@ -16,16 +16,8 @@ function fail(msg) {
   process.exit(1);
 }
 
-// 1. Verify APP_VERSION <-> app/public/sw.js CACHE_NAME sync
-const versionSrc = fs.readFileSync(path.join(srcDir, 'lib', 'version.ts'), 'utf8');
-const swSrc = fs.readFileSync(path.join(appDir, 'public', 'sw.js'), 'utf8');
-const vMatch = versionSrc.match(/APP_VERSION\s*=\s*'([^']+)'/);
-const swMatch = swSrc.match(/CACHE_NAME\s*=\s*'brief-([^']+)'/);
-if (!vMatch || !swMatch) fail('Could not parse APP_VERSION or sw.js CACHE_NAME');
-if (vMatch[1] !== swMatch[1]) {
-  fail(`Version mismatch: version.ts (${vMatch[1]}) !== sw.js (brief-${swMatch[1]})`);
-}
-const version = vMatch[1];
+// 1. Version & sw.js CACHE_NAME are auto-stamped by Vite build (verified post-build below)
+let version = 'dev';
 
 // 2. Scan app/src for forbidden CSS/proxy patterns
 function walkFiles(dir) {
@@ -59,6 +51,13 @@ execFileSync('node', ['--check', path.join(rootDir, 'firebase-functions', 'index
 // 4. Run svelte-check and vite build
 execFileSync('npm', ['run', 'check'], { cwd: appDir, stdio: 'inherit' });
 execFileSync('npm', ['run', 'build'], { cwd: appDir, stdio: 'inherit' });
+
+const distSw = fs.readFileSync(path.join(appDir, 'dist', 'sw.js'), 'utf8');
+const distSwMatch = distSw.match(/CACHE_NAME\s*=\s*'brief-([^']+)'/);
+if (!distSwMatch || distSwMatch[1] === '__BUILD_VERSION__') {
+  fail('dist/sw.js CACHE_NAME was not stamped by Vite build');
+}
+version = distSwMatch[1];
 
 console.log(`ALL CHECKS PASSED (Brief v${version}, 0 !important, 0 underline, 0 CORS proxies)`);
 

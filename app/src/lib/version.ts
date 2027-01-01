@@ -1,1 +1,2 @@
-export const APP_VERSION = '2026.12.31.13';
+export const APP_VERSION: string =
+  typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';
