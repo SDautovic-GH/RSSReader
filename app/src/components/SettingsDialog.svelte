@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import { exportFeedsToOpml, parseOpmlFeeds } from '../lib/feedShortcuts';
+  import { formatRelativeTime } from '../lib/sanitize';
   import { APP_VERSION } from '../lib/version';
   import { appStore } from '../state/app.svelte';
   import type {
@@ -369,7 +370,7 @@
                       type="button"
                       class="zoom-step-btn"
                       aria-label="Increase App Zoom by 1%"
-                      disabled={appStore.appZoom >= 150}
+                      disabled={appStore.appZoom >= 160}
                       onclick={() => appStore.setAppZoom(appStore.appZoom + 1)}
                     >
                       +
@@ -380,7 +381,7 @@
                   id="app-zoom-slider"
                   type="range"
                   min="100"
-                  max="150"
+                  max="160"
                   step="1"
                   value={appStore.appZoom}
                   class="settings-range"
@@ -1005,6 +1006,34 @@
                   <p class="settings-hint">
                     {appStore.feeds.length} feeds · {appStore.podcastShows.length} podcasts ·
                     {appStore.savedRaw.length} saved
+                  </p>
+                  <p class="sync-health" role="status" aria-live="polite">
+                    <span
+                      class={[
+                        'sync-dot',
+                        appStore.syncStatus === 'error'
+                          ? 'is-error'
+                          : appStore.syncStatus === 'syncing'
+                            ? 'is-syncing'
+                            : appStore.syncStatus === 'synced'
+                              ? 'is-synced'
+                              : '',
+                      ]}
+                      aria-hidden="true"
+                    ></span>
+                    <span>
+                      {#if !appStore.user || appStore.mode !== 'cloud'}
+                        Local only
+                      {:else if appStore.syncStatus === 'syncing'}
+                        Syncing…
+                      {:else if appStore.syncStatus === 'error'}
+                        Sync issue — tap Sync to retry
+                      {:else if appStore.lastSyncedAt}
+                        Synced · {formatRelativeTime(appStore.lastSyncedAt)} ago
+                      {:else}
+                        Ready to sync
+                      {/if}
+                    </span>
                   </p>
                 </div>
                 <div class="account-btn-group">
@@ -1642,6 +1671,39 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .sync-health {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-block-start: 4px;
+    font-size: calc(13px * var(--app-zoom, 1));
+    color: var(--text-3);
+  }
+
+  .sync-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: var(--radius-pill);
+    background-color: var(--text-3);
+    opacity: 0.6;
+    flex-shrink: 0;
+  }
+
+  .sync-dot.is-synced {
+    background-color: #22c55e;
+    opacity: 1;
+  }
+
+  .sync-dot.is-syncing {
+    background-color: var(--btn-primary-bg);
+    opacity: 1;
+  }
+
+  .sync-dot.is-error {
+    background-color: var(--danger);
+    opacity: 1;
   }
 
   .settings-item-label {
